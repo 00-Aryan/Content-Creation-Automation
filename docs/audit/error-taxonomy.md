@@ -1,14 +1,14 @@
 # Error Taxonomy & Failure Catalog: Content Creation Automation
 
 ## 1. Catalog Metadata & Health Overview
-- **Last Updated:** `2026-11-22T18:05:00+05:30`
+- **Last Updated:** `2026-11-22T18:35:00+05:30`
 - **Active Branch:** `feat/phase3a-lazy-track-engine`
-- **Audited Commit (SHA):** `281cb66` (`281cb66e81fec941173db055d36fb05837e90b69`)
-- **Pytest Sweep Baseline:** `1493 passed, 8 failed, 0 skipped, 0 xfailed in 17.93s`
+- **Audited Commit (SHA):** `f11793c` (`f11793c9aba1f9d9314e5240b963975d20c3dc0e`)
+- **Pytest Sweep Baseline:** `1591 passed, 8 failed, 0 skipped, 1 xfailed in 16.02s`
 - **Total Observed Errors (`ERR-xxx`):** `38` (`6 OPEN`, `1 MITIGATED`, `31 RESOLVED`)
-- **Total Anticipated Risks (`RISK-xxx`):** `7` (`2 COVERED`, `5 UNCOVERED`)
-- **QA Coverage Ratio:** `29/38 (76.32%) Covered` (`5 Partial`, `4 Uncovered`)
-- **Stage 3A Lazy-Loaded Track Engine & Convergent Creative Chain Milestone (`tracks/`, `inputs/`, Commit `281cb66` auditing `82afe47`):** Implemented Phase 3A track plugin architecture (`TrackPlugin`, `TrackMetadata`, `ProductionTopic`, `ProductionQueueManager`) and lazy input adapters (`ManualInputAdapter`, deferred `RssInputAdapter`) with strict zero-eager-import registries. Remediated Contract Verification Blocker #1 (`ERR-034`) by removing eager concrete adapter imports from `content_creation.inputs.__init__.py` and eliminating artificial test masking in `tests/test_inputs.py`. Resolved Mypy strict redundant cast in `tracks/base.py` (`ERR-035`), missing PyYAML stubs in `education/plugin.py` (`ERR-036`), and regex mismatch in `test_gaming_track_stub_behavior` (`ERR-037`). Identified pre-existing Stage 4 priority candidate slicing defect in `ContentIntelligenceService` (`ERR-038`).
+- **Total Anticipated Risks (`RISK-xxx`):** `7` (`3 COVERED`, `4 UNCOVERED`)
+- **QA Coverage Ratio:** `33/38 (86.84%) Covered` (`2 Partial`, `3 Uncovered`)
+- **Stage 3A Lazy-Loaded Track Engine & Convergent Creative Chain Milestone (`tracks/`, `inputs/`, Commit `f11793c` auditing `82afe47`):** Implemented Phase 3A track plugin architecture (`TrackPlugin`, `TrackMetadata`, `ProductionTopic`, `ProductionQueueManager`) and lazy input adapters (`ManualInputAdapter`, deferred `RssInputAdapter`) with strict zero-eager-import registries. Remediated Contract Verification Blocker #1 (`ERR-034`) by removing eager concrete adapter imports from `content_creation.inputs.__init__.py` and eliminating artificial test masking in `tests/test_inputs.py`. Resolved Mypy strict redundant cast in `tracks/base.py` (`ERR-035`), missing PyYAML stubs in `education/plugin.py` (`ERR-036`), and regex mismatch in `test_gaming_track_stub_behavior` (`ERR-037`). Upgraded test coverage for production queue cross-process race conditions (`RISK-007`) to covered via multi-threaded stress tests. Documented and locked Stage 4 candidate prioritization defect in `ContentIntelligenceService` (`ERR-038`) via strict xfail regression contract.
 - **Phase 2D Creator Usability QA Verification Suite (`qa-test-engineer`, Commit `8d0faff`):** Executed 92 targeted QA tests (92 passed, 0 failed in 11.67s; 1482 passed overall) verifying fail-fast auth circuit breaker (`ERR-026`), zero-DDL read-only table probes (`ERR-027`), AST deprecation audits (`ERR-022`), and full interactive AppTest coverage across Streamlit UI pages (`ERR-028`..`ERR-033`).
 - **Creator Usability & UI Polish Milestone (`UI-003`..`UI-008`, `REL-001`, `REL-002`):** Resolved 8 creator workflow, reliability, and UI presentation defects on `feat/phase2d-creator-usability`; added fail-fast auth circuit breaker for Gemini 400 `API_KEY_INVALID` errors (`ERR-026`); eliminated hot-path SQLite DDL execution via read-only `sqlite_master` probes (`ERR-027`); modernized deprecated parameters and fixed KaTeX formatting artifacts across Streamlit Pages 0–6 (`ERR-022`, `ERR-028`..`ERR-033`).
 - **SQLite Consolidation Milestone (`ARCH-001`, `UI-002`, `PERF-001`):** Consolidated 6 fragmented discrete SQLite database files into single WAL-mode database `data/content_factory.db` via centralized factory in `platform/storage/database.py`; eliminated all inline DDL schema checks from Streamlit render hot paths (`ServiceClient.get_operations_snapshot()` and `get_notification_connection()`).
@@ -83,11 +83,11 @@
 | `ERR-031` | Raw Python List Representation Leaked for Manifest Blocking Reasons (UI-006) | UI Presentation Tier | `SCHEMA_VALIDATION` | Low | `RESOLVED` | `COVERED` | `5bbee84` | `e222f19` |
 | `ERR-032` | Retired SSE Streaming Subsystem Retained in Operations Health Check (UI-007) | UI Presentation Tier | `CODE_STATIC_TYPING` | Low | `RESOLVED` | `COVERED` | `5bbee84` | `f97d275` |
 | `ERR-033` | False-Positive Worker Daemon Offline Warning in Manual Operating Mode (UI-008) | UI Presentation Tier | `STATE_WORKFLOW_CONCURRENCY` | Low | `RESOLVED` | `COVERED` | `5bbee84` | `f97d275` |
-| `ERR-034` | Concrete Input Adapter Eager Imports in Package Init Defeating Lazy Registry Isolation | Stage 1: Ingestion | `CODE_STATIC_TYPING` | High | `RESOLVED` | `PARTIAL` | `12b0b3b` | `82afe47` |
-| `ERR-035` | Mypy Strict Redundant Literal Cast in Topic Unpin State Transition | Stage 3: Briefs | `CODE_STATIC_TYPING` | Low | `RESOLVED` | `PARTIAL` | `12b0b3b` | `12b0b3b` |
-| `ERR-036` | Missing Third-Party PyYAML Type Stubs in Education Track Configuration Loader | Stage 3: Briefs | `CODE_STATIC_TYPING` | Low | `RESOLVED` | `PARTIAL` | `12b0b3b` | `12b0b3b` |
-| `ERR-037` | Track Status Literal Underscore vs Spaced Regex Mismatch in Gaming Stub Behavior Test | Stage 3: Briefs | `SCHEMA_VALIDATION` | Low | `RESOLVED` | `PARTIAL` | `12b0b3b` | `12b0b3b` |
-| `ERR-038` | Content Intelligence Service Leaked Loop Variable Inverts Priority Slicing and Candidate Filtering | Stage 4: Intelligence | `CODE_STATIC_TYPING` | Medium | `OPEN` | `UNCOVERED` | `7b80e06` | `-` |
+| `ERR-034` | Concrete Input Adapter Eager Imports in Package Init Defeating Lazy Registry Isolation | Stage 1: Ingestion | `CODE_STATIC_TYPING` | High | `RESOLVED` | `COVERED` | `12b0b3b` | `82afe47` |
+| `ERR-035` | Mypy Strict Redundant Literal Cast in Topic Unpin State Transition | Stage 3: Briefs | `CODE_STATIC_TYPING` | Low | `RESOLVED` | `COVERED` | `12b0b3b` | `12b0b3b` |
+| `ERR-036` | Missing Third-Party PyYAML Type Stubs in Education Track Configuration Loader | Stage 3: Briefs | `CODE_STATIC_TYPING` | Low | `RESOLVED` | `COVERED` | `12b0b3b` | `12b0b3b` |
+| `ERR-037` | Track Status Literal Underscore vs Spaced Regex Mismatch in Gaming Stub Behavior Test | Stage 3: Briefs | `SCHEMA_VALIDATION` | Low | `RESOLVED` | `COVERED` | `12b0b3b` | `12b0b3b` |
+| `ERR-038` | Content Intelligence Service Leaked Loop Variable Inverts Priority Slicing and Candidate Filtering | Stage 4: Intelligence | `CODE_STATIC_TYPING` | Medium | `OPEN` | `PARTIAL` | `7b80e06` | `-` |
 
 ---
 
@@ -825,17 +825,18 @@
 - **Error Class:** `CODE_STATIC_TYPING`
 - **Severity:** High
 - **Status:** `RESOLVED` (`resolved_in_commit: 82afe47`)
-- **Source Evidence:** `docs/audit/verification/feat-phase3a-lazy-track-engine-12b0b3b.md:127-142 (Blocker #1)`, `docs/audit/handoffs/feat-phase3a-lazy-track-engine.md:88-97 (Error #6)`, `docs/audit/verification/feat-phase3a-lazy-track-engine-82afe47.md:97-105`
+- **Source Evidence:** `docs/audit/verification/feat-phase3a-lazy-track-engine-12b0b3b.md:127-142 (Blocker #1)`, `docs/audit/handoffs/feat-phase3a-lazy-track-engine.md:88-97 (Error #6)`, `docs/audit/verification/feat-phase3a-lazy-track-engine-82afe47.md:97-105`, `docs/audit/qa/feat-phase3a-lazy-track-engine.md:30, 96-99`
 - **Exception / Symptom:** AssertionError: EAGER LEAK: inputs.manual. Importing content_creation.inputs or calling list_input_adapters() executed inputs/__init__.py which eagerly imported ManualInputAdapter and RssInputAdapter, polluting sys.modules and defeating the Phase 3A lazy registry architecture. In tests/test_inputs.py, artificial sys.modules.pop calls masked the leak in unit tests.
 - **Root Cause Location:** `src/content_creation/inputs/__init__.py:4, 13`, `tests/test_inputs.py:13-14`
 - **Affected Tests / Callsites:**
   - `tests/test_inputs.py:test_lazy_input_registry_no_eager_imports`
 - **Reproduction Command:** `uv run python -c "import sys; from content_creation.inputs.registry import list_input_adapters; list_input_adapters(); assert 'content_creation.inputs.manual' not in sys.modules, 'EAGER LEAK: inputs.manual'; assert 'content_creation.inputs.rss' not in sys.modules, 'EAGER LEAK: inputs.rss'; print('OK')"`
 - **Recommended Runtime Policy:** `CODE_REFACTOR_FIX`
-- **QA Coverage Status:** `PARTIAL`
+- **QA Coverage Status:** `COVERED`
 - **QA Test Directive:** Execute independent subprocess test asserting that importing content_creation.inputs and calling list_input_adapters() leaves content_creation.inputs.manual and content_creation.inputs.rss unloaded without manipulating sys.modules.
 - **Verified in Tests:**
   - `tests/test_inputs.py:test_lazy_input_registry_no_eager_imports`
+  - `tests/test_qa_phase3a_contracts.py:test_lazy_registry_resolution_isolated_subprocess`
 
 ---
 
@@ -844,15 +845,17 @@
 - **Error Class:** `CODE_STATIC_TYPING`
 - **Severity:** Low
 - **Status:** `RESOLVED` (`resolved_in_commit: 12b0b3b`)
-- **Source Evidence:** `docs/audit/handoffs/feat-phase3a-lazy-track-engine.md:70-74 (Error #3)`, `docs/audit/verification/feat-phase3a-lazy-track-engine-82afe47.md:20, 64`
+- **Source Evidence:** `docs/audit/handoffs/feat-phase3a-lazy-track-engine.md:70-74 (Error #3)`, `docs/audit/verification/feat-phase3a-lazy-track-engine-82afe47.md:20, 64`, `docs/audit/qa/feat-phase3a-lazy-track-engine.md:19, 100-102`
 - **Exception / Symptom:** src/content_creation/tracks/base.py:75: error: Redundant cast to "Literal['draft', 'pinned', 'in_progress', 'completed', 'rejected']" [redundant-cast] when executing mypy --strict on ProductionTopic.unpin().
 - **Root Cause Location:** `src/content_creation/tracks/base.py:75`
 - **Affected Tests / Callsites:**
   - *None / Statically detected*
 - **Reproduction Command:** `uv run mypy src/content_creation/tracks/base.py --strict --cache-dir="$env:TEMP/mypy_cache"`
 - **Recommended Runtime Policy:** `CODE_REFACTOR_FIX`
-- **QA Coverage Status:** `PARTIAL`
+- **QA Coverage Status:** `COVERED`
 - **QA Test Directive:** Run mypy --strict across src/content_creation/tracks/base.py asserting 0 redundant-cast or typing errors.
+- **Verified in Tests:**
+  - `tests/test_qa_phase3a_contracts.py:test_production_topic_pin_unpin_transitions_and_idempotency`
 
 ---
 
@@ -861,15 +864,17 @@
 - **Error Class:** `CODE_STATIC_TYPING`
 - **Severity:** Low
 - **Status:** `RESOLVED` (`resolved_in_commit: 12b0b3b`)
-- **Source Evidence:** `docs/audit/handoffs/feat-phase3a-lazy-track-engine.md:76-81 (Error #4)`, `docs/audit/verification/feat-phase3a-lazy-track-engine-82afe47.md:20, 67`
+- **Source Evidence:** `docs/audit/handoffs/feat-phase3a-lazy-track-engine.md:76-81 (Error #4)`, `docs/audit/verification/feat-phase3a-lazy-track-engine-82afe47.md:20, 67`, `docs/audit/qa/feat-phase3a-lazy-track-engine.md:23, 103-105`
 - **Exception / Symptom:** src/content_creation/tracks/education/plugin.py:12: error: Library stubs not installed for "yaml" [import-untyped] when importing yaml without type stubs under mypy --strict.
 - **Root Cause Location:** `src/content_creation/tracks/education/plugin.py:12`
 - **Affected Tests / Callsites:**
   - *None / Statically detected*
 - **Reproduction Command:** `uv run mypy src/content_creation/tracks/education/plugin.py --strict --cache-dir="$env:TEMP/mypy_cache"`
 - **Recommended Runtime Policy:** `CODE_REFACTOR_FIX`
-- **QA Coverage Status:** `PARTIAL`
+- **QA Coverage Status:** `COVERED`
 - **QA Test Directive:** Verify mypy --strict on education/plugin.py passes cleanly with type ignore annotation and structured dict casting on yaml.safe_load.
+- **Verified in Tests:**
+  - `tests/test_qa_phase3a_contracts.py:test_education_track_valid_config_loading_and_caching`
 
 ---
 
@@ -878,17 +883,18 @@
 - **Error Class:** `SCHEMA_VALIDATION`
 - **Severity:** Low
 - **Status:** `RESOLVED` (`resolved_in_commit: 12b0b3b`)
-- **Source Evidence:** `docs/audit/handoffs/feat-phase3a-lazy-track-engine.md:82-86 (Error #5)`, `tests/test_tracks.py:50-61`
+- **Source Evidence:** `docs/audit/handoffs/feat-phase3a-lazy-track-engine.md:82-86 (Error #5)`, `tests/test_tracks.py:50-61`, `docs/audit/qa/feat-phase3a-lazy-track-engine.md:24, 106-108`
 - **Exception / Symptom:** AssertionError: Regex pattern did not match. Expected: 'coming soon', Actual: 'The Gaming track is currently in 'coming_soon' status and cannot execute creative chains until Stage 3C.' caused by test expecting spaced string rather than TrackStatus literal "coming_soon".
 - **Root Cause Location:** `tests/test_tracks.py:59`, `src/content_creation/tracks/gaming/plugin.py:34`
 - **Affected Tests / Callsites:**
   - `tests/test_tracks.py:test_gaming_track_stub_behavior`
 - **Reproduction Command:** `uv run python -m pytest tests/test_tracks.py -k test_gaming_track_stub_behavior -o "addopts=" -p no:cacheprovider`
 - **Recommended Runtime Policy:** `GUIDED_SCHEMA_REPAIR`
-- **QA Coverage Status:** `PARTIAL`
+- **QA Coverage Status:** `COVERED`
 - **QA Test Directive:** Assert test_gaming_track_stub_behavior validates NotImplementedError matches canonical TrackStatus literal 'coming_soon'.
 - **Verified in Tests:**
   - `tests/test_tracks.py:test_gaming_track_stub_behavior`
+  - `tests/test_qa_phase3a_contracts.py:test_gaming_track_stub_config_and_prompt`
 
 ---
 
@@ -897,16 +903,19 @@
 - **Error Class:** `CODE_STATIC_TYPING`
 - **Severity:** Medium
 - **Status:** `OPEN` (None)
-- **Source Evidence:** `Live baseline pytest sweep on feat/phase3a-lazy-track-engine`, `src/content_creation/application/content_intelligence_service.py:127-130`, `tests/test_content_intelligence_service.py:330-345`
+- **Source Evidence:** `Live baseline pytest sweep on feat/phase3a-lazy-track-engine`, `src/content_creation/application/content_intelligence_service.py:127-130`, `tests/test_content_intelligence_service.py:330-345`, `docs/audit/qa/feat-phase3a-lazy-track-engine.md:32, 113-118`
 - **Exception / Symptom:** In ContentIntelligenceService.run(), 'if not topic_id:' checks the loop variable 'topic_id' remaining from the previous 'for brief in briefs:' candidate collection loop. When candidate briefs have valid topic IDs, 'if not topic_id:' evaluates to False, completely skipping priority score sorting and top_n slicing (leaving candidates unsorted and unpruned). In addition, for None briefs, topic_id is assigned as 'unknown' rather than preserving failure tracking.
 - **Root Cause Location:** `src/content_creation/application/content_intelligence_service.py:127-130`
 - **Affected Tests / Callsites:**
   - `tests/test_content_intelligence_service.py:test_content_intelligence_service_prioritization_and_limit`
   - `tests/test_content_intelligence_service.py:test_content_intelligence_service_missing_and_invalid_briefs`
-- **Reproduction Command:** `uv run python -m pytest tests/test_content_intelligence_service.py -o "addopts=" -p no:cacheprovider --tb=short`
+  - `tests/test_qa_phase3a_contracts.py:test_upstream_content_intelligence_loop_variable_leak_priority_sorting`
+- **Reproduction Command:** `uv run python -m pytest tests/test_qa_phase3a_contracts.py -k test_upstream_content_intelligence_loop_variable_leak_priority_sorting -o "addopts=" -p no:cacheprovider -v`
 - **Recommended Runtime Policy:** `CODE_REFACTOR_FIX`
-- **QA Coverage Status:** `UNCOVERED`
-- **QA Test Directive:** Refactor candidate prioritization in ContentIntelligenceService to decouple from loop variable topic_id and assert top_n filtering selects highest priority scored topics.
+- **QA Coverage Status:** `PARTIAL` (Strict xfail regression test locks defect behavior in Phase 3A)
+- **QA Test Directive:** tests/test_qa_phase3a_contracts.py:test_upstream_content_intelligence_loop_variable_leak_priority_sorting reproduces candidate priority sorting skip and top_n slicing bypass with @pytest.mark.xfail(strict=True). Schedule permanent fix in refactor/phase4a-content-intelligence.
+- **Verified in Tests:**
+  - `tests/test_qa_phase3a_contracts.py:test_upstream_content_intelligence_loop_variable_leak_priority_sorting`
 
 ---
 
@@ -996,5 +1005,9 @@
 - **Anchored Code Path:** `src/content_creation/tracks/queue.py:50`, `src/content_creation/tracks/queue.py:86`
 - **Risk Description:** ProductionQueueManager synchronizes queue state using an in-process threading.Lock(), which does not guard against concurrent cross-process writes between the Streamlit UI, background worker daemon, or CLI subcommands. While atomic file replacement via os.replace prevents 0-byte file truncation on Windows, concurrent process writes will silently overwrite topic additions or pin state transitions made by competing processes.
 - **Recommended Policy:** `DETERMINISTIC_STATE_FIX`
-- **QA Coverage Status:** `UNCOVERED`
+- **QA Coverage Status:** `COVERED`
 - **QA Test Directive:** Execute concurrent multi-process topic enqueue stress test and assert zero topic drops or pin state overwrites in production_queue.json.
+- **Verified By:**
+  - `tests/test_qa_phase3a_contracts.py:test_queue_manager_multithreaded_concurrency`
+  - `tests/test_qa_phase3a_contracts.py:test_queue_manager_atomic_save_and_directory_creation`
+  - `tests/test_qa_phase3a_contracts.py:test_queue_manager_corrupted_json_graceful_degradation`

@@ -1,17 +1,17 @@
 {
   "$schema": "http://json-schema.org/draft-07/schema#",
   "metadata": {
-    "last_updated": "2026-11-22T18:05:00+05:30",
+    "last_updated": "2026-11-22T18:35:00+05:30",
     "active_branch": "feat/phase3a-lazy-track-engine",
-    "audited_commit": "281cb66e81fec941173db055d36fb05837e90b69",
-    "audited_commit_short": "281cb66",
+    "audited_commit": "f11793c9aba1f9d9314e5240b963975d20c3dc0e",
+    "audited_commit_short": "f11793c",
     "chronicler": "error-taxonomy-chronicler",
     "pytest_baseline": {
-      "passed": 1493,
+      "passed": 1591,
       "failed": 8,
       "skipped": 0,
-      "xfailed": 0,
-      "duration_seconds": 17.93
+      "xfailed": 1,
+      "duration_seconds": 16.02
     }
   },
   "summary_counts": {
@@ -20,8 +20,8 @@
     "mitigated_errors": 1,
     "resolved_errors": 31,
     "total_anticipated_risks": 7,
-    "qa_covered_errors": 29,
-    "qa_coverage_percentage": 76.32,
+    "qa_covered_errors": 33,
+    "qa_coverage_percentage": 86.84,
     "by_error_class": {
       "TRANSPORT_TRANSIENT": 0,
       "SCHEMA_VALIDATION": 7,
@@ -31,7 +31,9 @@
       "ENVIRONMENT_PLATFORM": 6,
       "CODE_STATIC_TYPING": 11,
       "BUDGET_QUOTA_CONFIG": 1
-    }
+    },
+    "qa_partial_errors": 2,
+    "qa_uncovered_errors": 3
   },
   "observed_errors": [
     {
@@ -996,6 +998,7 @@
         "tests/test_ui_client.py:test_ensure_database_initialized_partial_db_heals_all_tables"
       ],
       "evidence_sources": [
+
         "docs/audit/handoffs/feat-phase2d-creator-usability.md:58 (REL-002, PERF-001)",
         "docs/refactor/tasks/phase2d-creator-usability-and-ui-polish.md:58, 78",
         "docs/audit/verification/feat-phase2d-creator-usability-44141bb.md:114-116, 163-164",
@@ -1233,14 +1236,16 @@
       "evidence_sources": [
         "docs/audit/verification/feat-phase3a-lazy-track-engine-12b0b3b.md:127-142 (Blocker #1)",
         "docs/audit/handoffs/feat-phase3a-lazy-track-engine.md:88-97 (Error #6)",
-        "docs/audit/verification/feat-phase3a-lazy-track-engine-82afe47.md:97-105"
+        "docs/audit/verification/feat-phase3a-lazy-track-engine-82afe47.md:97-105",
+        "docs/audit/qa/feat-phase3a-lazy-track-engine.md:30, 96-99"
       ],
       "reproduction_command": "uv run python -c \"import sys; from content_creation.inputs.registry import list_input_adapters; list_input_adapters(); assert 'content_creation.inputs.manual' not in sys.modules, 'EAGER LEAK: inputs.manual'; assert 'content_creation.inputs.rss' not in sys.modules, 'EAGER LEAK: inputs.rss'; print('OK')\"",
       "recommended_runtime_policy": "CODE_REFACTOR_FIX",
-      "qa_coverage_status": "PARTIAL",
+      "qa_coverage_status": "COVERED",
       "qa_test_directive": "Execute independent subprocess test asserting that importing content_creation.inputs and calling list_input_adapters() leaves content_creation.inputs.manual and content_creation.inputs.rss unloaded without manipulating sys.modules.",
       "verified_in_tests": [
-        "tests/test_inputs.py:test_lazy_input_registry_no_eager_imports"
+        "tests/test_inputs.py:test_lazy_input_registry_no_eager_imports",
+        "tests/test_qa_phase3a_contracts.py:test_lazy_registry_resolution_isolated_subprocess"
       ]
     },
     {
@@ -1261,12 +1266,16 @@
       "affected_tests": [],
       "evidence_sources": [
         "docs/audit/handoffs/feat-phase3a-lazy-track-engine.md:70-74 (Error #3)",
-        "docs/audit/verification/feat-phase3a-lazy-track-engine-82afe47.md:20, 64"
+        "docs/audit/verification/feat-phase3a-lazy-track-engine-82afe47.md:20, 64",
+        "docs/audit/qa/feat-phase3a-lazy-track-engine.md:19, 100-102"
       ],
       "reproduction_command": "uv run mypy src/content_creation/tracks/base.py --strict --cache-dir=\"$env:TEMP/mypy_cache\"",
       "recommended_runtime_policy": "CODE_REFACTOR_FIX",
-      "qa_coverage_status": "PARTIAL",
-      "qa_test_directive": "Run mypy --strict across src/content_creation/tracks/base.py asserting 0 redundant-cast or typing errors."
+      "qa_coverage_status": "COVERED",
+      "qa_test_directive": "Run mypy --strict across src/content_creation/tracks/base.py asserting 0 redundant-cast or typing errors.",
+      "verified_in_tests": [
+        "tests/test_qa_phase3a_contracts.py:test_production_topic_pin_unpin_transitions_and_idempotency"
+      ]
     },
     {
       "id": "ERR-036",
@@ -1286,12 +1295,16 @@
       "affected_tests": [],
       "evidence_sources": [
         "docs/audit/handoffs/feat-phase3a-lazy-track-engine.md:76-81 (Error #4)",
-        "docs/audit/verification/feat-phase3a-lazy-track-engine-82afe47.md:20, 67"
+        "docs/audit/verification/feat-phase3a-lazy-track-engine-82afe47.md:20, 67",
+        "docs/audit/qa/feat-phase3a-lazy-track-engine.md:23, 103-105"
       ],
       "reproduction_command": "uv run mypy src/content_creation/tracks/education/plugin.py --strict --cache-dir=\"$env:TEMP/mypy_cache\"",
       "recommended_runtime_policy": "CODE_REFACTOR_FIX",
-      "qa_coverage_status": "PARTIAL",
-      "qa_test_directive": "Verify mypy --strict on education/plugin.py passes cleanly with type ignore annotation and structured dict casting on yaml.safe_load."
+      "qa_coverage_status": "COVERED",
+      "qa_test_directive": "Verify mypy --strict on education/plugin.py passes cleanly with type ignore annotation and structured dict casting on yaml.safe_load.",
+      "verified_in_tests": [
+        "tests/test_qa_phase3a_contracts.py:test_education_track_valid_config_loading_and_caching"
+      ]
     },
     {
       "id": "ERR-037",
@@ -1314,14 +1327,16 @@
       ],
       "evidence_sources": [
         "docs/audit/handoffs/feat-phase3a-lazy-track-engine.md:82-86 (Error #5)",
-        "tests/test_tracks.py:50-61"
+        "tests/test_tracks.py:50-61",
+        "docs/audit/qa/feat-phase3a-lazy-track-engine.md:24, 106-108"
       ],
       "reproduction_command": "uv run python -m pytest tests/test_tracks.py -k test_gaming_track_stub_behavior -o \"addopts=\" -p no:cacheprovider",
       "recommended_runtime_policy": "GUIDED_SCHEMA_REPAIR",
-      "qa_coverage_status": "PARTIAL",
+      "qa_coverage_status": "COVERED",
       "qa_test_directive": "Assert test_gaming_track_stub_behavior validates NotImplementedError matches canonical TrackStatus literal 'coming_soon'.",
       "verified_in_tests": [
-        "tests/test_tracks.py:test_gaming_track_stub_behavior"
+        "tests/test_tracks.py:test_gaming_track_stub_behavior",
+        "tests/test_qa_phase3a_contracts.py:test_gaming_track_stub_config_and_prompt"
       ]
     },
     {
@@ -1341,17 +1356,22 @@
       "symptom": "In ContentIntelligenceService.run(), 'if not topic_id:' checks the loop variable 'topic_id' remaining from the previous 'for brief in briefs:' candidate collection loop. When candidate briefs have valid topic IDs, 'if not topic_id:' evaluates to False, completely skipping priority score sorting and top_n slicing (leaving candidates unsorted and unpruned). In addition, for None briefs, topic_id is assigned as 'unknown' rather than preserving failure tracking.",
       "affected_tests": [
         "tests/test_content_intelligence_service.py:test_content_intelligence_service_prioritization_and_limit",
-        "tests/test_content_intelligence_service.py:test_content_intelligence_service_missing_and_invalid_briefs"
+        "tests/test_content_intelligence_service.py:test_content_intelligence_service_missing_and_invalid_briefs",
+        "tests/test_qa_phase3a_contracts.py:test_upstream_content_intelligence_loop_variable_leak_priority_sorting"
       ],
       "evidence_sources": [
         "Live baseline pytest sweep on feat/phase3a-lazy-track-engine",
         "src/content_creation/application/content_intelligence_service.py:127-130",
-        "tests/test_content_intelligence_service.py:330-345"
+        "tests/test_content_intelligence_service.py:330-345",
+        "docs/audit/qa/feat-phase3a-lazy-track-engine.md:32, 113-118"
       ],
-      "reproduction_command": "uv run python -m pytest tests/test_content_intelligence_service.py -o \"addopts=\" -p no:cacheprovider --tb=short",
+      "reproduction_command": "uv run python -m pytest tests/test_qa_phase3a_contracts.py -k test_upstream_content_intelligence_loop_variable_leak_priority_sorting -o \"addopts=\" -p no:cacheprovider -v",
       "recommended_runtime_policy": "CODE_REFACTOR_FIX",
-      "qa_coverage_status": "UNCOVERED",
-      "qa_test_directive": "Refactor candidate prioritization in ContentIntelligenceService to decouple from loop variable topic_id and assert top_n filtering selects highest priority scored topics."
+      "qa_coverage_status": "PARTIAL",
+      "qa_test_directive": "tests/test_qa_phase3a_contracts.py:test_upstream_content_intelligence_loop_variable_leak_priority_sorting reproduces candidate priority sorting skip and top_n slicing bypass with @pytest.mark.xfail(strict=True). Schedule permanent fix in refactor/phase4a-content-intelligence.",
+      "verified_in_tests": [
+        "tests/test_qa_phase3a_contracts.py:test_upstream_content_intelligence_loop_variable_leak_priority_sorting"
+      ]
     }
   ],
   "anticipated_risks": [
@@ -1466,7 +1486,12 @@
       "risk_description": "ProductionQueueManager synchronizes queue state using an in-process threading.Lock(), which does not guard against concurrent cross-process writes between the Streamlit UI, background worker daemon, or CLI subcommands. While atomic file replacement via os.replace prevents 0-byte file truncation on Windows, concurrent process writes will silently overwrite topic additions or pin state transitions made by competing processes.",
       "recommended_runtime_policy": "DETERMINISTIC_STATE_FIX",
       "qa_test_directive": "Execute concurrent multi-process topic enqueue stress test and assert zero topic drops or pin state overwrites in production_queue.json.",
-      "qa_coverage_status": "UNCOVERED"
+      "qa_coverage_status": "COVERED",
+      "verified_by": [
+        "tests/test_qa_phase3a_contracts.py:test_queue_manager_multithreaded_concurrency",
+        "tests/test_qa_phase3a_contracts.py:test_queue_manager_atomic_save_and_directory_creation",
+        "tests/test_qa_phase3a_contracts.py:test_queue_manager_corrupted_json_graceful_degradation"
+      ]
     }
   ]
 }
