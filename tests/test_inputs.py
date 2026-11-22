@@ -3,16 +3,11 @@
 import sys
 import pytest
 
-from content_creation.inputs.manual import ManualInputAdapter
 import content_creation.inputs.registry as input_reg
-from content_creation.inputs.rss import RssInputAdapter
 
 
 def test_lazy_input_registry_no_eager_imports() -> None:
     """Verifies that listing input adapters does NOT eagerly import adapter implementations."""
-    sys.modules.pop("content_creation.inputs.manual", None)
-    sys.modules.pop("content_creation.inputs.rss", None)
-
     registry = input_reg.InputAdapterRegistry()
     adapters = registry.list_adapters()
 
@@ -26,9 +21,6 @@ def test_lazy_input_registry_no_eager_imports() -> None:
 
 def test_lazy_loading_isolates_adapters() -> None:
     """Verifies that requesting manual adapter imports only manual, leaving RSS unloaded."""
-    sys.modules.pop("content_creation.inputs.manual", None)
-    sys.modules.pop("content_creation.inputs.rss", None)
-
     registry = input_reg.InputAdapterRegistry()
     adapter = registry.get_adapter("manual")
 
@@ -41,6 +33,8 @@ def test_lazy_loading_isolates_adapters() -> None:
 
 def test_manual_input_adapter_normalization() -> None:
     """Verifies that ManualInputAdapter cleanly normalizes titles, notes, and URLs."""
+    from content_creation.inputs.manual import ManualInputAdapter
+
     adapter = ManualInputAdapter()
 
     topic = adapter.normalize_to_topic(
@@ -61,6 +55,8 @@ def test_manual_input_adapter_normalization() -> None:
 
 def test_manual_input_adapter_validation_failures() -> None:
     """Verifies that empty titles or context raise clear ValueError exceptions."""
+    from content_creation.inputs.manual import ManualInputAdapter
+
     adapter = ManualInputAdapter()
 
     with pytest.raises(ValueError, match="title cannot be empty"):
@@ -72,6 +68,8 @@ def test_manual_input_adapter_validation_failures() -> None:
 
 def test_rss_input_adapter_deferred_behavior() -> None:
     """Verifies that the RSS input adapter is marked deferred and raises NotImplementedError."""
+    from content_creation.inputs.rss import RssInputAdapter
+
     adapter = RssInputAdapter()
     assert adapter.metadata.id == "rss"
     assert adapter.metadata.status == "deferred"

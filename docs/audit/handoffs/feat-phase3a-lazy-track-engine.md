@@ -28,6 +28,7 @@
   12. `src/content_creation/inputs/registry.py`: Lazy input adapter registry with zero eager imports.
   13. `src/content_creation/inputs/manual.py`: `ManualInputAdapter` normalizing freeform title, context notes, and URLs into clean `ProductionTopic` records.
   14. `src/content_creation/inputs/rss.py`: Deferred `RssInputAdapter` marked `status="deferred"` for Stage 3B.
+  15. `src/content_creation/inputs/__init__.py`: Package init re-exporting only base abstractions and registry functions with zero eager concrete adapter imports (mirroring `tracks/__init__.py`).
 
 - **UI & Service Adapter Files Modified:**
   1. `src/content_creation/ui/components/status.py`: Added `render_track_and_mode_selectors()` providing sidebar Track Selector (`Education` | `Gaming [Coming Soon]`) and Ingestion Mode Selector (`Manual` | `Auto RSS [Stage 3B]`). Resolved legacy typing in `render_metric_cards`, `format_review_status`, and `format_timestamp`.
@@ -38,7 +39,7 @@
 
 - **Test Files Created & Updated:**
   1. `tests/test_tracks.py` (NEW): Verified lazy registry resolution, track isolation in `sys.modules`, gaming stub behavior, `display_label` formatting, and queue CRUD.
-  2. `tests/test_inputs.py` (NEW): Verified lazy adapter registry, manual normalization, URL tagging, validation errors, and RSS deferred behavior.
+  2. `tests/test_inputs.py` (NEW): Verified lazy adapter registry without artificial test masking, manual normalization, URL tagging, validation errors, and RSS deferred behavior.
   3. `tests/test_creative_chain.py` (NEW): Verified pinned gate enforcement, end-to-end fallback chain synthesis, mock LLM runner execution, and exact Viral Reel Studio JSON export schema.
   4. `tests/test_ui_client.py`: Added `test_service_client_phase3a_tracks_queue_and_viral_reel_export`.
   5. `tests/test_ui_pages.py`: Added `test_phase3a_track_and_mode_selectors_render`.
@@ -83,6 +84,16 @@
 - **Error Output:** `AssertionError: Regex pattern did not match. Expected: 'coming soon', Actual: 'The Gaming track is currently in 'coming_soon' status...'`
 - **Root Cause:** Regex had space instead of underscore.
 - **Resolution Applied:** Updated test regex to match `"coming_soon"`.
+
+### Error #6: Contract Verification Blocker #1 — Eager Import Leak in `content_creation.inputs.__init__.py`
+- **Command Executed:** `uv run python -c "import sys; from content_creation.inputs.registry import list_input_adapters; list_input_adapters(); assert 'content_creation.inputs.manual' not in sys.modules, 'EAGER LEAK: inputs.manual'; assert 'content_creation.inputs.rss' not in sys.modules, 'EAGER LEAK: inputs.rss'; print('OK')"`
+- **Error Output:** `AssertionError: EAGER LEAK: inputs.manual`
+- **Root Cause:** Concrete adapter implementations `ManualInputAdapter` and `RssInputAdapter` were eagerly imported at top-level of `src/content_creation/inputs/__init__.py`. When any sub-module (such as `inputs.registry`) was imported, Python executed `inputs/__init__.py`, polluting `sys.modules` with concrete adapter modules. Furthermore, `tests/test_inputs.py` masked this interpreter behavior with module-level imports and artificial `sys.modules.pop(...)` calls.
+- **Resolution Applied:**
+  1. Removed `ManualInputAdapter` and `RssInputAdapter` from `src/content_creation/inputs/__init__.py` and `__all__`, strictly mirroring `src/content_creation/tracks/__init__.py`.
+  2. Removed module-level concrete adapter imports and eliminated artificial `sys.modules.pop(...)` calls from `tests/test_inputs.py`.
+  3. Imported concrete adapters locally within tests that instantiate them directly.
+  4. Verified reproduction command exits cleanly with `OK`.
 
 ---
 
