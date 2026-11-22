@@ -9,7 +9,7 @@ src_dir = str(Path(__file__).resolve().parent.parent.parent.parent)
 if src_dir not in sys.path:
     sys.path.insert(0, src_dir)
 
-from content_creation.ui.components.status import render_api_health, format_timestamp
+from content_creation.ui.components.status import render_api_health, format_timestamp, format_category, format_source_url
 from content_creation.ui.services.client import ServiceClient
 from content_creation.ui.state.session import init_session_state, set_selected_brief_id
 from content_creation.shared.enums import ReviewStatus
@@ -71,7 +71,7 @@ def main() -> None:
         return
 
     st.markdown("### Select Topic to View/Generate Brief")
-    topic_options = {f"[{item.category.value.upper()}] {item.title} (Score: {item.priority_score:.1f})": item for item in filtered_items}
+    topic_options = {f"[{format_category(item.category).upper()}] {item.title} (Score: {item.priority_score:.1f})": item for item in filtered_items}
     selected_label = st.selectbox("Topic Selector", list(topic_options.keys()))
     
     if selected_label:
@@ -110,11 +110,13 @@ def main() -> None:
                 if brief.review_notes:
                     st.markdown(f"**Review Notes:** {brief.review_notes}")
                 st.markdown(f"**Target Audience Fit:** {brief.audience_fit}")
-                st.markdown(f"**Source URL:** [Read Paper/Link]({brief.source_url})")
+                st.markdown(f"**Source URL:** {format_source_url(brief.source_url)}")
                 
                 st.markdown("#### 🛠️ Recommended Formats")
-                for fmt in brief.recommended_formats:
-                    st.markdown(f"- `{fmt}`")
+                script_fmts = [f for f in brief.recommended_formats if f in {"script", "short_video", "video"}]
+                display_fmts = script_fmts if script_fmts else ["script"]
+                for fmt in display_fmts:
+                    st.markdown(f"- `{fmt}` (Active Primary)")
             
             st.markdown("---")
             with st.expander("📄 View Raw Brief JSON"):
@@ -144,45 +146,54 @@ def main() -> None:
                     height=80,
                 )
 
+                status_map = {
+                    "Draft": ReviewStatus.DRAFT,
+                    "Needs Review": ReviewStatus.NEEDS_REVIEW,
+                    "Reviewed": ReviewStatus.REVIEWED,
+                    "Approved": ReviewStatus.APPROVED,
+                    "Rejected": ReviewStatus.REJECTED,
+                }
                 if review_action != "No Action":
-                    status_map = {
-                        "Draft": ReviewStatus.DRAFT,
-                        "Needs Review": ReviewStatus.NEEDS_REVIEW,
-                        "Reviewed": ReviewStatus.REVIEWED,
-                        "Approved": ReviewStatus.APPROVED,
-                        "Rejected": ReviewStatus.REJECTED,
-                    }
                     st.warning(f"⚠️ You are about to set this brief to **{review_action}**.")
-                    if st.button("Apply Brief Review Decision", type="primary", width="stretch"):
-                        decision = BriefDecision(
-                            status=status_map[review_action],
-                            notes=review_notes if review_notes else None,
-                        )
-                        with st.status("Applying brief review decision...", expanded=True) as status:
+
+                is_action_disabled = (review_action == "No Action" or review_action not in status_map)
+                apply_review_btn = st.button(
+                    "Apply Brief Review Decision",
+                    type="primary",
+                    width="stretch",
+                    disabled=is_action_disabled,
+                    key="apply_brief_review_btn",
+                )
+                if apply_review_btn and not is_action_disabled:
+                    decision = BriefDecision(
+                        status=status_map[review_action],
+                        notes=review_notes if review_notes else None,
+                    )
+                    with st.status("Applying brief review decision...", expanded=True) as status:
+                        try:
+                            timed = client.apply_brief_decision(selected_topic.id, decision)
+                            res = timed.result
+                            st.write(f"Duration: `{timed.duration_seconds:.2f}s`")
+                            st.write(f"Previous Status: `{res.previous_status.value}`")
+                            st.write(f"New Status: `{res.new_status.value}`")
+                            status.update(label="Brief review decision applied.", state="complete")
+                            st.success("Brief review decision applied successfully.")
+                            from content_creation.ui.components.notification_panel import render_inline_notification
+                            render_inline_notification(
+                                f"Brief {review_action.lower()} for topic {selected_topic.id[:8]}",
+                                "success",
+                            )
+                            # Publish SSE event for real-time updates
                             try:
-                                timed = client.apply_brief_decision(selected_topic.id, decision)
-                                res = timed.result
-                                st.write(f"Duration: `{timed.duration_seconds:.2f}s`")
-                                st.write(f"Previous Status: `{res.previous_status.value}`")
-                                st.write(f"New Status: `{res.new_status.value}`")
-                                status.update(label="Brief review decision applied.", state="complete")
-                                st.success("Brief review decision applied successfully.")
-                                from content_creation.ui.components.notification_panel import render_inline_notification
-                                render_inline_notification(
-                                    f"Brief {review_action.lower()} for topic {selected_topic.id[:8]}",
-                                    "success",
-                                )
-                                # Publish SSE event for real-time updates
-                                try:
-                                    latest_notifications = client.notification_service.list_recent(limit=1)
-                                    if latest_notifications:
-                                        client.publish_notification_event(latest_notifications[0])
-                                except Exception as e:
-                                    st.warning(f"A background operation failed and was skipped. ({type(e).__name__})")
-                                st.rerun()
+                                latest_notifications = client.notification_service.list_recent(limit=1)
+                                if latest_notifications:
+                                    client.publish_notification_event(latest_notifications[0])
                             except Exception as e:
-                                status.update(label="Brief review update failed.", state="error")
-                                st.error(f"Failed to apply brief review decision: {e}")
+                                st.warning(f"A background operation failed and was skipped. ({type(e).__name__})")
+                            st.rerun()
+                        except Exception as e:
+                            status.update(label="Brief review update failed.", state="error")
+                            st.error(f"Failed to apply brief review decision: {e}")
 
             with col_history:
                 st.markdown("#### Review History")
@@ -216,7 +227,7 @@ def main() -> None:
                     with st.status("Generating briefs...", expanded=True) as status:
                         try:
                             timed = client.generate_briefs(
-                                top_n=20,
+                                top_n=1,
                                 rate_limit_delay=rate_limit_delay,
                                 topic_id=selected_topic.id,
                             )

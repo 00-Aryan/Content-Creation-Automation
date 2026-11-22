@@ -17,7 +17,7 @@ Source URL: {{ brief.source_url }}
 3. Every segment must have a visual direction and an audio or SFX direction.
 4. Use short spoken sentences for clear pacing.
 5. First segment must be the hook. Immediate technical hook. No generic greeting (e.g. "Hi", "Welcome").
-6. Last segment must be the CTA. No generic CTAs like "like and subscribe".
+6. Last segment must be the CTA. No generic CTAs like "like and subscribe". Never use carousel scroll/swipe CTAs (e.g., "swipe through", "swipe left", "next slide"); keep CTAs strictly aligned to video delivery.
 7. Follow H-C-E-P-C structure: section values must be "hook", "context", "explanation", "payoff", or "cta".
 8. Use ONLY facts from the provided brief fields. No invented claims or benchmarks.
 9. No structural marker leakage (do not include tokens like (F), (K), or (C) in segment fields).

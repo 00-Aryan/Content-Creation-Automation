@@ -10,9 +10,10 @@ import hashlib
 import logging
 import os
 from pathlib import Path
+import re
 import sqlite3
 import time
-from typing import Any, Callable, Dict, List, Optional
+from typing import Any, Callable, Dict, List, Optional, Union
 import streamlit as st
 
 logger = logging.getLogger(__name__)
@@ -161,12 +162,29 @@ def get_sse_infrastructure() -> Dict[str, Any]:
     }
 
 
+def sanitize_video_cta(cta: Optional[str]) -> str:
+    """Ensure CTA is video-native and free of carousel swipe/scroll instructions."""
+    if not cta or not str(cta).strip():
+        return "Follow for more breakdowns or drop a comment with your take."
+    text = str(cta).strip()
+    text = re.sub(r"(?i)swipe through the carousel( for [^,.]+)?", "Check the notes or drop a comment", text)
+    text = re.sub(r"(?i)swipe through[^,.]*", "Drop a comment with your take", text)
+    text = re.sub(r"(?i)swipe left[^,.]*", "Save this video for later", text)
+    text = re.sub(r"(?i)swipe to[^,.]*", "Follow for more", text)
+    text = re.sub(r"(?i)swipe for[^,.]*", "Check the notes or follow for more", text)
+    text = re.sub(r"(?i)next slide[^,.]*", "follow for more", text)
+    text = re.sub(r"(?i)\bcarousel\b", "breakdown", text)
+    if "swipe" in text.lower():
+        text = "Drop a comment with your take or save this video for later."
+    return text.strip()
+
+
 class ServiceClient:
     """Provides UI access to the concrete backend application services."""
 
-    def __init__(self) -> None:
+    def __init__(self, ctx: Optional[ApplicationContext] = None) -> None:
         ensure_database_initialized()
-        self.ctx = get_context()
+        self.ctx = ctx or get_context()
         from content_creation.workflow.workflow_action_executor import WorkflowActionExecutor
         self.executor = WorkflowActionExecutor()
         # Initialize SSE infrastructure
@@ -243,15 +261,15 @@ class ServiceClient:
             return res.raw_result
         return self._timed(_run)
 
-    def score_topics(self) -> TimedServiceResult:
+    def score_topics(self, topic_id: Optional[str] = None) -> TimedServiceResult:
         """Runs topic scoring through ScoreTopicsService."""
         def _run() -> Any:
             res = self.executor.execute(
                 self.ctx,
                 "score_topics",
                 "topic",
-                "all",
-                {}
+                topic_id or "all",
+                {"topic_id": topic_id}
             )
             if not res.success:
                 raise RuntimeError(f"Scoring failed: {res.blocking_reasons}")
@@ -475,7 +493,17 @@ class ServiceClient:
         }
 
     def list_staged_topics(self) -> List[Any]:
-        return list(self.ctx.storage.list_staged())
+        items = list(self.ctx.storage.list_staged())
+        seen = set()
+        deduped = []
+        for item in items:
+            tid = getattr(item, "id", None) or getattr(item, "topic_id", None)
+            if tid and tid not in seen:
+                seen.add(tid)
+                deduped.append(item)
+            elif not tid:
+                deduped.append(item)
+        return deduped
 
     def create_manual_topic(
         self,
@@ -512,7 +540,7 @@ class ServiceClient:
                 source_type="manual",
                 feed_id="creator_ui",
                 published_date=datetime.now(timezone.utc).strftime("%Y-%m-%d"),
-                recommended_formats=["script", "carousel", "newsletter"],
+                recommended_formats=["script"],
             ),
         )
 
@@ -525,7 +553,17 @@ class ServiceClient:
         return item
 
     def list_scored_topics(self) -> List[Any]:
-        return list(self.ctx.storage.list_scored())
+        items = list(self.ctx.storage.list_scored())
+        seen = set()
+        deduped = []
+        for item in items:
+            tid = getattr(item, "id", None) or getattr(item, "topic_id", None)
+            if tid and tid not in seen:
+                seen.add(tid)
+                deduped.append(item)
+            elif not tid:
+                deduped.append(item)
+        return deduped
 
     def get_scored_topic(self, topic_id: str) -> Any:
         return self.ctx.storage.get_scored(topic_id)
@@ -565,6 +603,9 @@ class ServiceClient:
             (manifest for manifest in self.ctx.storage.list_manifests() if manifest.topic_id == topic_id),
             None,
         )
+
+    def get_script(self, topic_id: str) -> Any:
+        return next((s for s in self.ctx.storage.list_scripts() if s.topic_id == topic_id), None)
 
     def get_topic_assets(self, topic_id: str) -> Dict[str, Any]:
         return {
@@ -636,6 +677,8 @@ class ServiceClient:
                 visual_text = str(getattr(seg, "visual", "") or "").strip().replace("\r", "")
                 spoken_text = str(getattr(seg, "spoken", "") or "").strip().replace("\r", "")
                 audio_text = str(getattr(seg, "audio", "") or "").strip().replace("\r", "")
+                if section_name == "CTA":
+                    spoken_text = sanitize_video_cta(spoken_text)
                 output.append(f"SCENE {idx}:{time_header} - {section_name}")
                 output.append(f"  👁️ VISUAL:  {visual_text}")
                 output.append(f"  🎙️ SPOKEN:  \"{spoken_text}\"")
@@ -650,7 +693,7 @@ class ServiceClient:
                 output.append(f"  🎙️ SPOKEN:  \"{sec}\"")
                 output.append("-" * 40)
             output.append(f"SCENE {len(getattr(script, 'script_sections', [])) + 2}: CTA")
-            output.append(f"  🎙️ SPOKEN:  \"{getattr(script, 'cta', '')}\"")
+            output.append(f"  🎙️ SPOKEN:  \"{sanitize_video_cta(getattr(script, 'cta', ''))}\"")
             output.append("-" * 40)
         elif storyboard:
             output.append("SCENE 1: HOOK")
@@ -658,7 +701,7 @@ class ServiceClient:
             output.append(f"  🎙️ HOOK:    \"{getattr(storyboard, 'script_hook', '')}\"")
             output.append("-" * 40)
             output.append("SCENE 2: CTA")
-            output.append(f"  🎙️ CTA:     \"{getattr(storyboard, 'script_cta', '')}\"")
+            output.append(f"  🎙️ CTA:     \"{sanitize_video_cta(getattr(storyboard, 'script_cta', ''))}\"")
             output.append("-" * 40)
 
         return "\n".join(output)
@@ -1014,10 +1057,20 @@ class ServiceClient:
         track_id: Optional[str] = None,
         status: Optional[str] = None,
     ) -> List[Any]:
-        """Lists production queue topics filtered by track_id or status."""
+        """Lists production queue topics filtered by track_id or status, deduplicated by topic_id."""
         from content_creation.tracks.queue import get_production_queue
         queue = get_production_queue()
-        return queue.list_topics(track_id=track_id, status=status)  # type: ignore[arg-type]
+        topics = queue.list_topics(track_id=track_id, status=status)  # type: ignore[arg-type]
+        seen = set()
+        deduped = []
+        for t in topics:
+            tid = getattr(t, "id", None) or getattr(t, "topic_id", None)
+            if tid and tid not in seen:
+                seen.add(tid)
+                deduped.append(t)
+            elif not tid:
+                deduped.append(t)
+        return deduped
 
     def pin_production_topic(self, topic_id: str) -> Any:
         """Pins a production topic, qualifying it to enter the LLM creative chain."""
@@ -1097,4 +1150,143 @@ class ServiceClient:
             "voiceover_text": voiceover_text,
             "scenes": scenes,
         }
+
+    # ------------------ STAGES 3-7 LANGGRAPH & EVALUATION ------------------
+
+    def run_production_graph(
+        self,
+        topic_id: str,
+        active_formats: Optional[List[str]] = None,
+        checkpoint_db: Optional[Union[str, Path]] = None,
+    ) -> TimedServiceResult:
+        """Runs Stages 3-7 LangGraph workflow for a single selected topic."""
+        def _run() -> Any:
+            res = self.executor.execute(
+                self.ctx,
+                "run_production_graph",
+                "graph",
+                topic_id,
+                {
+                    "active_formats": active_formats or ["short_video"],
+                    "checkpoint_db": str(checkpoint_db) if checkpoint_db else None,
+                },
+            )
+            if not res.success:
+                raise RuntimeError(f"LangGraph execution failed: {res.blocking_reasons}")
+            return res.raw_result
+        return self._timed(_run)
+
+    def resume_production_graph(
+        self,
+        topic_id: str,
+        decision: Any,
+        checkpoint_db: Optional[Union[str, Path]] = None,
+    ) -> TimedServiceResult:
+        """Resumes an interrupted LangGraph human-in-the-loop gate via Command(resume=decision)."""
+        def _run() -> Any:
+            res = self.executor.execute(
+                self.ctx,
+                "resume_production_graph",
+                "graph",
+                topic_id,
+                {
+                    "decision": decision,
+                    "checkpoint_db": str(checkpoint_db) if checkpoint_db else None,
+                },
+            )
+            if not res.success:
+                raise RuntimeError(f"LangGraph resume failed: {res.blocking_reasons}")
+            return res.raw_result
+        return self._timed(_run)
+
+    def get_production_graph_state(
+        self,
+        topic_id: str,
+        checkpoint_db: Optional[Union[str, Path]] = None,
+    ) -> Dict[str, Any]:
+        """Reads current checkpointed state of LangGraph for topic_id without triggering execution."""
+        from content_creation.workflow.graph.builder import build_production_graph
+        from content_creation.workflow.graph.checkpointer import get_thread_config, create_sqlite_saver
+
+        db_path = checkpoint_db or (self.ctx.data_dir / "data" / "langgraph_checkpoints.sqlite")
+        saver = create_sqlite_saver(db_path)
+        graph = build_production_graph(checkpointer=saver)
+        cfg = get_thread_config(topic_id)
+        snapshot = graph.get_state(cfg)
+        return snapshot.values if snapshot else {}
+
+    def execute_creative_chain(
+        self,
+        topic_id: str,
+        llm_runner: Optional[Callable[[str, str], str]] = None,
+    ) -> TimedServiceResult:
+        """Runs the 3-role creative chain (Strategist -> Writer -> Director) for a pinned topic."""
+        def _run() -> Any:
+            from content_creation.tracks.education.plugin import EducationTrackPlugin
+            from content_creation.tracks.base import ProductionTopic
+            plugin = EducationTrackPlugin()
+            scored = self.ctx.storage.get_scored(topic_id)
+            item = scored or self.ctx.storage.get_staged(topic_id)
+            if not item:
+                raise ValueError(f"Topic {topic_id} not found in storage.")
+            prod_topic = ProductionTopic(
+                id=item.id,
+                title=item.title,
+                raw_context=getattr(item, "raw_text", "") or getattr(item, "excerpt", "") or item.title,
+                track_id="education",
+                source_type=getattr(item, "source", "manual"),
+                status="pinned",
+                tags=getattr(item, "topic_tags", []) or [],
+            )
+            return plugin.execute_chain(prod_topic, llm_runner=llm_runner)
+        return self._timed(_run)
+
+    def evaluate_script(
+        self,
+        topic_id: str,
+        on_demand_llm: bool = False,
+    ) -> Any:
+        """Evaluates video script quality and source groundedness for a topic."""
+        from content_creation.evaluation.script_evaluator import evaluate_script
+
+        script = self.get_script(topic_id)
+        if not script:
+            return None
+
+        script_text = ""
+        cta_text = getattr(script, "cta", None)
+        if hasattr(script, "script_sections") and script.script_sections:
+            hook = getattr(script, "hook", "")
+            sections = "\n\n".join(script.script_sections)
+            script_text = f"{hook}\n\n{sections}"
+        elif hasattr(script, "full_script") and script.full_script:
+            script_text = script.full_script
+        elif hasattr(script, "hook"):
+            script_text = getattr(script, "hook", "")
+
+        scored = self.get_scored_topic(topic_id)
+        brief = self.get_brief(topic_id)
+
+        source_parts = []
+        if scored:
+            source_parts.append(getattr(scored, "title", ""))
+            source_parts.append(getattr(scored, "raw_text", "") or getattr(scored, "excerpt", ""))
+        if brief:
+            source_parts.append(getattr(brief, "why_it_matters", ""))
+            source_parts.append(getattr(brief, "student_takeaway", ""))
+            for item in getattr(brief, "plain_english_summary", []):
+                source_parts.append(item)
+
+        source_text = "\n".join(p for p in source_parts if p)
+        claims = getattr(script, "claims_used", None) or (getattr(brief, "plain_english_summary", None) if brief else None)
+
+        return evaluate_script(
+            script_text=script_text,
+            source_text=source_text,
+            cta_text=cta_text,
+            claims=claims,
+            on_demand_llm=on_demand_llm,
+            api_key=os.environ.get("GEMINI_API_KEY"),
+        )
+
 

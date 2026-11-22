@@ -96,7 +96,7 @@ def main() -> None:
                     with st.status("Generating content intelligence...", expanded=True) as status:
                         try:
                             timed = client.generate_content_intelligence(
-                                top_n=20,
+                                top_n=1,
                                 rate_limit_delay=5.0,
                                 topic_id=topic_id,
                             )
@@ -142,7 +142,7 @@ def main() -> None:
                     with st.status("Generating storyboards...", expanded=True) as status:
                         try:
                             timed = client.generate_storyboards(
-                                top_n=20,
+                                top_n=1,
                                 rate_limit_delay=5.0,
                                 topic_id=topic_id,
                             )
@@ -211,7 +211,7 @@ def main() -> None:
                 
         with col_sb:
             if storyboard:
-                st.markdown("### 📋 Coordinated Narrative Storyboard")
+                st.markdown("### 📋 Coordinated Narrative Storyboard (Video Script Focus)")
                 st.markdown(f"**Visual Style Selection:** `{storyboard.visual_style}`")
                 sb_status = format_review_status(storyboard.review_status)
                 st.markdown(f"**Review Status:** `{sb_status}`")
@@ -220,28 +220,26 @@ def main() -> None:
                 st.markdown(f"**Visual Metaphor Concept:**")
                 st.info(storyboard.visual_metaphor)
                 
-                with st.expander("⛓️ Format-Specific Hooks & CTAs", expanded=True):
-                    tab_hook, tab_cta = st.tabs(["Hooks", "CTAs"])
-                    with tab_hook:
-                        st.markdown(f"**Script Hook:** `{storyboard.script_hook}`")
-                        st.markdown(f"**Carousel Hook:** `{storyboard.carousel_hook}`")
-                        st.markdown(f"**Newsletter Hook:** `{storyboard.newsletter_hook}`")
-                        st.markdown(f"**Thumbnail Hook:** `{storyboard.thumbnail_hook}`")
-                    with tab_cta:
-                        st.markdown(f"**Script CTA:** `{storyboard.script_cta}`")
-                        st.markdown(f"**Carousel CTA:** `{storyboard.carousel_cta}`")
-                        st.markdown(f"**Newsletter CTA:** `{storyboard.newsletter_cta}`")
-                        
-                with st.expander("🧩 Editorial Format Claims-Split", expanded=True):
+                with st.expander("🎥 Video Script Direction (Hook, CTA & Claims)", expanded=True):
+                    st.markdown(f"**Script Hook:** `{storyboard.script_hook}`")
+                    st.markdown(f"**Thumbnail Hook:** `{storyboard.thumbnail_hook}`")
+                    st.markdown(f"**Script CTA:** `{storyboard.script_cta}`")
                     st.markdown("**Script Claims:**")
                     for claim in storyboard.script_claims:
                         st.markdown(f"- {claim}")
+
+                with st.expander("📦 Secondary Formats (Carousel & Newsletter)", expanded=False):
+                    st.markdown(f"**Carousel Hook:** `{storyboard.carousel_hook}`")
+                    st.markdown(f"**Carousel CTA:** `{storyboard.carousel_cta}`")
+                    st.markdown(f"**Newsletter Hook:** `{storyboard.newsletter_hook}`")
+                    st.markdown(f"**Newsletter CTA:** `{storyboard.newsletter_cta}`")
                     st.markdown("**Carousel Claims:**")
                     for claim in storyboard.carousel_claims:
                         st.markdown(f"- {claim}")
                     st.markdown("**Newsletter Claims:**")
                     for claim in storyboard.newsletter_claims:
                         st.markdown(f"- {claim}")
+
                 st.markdown("---")
                 with st.expander("🎬 Production Scene Cue Copy", expanded=False):
                     cue_text = client.format_production_cue_sheet(topic_id)
@@ -269,45 +267,54 @@ def main() -> None:
                         height=80,
                     )
 
+                    sb_status_map = {
+                        "Draft": ReviewStatus.DRAFT,
+                        "Needs Review": ReviewStatus.NEEDS_REVIEW,
+                        "Reviewed": ReviewStatus.REVIEWED,
+                        "Approved": ReviewStatus.APPROVED,
+                        "Rejected": ReviewStatus.REJECTED,
+                    }
                     if sb_review_action != "No Action":
-                        sb_status_map = {
-                            "Draft": ReviewStatus.DRAFT,
-                            "Needs Review": ReviewStatus.NEEDS_REVIEW,
-                            "Reviewed": ReviewStatus.REVIEWED,
-                            "Approved": ReviewStatus.APPROVED,
-                            "Rejected": ReviewStatus.REJECTED,
-                        }
                         st.warning(f"⚠️ You are about to set this storyboard to **{sb_review_action}**.")
-                        if st.button("Apply Storyboard Review Decision", type="primary", width="stretch"):
-                            sb_decision = StoryboardDecision(
-                                status=sb_status_map[sb_review_action],
-                                notes=sb_review_notes if sb_review_notes else None,
-                            )
-                            with st.status("Applying storyboard review decision...", expanded=True) as status:
+
+                    is_sb_disabled = (sb_review_action == "No Action" or sb_review_action not in sb_status_map)
+                    apply_sb_btn = st.button(
+                        "Apply Storyboard Review Decision",
+                        type="primary",
+                        width="stretch",
+                        disabled=is_sb_disabled,
+                        key="apply_sb_review_btn",
+                    )
+                    if apply_sb_btn and not is_sb_disabled:
+                        sb_decision = StoryboardDecision(
+                            status=sb_status_map[sb_review_action],
+                            notes=sb_review_notes if sb_review_notes else None,
+                        )
+                        with st.status("Applying storyboard review decision...", expanded=True) as status:
+                            try:
+                                timed = client.apply_storyboard_decision(topic_id, sb_decision)
+                                res = timed.result
+                                st.write(f"Duration: `{timed.duration_seconds:.2f}s`")
+                                st.write(f"Previous Status: `{res.previous_status.value}`")
+                                st.write(f"New Status: `{res.new_status.value}`")
+                                status.update(label="Storyboard review decision applied.", state="complete")
+                                st.success("Storyboard review decision applied successfully.")
+                                from content_creation.ui.components.notification_panel import render_inline_notification
+                                render_inline_notification(
+                                    f"Storyboard {sb_review_action.lower()} for topic {topic_id[:8]}",
+                                    "success",
+                                )
+                                # Publish SSE event for real-time updates
                                 try:
-                                    timed = client.apply_storyboard_decision(topic_id, sb_decision)
-                                    res = timed.result
-                                    st.write(f"Duration: `{timed.duration_seconds:.2f}s`")
-                                    st.write(f"Previous Status: `{res.previous_status.value}`")
-                                    st.write(f"New Status: `{res.new_status.value}`")
-                                    status.update(label="Storyboard review decision applied.", state="complete")
-                                    st.success("Storyboard review decision applied successfully.")
-                                    from content_creation.ui.components.notification_panel import render_inline_notification
-                                    render_inline_notification(
-                                        f"Storyboard {sb_review_action.lower()} for topic {topic_id[:8]}",
-                                        "success",
-                                    )
-                                    # Publish SSE event for real-time updates
-                                    try:
-                                        latest_notifications = client.notification_service.list_recent(limit=1)
-                                        if latest_notifications:
-                                            client.publish_notification_event(latest_notifications[0])
-                                    except Exception as e:
-                                        st.warning(f"A background operation failed and was skipped. ({type(e).__name__})")
-                                    st.rerun()
+                                    latest_notifications = client.notification_service.list_recent(limit=1)
+                                    if latest_notifications:
+                                        client.publish_notification_event(latest_notifications[0])
                                 except Exception as e:
-                                    status.update(label="Storyboard review update failed.", state="error")
-                                    st.error(f"Failed to apply storyboard review decision: {e}")
+                                    st.warning(f"A background operation failed and was skipped. ({type(e).__name__})")
+                                st.rerun()
+                            except Exception as e:
+                                status.update(label="Storyboard review update failed.", state="error")
+                                st.error(f"Failed to apply storyboard review decision: {e}")
 
                 with col_history_sb:
                     st.markdown("#### Review History")

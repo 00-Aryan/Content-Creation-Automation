@@ -111,11 +111,23 @@ class KPICatalog:
     def rejection_rate(
         self, start: Optional[datetime] = None, end: Optional[datetime] = None,
     ) -> KPIResult:
-        approval = self.approval_rate(start, end)
+        approved = (
+            self._count("briefs_approved_total", start, end)
+            + self._count("storyboards_approved_total", start, end)
+            + self._count("assets_approved_total", start, end)
+        )
+        rejected = (
+            self._count("briefs_rejected_total", start, end)
+            + self._count("storyboards_rejected_total", start, end)
+            + self._count("assets_rejected_total", start, end)
+        )
+        total = approved + rejected
+        rate = (rejected / total * 100.0) if total > 0 else 0.0
         return KPIResult(
             name="rejection_rate",
-            value=100.0 - approval.value,
+            value=rate,
             unit="%",
+            metadata={"approved": float(approved), "rejected": float(rejected)},
         )
 
     # ── Job KPIs ───────────────────────────────────────────────────

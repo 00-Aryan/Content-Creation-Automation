@@ -208,9 +208,21 @@ class TestStorageUpdateAssetStatus:
             result = storage.update_asset_status("brief", "test-topic", ReviewStatus.APPROVED)
 
             assert result is True
-            # Verify the file was updated
-            updated_data = json.loads((storage.briefs_dir / "test-topic.json").read_text())
-            assert updated_data["review_status"] == "approved"
+            # Verify the underlying asset file remained immutable (not mutated in place)
+            disk_data = json.loads((storage.briefs_dir / "test-topic.json").read_text())
+            assert disk_data["review_status"] == "draft"
+
+            # Verify review history was appended
+            history = storage.get_review_history("test-topic")
+            assert len(history) == 1
+            assert history[0].new_status == ReviewStatus.APPROVED
+            assert history[0].asset_type == "brief"
+
+            # Verify resolved effective review status is approved
+            assert storage.get_effective_review_status("brief", "test-topic") == ReviewStatus.APPROVED
+            brief = storage.get_brief("test-topic")
+            assert brief is not None
+            assert brief.review_status == ReviewStatus.APPROVED
 
     def test_update_asset_status_returns_false_for_missing_file(self):
         """Test update_asset_status returns False when file doesn't exist."""

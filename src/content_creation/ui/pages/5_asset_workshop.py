@@ -91,7 +91,7 @@ def main() -> None:
             with st.status("Generating asset suite...", expanded=True) as status:
                 try:
                     timed = client.generate_asset_suite(
-                        top_n=20,
+                        top_n=1,
                         rate_limit_delay=5.0,
                         topic_id=topic_id,
                     )
@@ -157,13 +157,29 @@ def main() -> None:
         st.markdown("---")
         st.markdown("### 📂 Assets Tabbed Editor & Audit Toolbar")
 
+        # Focus primary workflow on Video Script.
+        # Secondary formats (Carousel and Newsletter) are hidden by default to keep the primary script flow uncluttered.
+        show_secondary = st.checkbox(
+            "Show Secondary Formats (Carousel & Newsletter)",
+            value=False,
+            key="show_secondary_formats",
+        )
+
         # Tabs for assets
-        tab_script, tab_carousel, tab_newsletter, tab_thumbnail = st.tabs([
-            "🎥 Video Script",
-            "📊 Carousel Slides",
-            "✉️ Newsletter Copy",
-            "🖼️ Thumbnail Prompt"
-        ])
+        if show_secondary:
+            tab_script, tab_carousel, tab_newsletter, tab_thumbnail = st.tabs([
+                "🎥 Video Script",
+                "📊 Carousel Slides",
+                "✉️ Newsletter Copy",
+                "🖼️ Thumbnail Prompt",
+            ])
+        else:
+            tab_script, tab_thumbnail = st.tabs([
+                "🎥 Video Script",
+                "🖼️ Thumbnail Prompt",
+            ])
+            tab_carousel = None
+            tab_newsletter = None
 
         # Load asset files
         assets = client.get_topic_assets(topic_id)
@@ -201,6 +217,38 @@ def main() -> None:
                 cue_text = client.format_production_cue_sheet(topic_id)
                 st.code(cue_text, language="markdown")
 
+                with st.expander("📊 Script Quality & Groundedness Evaluation", expanded=False):
+                    eval_res = client.evaluate_script(topic_id, on_demand_llm=False)
+                    if eval_res:
+                        col_eq1, col_eq2, col_eq3 = st.columns(3)
+                        with col_eq1:
+                            st.metric("Spoken Words", f"{eval_res.word_count} w")
+                            st.caption(f"Estimated Speaking: ~{eval_res.estimated_speaking_seconds:.1f}s")
+                        with col_eq2:
+                            st.metric("Sentence Pacing", f"{eval_res.average_sentence_length_words:.1f} w/sent")
+                            st.caption(f"Opening Sentence: {eval_res.opening_sentence_length_words} words")
+                        with col_eq3:
+                            cta_status = "✅ Video-Native" if not eval_res.has_forbidden_carousel_cta else "🚫 Carousel Swipe"
+                            st.metric("CTA Compliance", cta_status)
+                            st.caption(f"Latency: `{eval_res.latency_ms:.1f}ms`")
+
+                        ground_badge = "✅ Passed" if eval_res.groundedness_passed else "⚠️ Low Overlap"
+                        st.markdown(
+                            f"**Source Grounding:** `{ground_badge}` — Lexical Overlap: `{eval_res.overlap_score * 100:.1f}%`"
+                        )
+
+                        llm_audit_key = f"run_llm_audit_{topic_id}"
+                        if st.button("🔬 Run Deep Faithfulness LLM Check", key=llm_audit_key):
+                            with st.spinner("Running on-demand LLM faithfulness evaluation..."):
+                                deep_eval = client.evaluate_script(topic_id, on_demand_llm=True)
+                                if deep_eval and deep_eval.llm_faithfulness_score is not None:
+                                    st.success(
+                                        f"LLM Faithfulness Score: `{deep_eval.llm_faithfulness_score:.2f}/1.0`\n\n"
+                                        f"**Rationale:** {deep_eval.llm_faithfulness_rationale}"
+                                    )
+                    else:
+                        st.info("No script data available for quality evaluation.")
+
                 st.markdown("**🚀 Export for Viral Reel Studio (JSON)**")
                 st.caption("Drop-in contract payload for `Viral Reel Studio/engine/build_reel.py`.")
                 try:
@@ -237,7 +285,7 @@ def main() -> None:
                 elif script.review_status == ReviewStatus.REJECTED:
                     st.info("This asset is already rejected. No further rejection is needed.")
                 
-                choice = st.radio("Script Decision", ["No Action", "Approve", "Reject"], key="script_dec", disabled=is_terminal)
+                choice = st.radio("Script Decision", ["No Action", "Approve", "Reject"], key="decision_script", disabled=is_terminal)
                 if choice == "Approve":
                     decisions.append(AssetDecision(asset_type="script", status=ReviewStatus.APPROVED))
                 elif choice == "Reject":
@@ -245,97 +293,99 @@ def main() -> None:
             else:
                 st.info("No Video Script generated for this topic.")
 
-        with tab_carousel:
-            if carousel:
-                st.markdown(f"**Review Status:** `{format_review_status(carousel.review_status)}`")
-                st.markdown("**Slides:**")
-                for slide in carousel.slides:
-                    st.markdown(f"**Slide {slide.slide_number}: {slide.title}**")
-                    st.write(slide.body)
-                    st.caption(f"Visual Note: {slide.visual_note}")
-                st.markdown(f"**CTA Slide:** {carousel.cta_slide}")
+        if tab_carousel is not None:
+            with tab_carousel:
+                if carousel:
+                    st.markdown(f"**Review Status:** `{format_review_status(carousel.review_status)}`")
+                    st.markdown("**Slides:**")
+                    for slide in carousel.slides:
+                        st.markdown(f"**Slide {slide.slide_number}: {slide.title}**")
+                        st.write(slide.body)
+                        st.caption(f"Visual Note: {slide.visual_note}")
+                    st.markdown(f"**CTA Slide:** {carousel.cta_slide}")
 
-                st.markdown("**📋 Copy — Carousel Slides**")
-                carousel_text = ""
-                for slide in carousel.slides:
-                    carousel_text += f"Slide {slide.slide_number}: {slide.title}\n{slide.body}\n(Visual: {slide.visual_note})\n\n"
-                carousel_text += f"CTA Slide: {carousel.cta_slide}"
-                st.code(carousel_text, language=None)
+                    st.markdown("**📋 Copy — Carousel Slides**")
+                    carousel_text = ""
+                    for slide in carousel.slides:
+                        carousel_text += f"Slide {slide.slide_number}: {slide.title}\n{slide.body}\n(Visual: {slide.visual_note})\n\n"
+                    carousel_text += f"CTA Slide: {carousel.cta_slide}"
+                    st.code(carousel_text, language=None)
 
-                if storyboard:
-                    st.markdown("#### ⚖️ Storyboard vs. Output Carousel Comparison")
-                    col_comp1, col_comp2 = st.columns(2)
-                    with col_comp1:
-                        st.markdown("**Storyboard Input:**")
-                        st.info(f"**Planned Hook:**\n{storyboard.carousel_hook}\n\n**Planned CTA:**\n{storyboard.carousel_cta}\n\n**Planned Claims:**\n" + "\n".join(f"- {c}" for c in storyboard.carousel_claims))
-                    with col_comp2:
-                        st.markdown("**Generated Output:**")
-                        st.info(f"**CTA Used:**\n{carousel.cta_slide}\n\n**Claims Used:**\n" + "\n".join(f"- {c}" for c in carousel.claims_used))
-                st.markdown("---")
-                with st.expander("📄 View Raw Carousel JSON"):
-                    st.json(carousel.model_dump())
+                    if storyboard:
+                        st.markdown("#### ⚖️ Storyboard vs. Output Carousel Comparison")
+                        col_comp1, col_comp2 = st.columns(2)
+                        with col_comp1:
+                            st.markdown("**Storyboard Input:**")
+                            st.info(f"**Planned Hook:**\n{storyboard.carousel_hook}\n\n**Planned CTA:**\n{storyboard.carousel_cta}\n\n**Planned Claims:**\n" + "\n".join(f"- {c}" for c in storyboard.carousel_claims))
+                        with col_comp2:
+                            st.markdown("**Generated Output:**")
+                            st.info(f"**CTA Used:**\n{carousel.cta_slide}\n\n**Claims Used:**\n" + "\n".join(f"- {c}" for c in carousel.claims_used))
+                    st.markdown("---")
+                    with st.expander("📄 View Raw Carousel JSON"):
+                        st.json(carousel.model_dump())
 
-                is_terminal = carousel.review_status in {ReviewStatus.APPROVED, ReviewStatus.REJECTED}
-                if carousel.review_status == ReviewStatus.APPROVED:
-                    st.info("This asset is already approved. No further approval is needed.")
-                elif carousel.review_status == ReviewStatus.REJECTED:
-                    st.info("This asset is already rejected. No further rejection is needed.")
-                
-                choice = st.radio("Carousel Decision", ["No Action", "Approve", "Reject"], key="carousel_dec", disabled=is_terminal)
-                if choice == "Approve":
-                    decisions.append(AssetDecision(asset_type="carousel", status=ReviewStatus.APPROVED))
-                elif choice == "Reject":
-                    decisions.append(AssetDecision(asset_type="carousel", status=ReviewStatus.REJECTED))
-            else:
-                st.info("No Carousel generated for this topic.")
+                    is_terminal = carousel.review_status in {ReviewStatus.APPROVED, ReviewStatus.REJECTED}
+                    if carousel.review_status == ReviewStatus.APPROVED:
+                        st.info("This asset is already approved. No further approval is needed.")
+                    elif carousel.review_status == ReviewStatus.REJECTED:
+                        st.info("This asset is already rejected. No further rejection is needed.")
+                    
+                    choice = st.radio("Carousel Decision", ["No Action", "Approve", "Reject"], key="decision_carousel", disabled=is_terminal)
+                    if choice == "Approve":
+                        decisions.append(AssetDecision(asset_type="carousel", status=ReviewStatus.APPROVED))
+                    elif choice == "Reject":
+                        decisions.append(AssetDecision(asset_type="carousel", status=ReviewStatus.REJECTED))
+                else:
+                    st.info("No Carousel generated for this topic.")
 
-        with tab_newsletter:
-            if newsletter:
-                st.markdown(f"**Review Status:** `{format_review_status(newsletter.review_status)}`")
-                st.markdown(f"**Subject Line:** {newsletter.subject_line}")
-                st.markdown("**Sections:**")
-                for sect in newsletter.sections:
-                    st.markdown(f"**Section ({sect.section_name}):**")
-                    st.write(sect.content)
-                st.markdown(f"**CTA:** {newsletter.cta}")
+        if tab_newsletter is not None:
+            with tab_newsletter:
+                if newsletter:
+                    st.markdown(f"**Review Status:** `{format_review_status(newsletter.review_status)}`")
+                    st.markdown(f"**Subject Line:** {newsletter.subject_line}")
+                    st.markdown("**Sections:**")
+                    for sect in newsletter.sections:
+                        st.markdown(f"**Section ({sect.section_name}):**")
+                        st.write(sect.content)
+                    st.markdown(f"**CTA:** {newsletter.cta}")
 
-                st.markdown("**📋 Copy — Subject Line**")
-                st.code(newsletter.subject_line, language=None)
+                    st.markdown("**📋 Copy — Subject Line**")
+                    st.code(newsletter.subject_line, language=None)
 
-                st.markdown("**📋 Copy — Newsletter Body**")
-                newsletter_body = ""
-                for sect in newsletter.sections:
-                    sect_title = sect.section_name.replace("_", " ").title()
-                    newsletter_body += f"--- {sect_title} ---\n{sect.content}\n\n"
-                newsletter_body += f"CTA:\n{newsletter.cta}"
-                st.code(newsletter_body, language=None)
+                    st.markdown("**📋 Copy — Newsletter Body**")
+                    newsletter_body = ""
+                    for sect in newsletter.sections:
+                        sect_title = sect.section_name.replace("_", " ").title()
+                        newsletter_body += f"--- {sect_title} ---\n{sect.content}\n\n"
+                    newsletter_body += f"CTA:\n{newsletter.cta}"
+                    st.code(newsletter_body, language=None)
 
-                if storyboard:
-                    st.markdown("#### ⚖️ Storyboard vs. Output Newsletter Comparison")
-                    col_comp1, col_comp2 = st.columns(2)
-                    with col_comp1:
-                        st.markdown("**Storyboard Input:**")
-                        st.info(f"**Planned Hook:**\n{storyboard.newsletter_hook}\n\n**Planned CTA:**\n{storyboard.newsletter_cta}\n\n**Planned Claims:**\n" + "\n".join(f"- {c}" for c in storyboard.newsletter_claims))
-                    with col_comp2:
-                        st.markdown("**Generated Output:**")
-                        st.info(f"**CTA Used:**\n{newsletter.cta}\n\n**Claims Used:**\n" + "\n".join(f"- {c}" for c in newsletter.claims_used))
-                st.markdown("---")
-                with st.expander("📄 View Raw Newsletter JSON"):
-                    st.json(newsletter.model_dump())
+                    if storyboard:
+                        st.markdown("#### ⚖️ Storyboard vs. Output Newsletter Comparison")
+                        col_comp1, col_comp2 = st.columns(2)
+                        with col_comp1:
+                            st.markdown("**Storyboard Input:**")
+                            st.info(f"**Planned Hook:**\n{storyboard.newsletter_hook}\n\n**Planned CTA:**\n{storyboard.newsletter_cta}\n\n**Planned Claims:**\n" + "\n".join(f"- {c}" for c in storyboard.newsletter_claims))
+                        with col_comp2:
+                            st.markdown("**Generated Output:**")
+                            st.info(f"**CTA Used:**\n{newsletter.cta}\n\n**Claims Used:**\n" + "\n".join(f"- {c}" for c in newsletter.claims_used))
+                    st.markdown("---")
+                    with st.expander("📄 View Raw Newsletter JSON"):
+                        st.json(newsletter.model_dump())
 
-                is_terminal = newsletter.review_status in {ReviewStatus.APPROVED, ReviewStatus.REJECTED}
-                if newsletter.review_status == ReviewStatus.APPROVED:
-                    st.info("This asset is already approved. No further approval is needed.")
-                elif newsletter.review_status == ReviewStatus.REJECTED:
-                    st.info("This asset is already rejected. No further rejection is needed.")
-                
-                choice = st.radio("Newsletter Decision", ["No Action", "Approve", "Reject"], key="newsletter_dec", disabled=is_terminal)
-                if choice == "Approve":
-                    decisions.append(AssetDecision(asset_type="newsletter", status=ReviewStatus.APPROVED))
-                elif choice == "Reject":
-                    decisions.append(AssetDecision(asset_type="newsletter", status=ReviewStatus.REJECTED))
-            else:
-                st.info("No Newsletter generated for this topic.")
+                    is_terminal = newsletter.review_status in {ReviewStatus.APPROVED, ReviewStatus.REJECTED}
+                    if newsletter.review_status == ReviewStatus.APPROVED:
+                        st.info("This asset is already approved. No further approval is needed.")
+                    elif newsletter.review_status == ReviewStatus.REJECTED:
+                        st.info("This asset is already rejected. No further rejection is needed.")
+                    
+                    choice = st.radio("Newsletter Decision", ["No Action", "Approve", "Reject"], key="decision_newsletter", disabled=is_terminal)
+                    if choice == "Approve":
+                        decisions.append(AssetDecision(asset_type="newsletter", status=ReviewStatus.APPROVED))
+                    elif choice == "Reject":
+                        decisions.append(AssetDecision(asset_type="newsletter", status=ReviewStatus.REJECTED))
+                else:
+                    st.info("No Newsletter generated for this topic.")
 
         with tab_thumbnail:
             if thumbnail:
@@ -369,7 +419,7 @@ def main() -> None:
                 elif thumbnail.review_status == ReviewStatus.REJECTED:
                     st.info("This asset is already rejected. No further rejection is needed.")
                 
-                choice = st.radio("Thumbnail Decision", ["No Action", "Approve", "Reject"], key="thumbnail_dec", disabled=is_terminal)
+                choice = st.radio("Thumbnail Decision", ["No Action", "Approve", "Reject"], key="decision_thumbnail", disabled=is_terminal)
                 if choice == "Approve":
                     decisions.append(AssetDecision(asset_type="thumbnail", status=ReviewStatus.APPROVED))
                 elif choice == "Reject":

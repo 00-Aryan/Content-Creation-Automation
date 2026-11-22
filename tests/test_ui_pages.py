@@ -210,8 +210,12 @@ def test_asset_workshop_renders_newsletter_tab_cleanly(tmp_path: Path) -> None:
     at.run()
 
     assert len(at.exception) == 0, f"Page crashed with: {at.exception}"
-    # Verify newsletter content rendered
-    all_markdown = " ".join(m.value for m in at.markdown)
+    # Verify secondary formats are hidden by default in script-focused workflow
+    assert not any("AI Research Digest" in m.value or "Subject Line" in m.value for m in at.markdown)
+
+    # Enable secondary formats toggle and verify newsletter content renders cleanly
+    at.checkbox(key="show_secondary_formats").check().run()
+    assert len(at.exception) == 0, f"Page crashed with: {at.exception}"
     assert any("AI Research Digest" in m.value or "Subject Line" in m.value for m in at.markdown)
 
 

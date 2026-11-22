@@ -367,11 +367,14 @@ class WorkflowActionExecutor:
                 return ArtifactLifecycleState.MISSING
             return get_lifecycle_state(manifest_overall_status=manifest.overall_status)
 
-        elif artifact_type == "weekly_calendar":
+        elif artifact_type in {"weekly_calendar"}:
             calendars = ctx.storage.list_calendars()
             cal = next((c for c in calendars if c.week_start == topic_id), None)
             if cal is None:
                 return ArtifactLifecycleState.MISSING
+            return ArtifactLifecycleState.DRAFT
+
+        elif artifact_type in {"graph", "pipeline"}:
             return ArtifactLifecycleState.DRAFT
 
         return ArtifactLifecycleState.MISSING
@@ -430,6 +433,9 @@ class WorkflowActionExecutor:
             else:
                 deps["assets"] = ArtifactLifecycleState.MISSING
 
+        elif action_id in {"run_production_graph", "resume_production_graph"}:
+            deps["topic"] = self._resolve_lifecycle_state(ctx, "topic", topic_id, payload)
+
         return deps
 
     def _get_specific_asset(self, ctx: Any, topic_id: str, asset_type: str) -> Optional[Any]:
@@ -483,7 +489,8 @@ class WorkflowActionExecutor:
         elif action_id == "score_topics":
             from content_creation.application.score_topics_service import ScoreTopicsService
             service = ScoreTopicsService()
-            result = service.run(ctx, limit=payload.get("limit"))
+            target_topic_id = payload.get("topic_id") or (target_artifact_id if target_artifact_id != "all" else None)
+            result = service.run(ctx, limit=payload.get("limit"), topic_id=target_topic_id)
             return {
                 "scored_count": str(result.scored_count),
                 "rejected_count": str(result.rejected_count),
@@ -751,5 +758,83 @@ class WorkflowActionExecutor:
                 api_key=payload.get("api_key"),
             )
             return {"log_path": str(result.log_path)}, result
+
+        elif action_id == "run_production_graph":
+            from content_creation.workflow.graph.builder import build_production_graph
+            from content_creation.workflow.graph.checkpointer import get_thread_config, create_sqlite_saver
+            from content_creation.contracts.topic import TopicItemContract
+            from content_creation.contracts.score import TopicScoreContract
+
+            topic_id = target_artifact_id
+            db_path = payload.get("checkpoint_db") or (ctx.data_dir / "data" / "langgraph_checkpoints.sqlite")
+            saver = create_sqlite_saver(db_path)
+            graph = build_production_graph(checkpointer=saver)
+            cfg = get_thread_config(topic_id)
+
+            scored = ctx.storage.get_scored(topic_id)
+            topic_item = scored or ctx.storage.get_staged(topic_id)
+            
+            topic_contract = None
+            if topic_item:
+                topic_contract = TopicItemContract(
+                    id=topic_item.id,
+                    title=topic_item.title,
+                    url=topic_item.url,
+                    source=topic_item.source,
+                    raw_text=getattr(topic_item, "raw_text", "") or getattr(topic_item, "excerpt", "") or topic_item.title,
+                    category=topic_item.category,
+                    topic_tags=getattr(topic_item, "topic_tags", []) or [],
+                )
+            
+            score_contract = None
+            if scored:
+                score_contract = TopicScoreContract(
+                    topic_id=topic_id,
+                    composite_score=scored.priority_score,
+                    decision="scored",
+                    rules_fired=getattr(scored, "scoring_rules_fired", []) or [],
+                )
+
+            active_formats = payload.get("active_formats") or ["short_video"]
+
+            initial_state = {
+                "topic_id": topic_id,
+                "topic_item": topic_contract,
+                "topic_score": score_contract,
+                "active_formats": active_formats,
+                "revision_count": 0,
+                "revision_notes": [],
+                "generated_assets": [],
+                "review_history": [],
+            }
+
+            output = graph.invoke(initial_state, config=cfg)
+            interrupted = "__interrupt__" in output
+            return {
+                "topic_id": topic_id,
+                "interrupted": str(interrupted),
+                "current_stage": str(output.get("current_stage", "unknown")),
+            }, output
+
+        elif action_id == "resume_production_graph":
+            from langgraph.types import Command
+            from content_creation.workflow.graph.builder import build_production_graph
+            from content_creation.workflow.graph.checkpointer import get_thread_config, create_sqlite_saver
+
+            topic_id = target_artifact_id
+            db_path = payload.get("checkpoint_db") or (ctx.data_dir / "data" / "langgraph_checkpoints.sqlite")
+            saver = create_sqlite_saver(db_path)
+            graph = build_production_graph(checkpointer=saver)
+            cfg = get_thread_config(topic_id)
+
+            decision = payload.get("decision", {"action": "approve"})
+            cmd = Command(resume=decision)
+            output = graph.invoke(cmd, config=cfg)
+            interrupted = "__interrupt__" in output
+            return {
+                "topic_id": topic_id,
+                "interrupted": str(interrupted),
+                "current_stage": str(output.get("current_stage", "unknown")),
+            }, output
 
         raise ValueError(f"Unknown action_id: {action_id}")

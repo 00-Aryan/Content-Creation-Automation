@@ -69,13 +69,8 @@ class WriterOutput(BaseModel):
     @classmethod
     def validate_cta_format(cls, v: str) -> str:
         """Guards against carousel copy leaking into video voiceover scripts."""
-        lower = v.lower()
-        forbidden_phrases = ["swipe left", "swipe through", "next slide", "link in bio"]
-        for phrase in forbidden_phrases:
-            if phrase in lower:
-                # Replace with video-native CTA rather than hard crashing if possible, or raise
-                pass
-        return v
+        from content_creation.domains.storyboard.generator import sanitize_video_cta
+        return sanitize_video_cta(v)
 
 
 class DirectorScene(BaseModel):

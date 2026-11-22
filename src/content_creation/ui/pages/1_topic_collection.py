@@ -8,9 +8,17 @@ src_dir = str(Path(__file__).resolve().parent.parent.parent.parent)
 if src_dir not in sys.path:
     sys.path.insert(0, src_dir)
 
-from content_creation.ui.components.status import render_api_health, render_track_and_mode_selectors
+from content_creation.ui.components.status import (
+    render_api_health,
+    render_track_and_mode_selectors,
+    format_category,
+)
 from content_creation.ui.services.client import ServiceClient
-from content_creation.ui.state.session import init_session_state
+from content_creation.ui.state.session import (
+    init_session_state,
+    get_selected_topic_id,
+    set_selected_topic_id,
+)
 
 
 def main() -> None:
@@ -81,27 +89,27 @@ def main() -> None:
                     st.error(f"Failed to add manual topic: {e}")
 
     st.markdown("---")
-    st.markdown("### 📡 Automated Feed Collection")
+    st.markdown("### 📡 Fetch Candidate Topics")
+    st.caption("Minimal topic fetch populates candidate topics for single-item selection.")
     col1, col2 = st.columns([1, 2])
     
     with col1:
-        source_filter = st.text_input("Source ID Filter (Optional)", value="")
-        run_btn = st.button("📡 Collect Topics", type="primary", width="stretch")
+        run_btn = st.button("📥 Fetch Topics", type="primary", width="stretch")
         
     with col2:
         if run_btn:
-            with st.status("Collecting topics...", expanded=True) as status:
+            with st.status("Fetching candidate topics...", expanded=True) as status:
                 try:
-                    timed = client.collect_topics(source_filter=source_filter or None)
+                    timed = client.collect_topics()
                     res = timed.result
                     st.write(f"Duration: `{timed.duration_seconds:.2f}s`")
                     st.write(f"Items collected: `{res.count}`")
-                    status.update(label="Topic collection completed.", state="complete")
-                    st.success(f"Collect Topics completed. Found {res.count} items.")
+                    status.update(label="Topic fetch completed.", state="complete")
+                    st.success(f"Fetch completed. Found {res.count} items.")
                     st.rerun()
                 except Exception as e:
-                    status.update(label="Topic collection failed.", state="error")
-                    st.error(f"Collect Topics failed: {e}")
+                    status.update(label="Topic fetch failed.", state="error")
+                    st.error(f"Fetch topics failed: {e}")
         else:
             if staged_count > 0:
                 st.info(f"{staged_count} staged topics ready in queue.")
@@ -109,16 +117,72 @@ def main() -> None:
                 st.info("Run feed collection to download papers.")
 
     st.markdown("---")
-    st.markdown("### 📥 Staged Topic Items")
+    st.markdown("### 📥 Candidate Topics (Select 1 Only)")
+    st.caption("Select at most 1 candidate topic to advance. Selecting a topic automatically unchecks any prior selection.")
     
-    if staged_items:
+    # Deduplicate staged items by id / topic_id
+    deduped_staged = []
+    seen_ids = set()
+    for item in staged_items:
+        tid = getattr(item, "id", None) or getattr(item, "topic_id", None)
+        if tid and tid not in seen_ids:
+            seen_ids.add(tid)
+            deduped_staged.append(item)
+        elif not tid:
+            deduped_staged.append(item)
+
+    current_selected_id = get_selected_topic_id()
+
+    # Pre-synchronize checkbox selection: enforce single-selection invariant (max_selected = 1)
+    new_selection = None
+    for item in deduped_staged:
+        tid = getattr(item, "id", None) or getattr(item, "topic_id", None)
+        chk_key = f"select_topic_{tid}"
+        if st.session_state.get(chk_key, False) and tid != current_selected_id:
+            new_selection = tid
+            break
+
+    if new_selection:
+        current_selected_id = new_selection
+        set_selected_topic_id(new_selection)
+        for item in deduped_staged:
+            tid = getattr(item, "id", None) or getattr(item, "topic_id", None)
+            st.session_state[f"select_topic_{tid}"] = (tid == new_selection)
+    elif (
+        current_selected_id
+        and f"select_topic_{current_selected_id}" in st.session_state
+        and not st.session_state.get(f"select_topic_{current_selected_id}", False)
+    ):
+        set_selected_topic_id(None)
+        current_selected_id = None
+
+    if deduped_staged:
+        for item in deduped_staged:
+            chk_key = f"select_topic_{item.id}"
+            if chk_key not in st.session_state:
+                st.session_state[chk_key] = (item.id == current_selected_id)
+            col_chk, col_info = st.columns([1, 9])
+            with col_chk:
+                st.checkbox(
+                    "Select",
+                    key=chk_key,
+                    help="Select 1 topic only",
+                )
+            with col_info:
+                cat_name = format_category(item.category)
+                st.markdown(f"**{item.title}** (`{item.id[:8]}`) — *{cat_name}* | Source: `{item.source}`")
+                if getattr(item, "excerpt", None):
+                    st.caption(f"{item.excerpt[:140]}...")
+
+        st.markdown("---")
         data = []
-        for item in staged_items:
+        for item in deduped_staged:
             data.append({
+                "Selected": "✅" if item.id == get_selected_topic_id() else "",
                 "ID": item.id[:8],
                 "Title": item.title,
                 "Source": item.source,
-                "Category": item.category.value if hasattr(item.category, 'value') else str(item.category),
+                "Category": format_category(item.category),
                 "Published At": item.published_at,
                 "Author": item.author,
             })
@@ -131,8 +195,20 @@ def main() -> None:
     st.caption("Only topics with **PINNED** status can enter the convergent LLM creative chain.")
 
     prod_topics = client.list_production_topics()
+    # Deduplicate production queue by id / topic_id
+    deduped_prod = []
+    seen_prod_ids = set()
     if prod_topics:
         for p_topic in prod_topics:
+            ptid = getattr(p_topic, "id", None) or getattr(p_topic, "topic_id", None)
+            if ptid and ptid not in seen_prod_ids:
+                seen_prod_ids.add(ptid)
+                deduped_prod.append(p_topic)
+            elif not ptid:
+                deduped_prod.append(p_topic)
+
+    if deduped_prod:
+        for p_topic in deduped_prod:
             col_info, col_act = st.columns([4, 1])
             with col_info:
                 badge = "🟢 PINNED" if p_topic.is_pinned else "⚪ DRAFT"
@@ -152,10 +228,17 @@ def main() -> None:
         st.info("No production topics enqueued yet. Add a custom topic above to enqueue.")
 
     st.markdown("---")
-    try:
-        st.page_link("pages/2_topic_pipeline.py", label="Next: Score Topics in Pipeline ➡️", icon="⚖️")
-    except Exception:
-        st.caption("Next: Score Topics in Pipeline ➡️ (pages/2_topic_pipeline.py)")
+    # Enforce strict single-topic advance
+    active_selected_topic = get_selected_topic_id()
+    if active_selected_topic:
+        st.success(f"✓ 1 Topic Selected: `{active_selected_topic[:8]}` ready to advance.")
+        try:
+            st.page_link("pages/2_topic_pipeline.py", label="Next: Score Topics in Pipeline ➡️", icon="⚖️")
+        except Exception:
+            st.caption("Next: Score Topics in Pipeline ➡️ (pages/2_topic_pipeline.py)")
+    else:
+        st.warning("⚠️ Select 1 candidate topic above to advance to scoring.")
+        st.button("Next: Score Topics in Pipeline ➡️", disabled=True, key="next_disabled_btn")
 
 
 if __name__ == "__main__":

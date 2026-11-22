@@ -14,8 +14,9 @@ logger = logging.getLogger(__name__)
 class StudentUsefulnessRule(ScoringRule):
     """Rule to score usefulness for students based on AI/ML keywords, category and tags."""
 
-    def score(self, item: TopicItem) -> float:
-        override = item.metadata.get("student_usefulness_score")
+    def score(self, item: Any) -> float:
+        metadata = getattr(item, "metadata", None)
+        override = metadata.get("student_usefulness_score") if metadata and hasattr(metadata, "get") else None
         if override is not None:
             return float(override)
 
@@ -50,8 +51,9 @@ class StudentUsefulnessRule(ScoringRule):
 class NoveltyRule(ScoringRule):
     """Rule to score novelty based on publication age decay."""
 
-    def score(self, item: TopicItem) -> float:
-        override = item.metadata.get("novelty_score")
+    def score(self, item: Any) -> float:
+        metadata = getattr(item, "metadata", None)
+        override = metadata.get("novelty_score") if metadata and hasattr(metadata, "get") else None
         if override is not None:
             return float(override)
 
@@ -94,8 +96,9 @@ class NoveltyRule(ScoringRule):
 class CredibilityRule(ScoringRule):
     """Rule to score credibility based on source type and author metadata."""
 
-    def score(self, item: TopicItem) -> float:
-        override = item.metadata.get("credibility_score")
+    def score(self, item: Any) -> float:
+        metadata = getattr(item, "metadata", None)
+        override = metadata.get("credibility_score") if metadata and hasattr(metadata, "get") else None
         if override is not None:
             return float(override)
 
@@ -127,8 +130,9 @@ class CredibilityRule(ScoringRule):
 class ExplainabilityRule(ScoringRule):
     """Rule to score explainability based on structured content and description presence."""
 
-    def score(self, item: TopicItem) -> float:
-        override = item.metadata.get("explainability_score")
+    def score(self, item: Any) -> float:
+        metadata = getattr(item, "metadata", None)
+        override = metadata.get("explainability_score") if metadata and hasattr(metadata, "get") else None
         if override is not None:
             return float(override)
 
@@ -167,8 +171,9 @@ class ExplainabilityRule(ScoringRule):
 class HookPotentialRule(ScoringRule):
     """Rule to score hook potential based on title properties and engaging keywords."""
 
-    def score(self, item: TopicItem) -> float:
-        override = item.metadata.get("hook_potential_score")
+    def score(self, item: Any) -> float:
+        metadata = getattr(item, "metadata", None)
+        override = metadata.get("hook_potential_score") if metadata and hasattr(metadata, "get") else None
         if override is not None:
             return float(override)
 

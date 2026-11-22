@@ -2,6 +2,7 @@
 
 import json
 import logging
+import re
 from datetime import datetime, timezone
 from typing import List, Optional
 
@@ -52,6 +53,23 @@ _FORMAT_NORMALIZE = {
 }
 
 _VALID_FORMATS = {"short_video", "carousel", "newsletter"}
+
+
+def sanitize_video_cta(cta: Optional[str]) -> str:
+    """Ensure CTA is video-native and free of carousel swipe/scroll instructions."""
+    if not cta or not str(cta).strip():
+        return "Follow for more breakdowns or drop a comment with your take."
+    text = str(cta).strip()
+    text = re.sub(r"(?i)swipe through the carousel( for [^,.]+)?", "Check the notes or drop a comment", text)
+    text = re.sub(r"(?i)swipe through[^,.]*", "Drop a comment with your take", text)
+    text = re.sub(r"(?i)swipe left[^,.]*", "Save this video for later", text)
+    text = re.sub(r"(?i)swipe to[^,.]*", "Follow for more", text)
+    text = re.sub(r"(?i)swipe for[^,.]*", "Check the notes or follow for more", text)
+    text = re.sub(r"(?i)next slide[^,.]*", "follow for more", text)
+    text = re.sub(r"(?i)\bcarousel\b", "breakdown", text)
+    if "swipe" in text.lower():
+        text = "Drop a comment with your take or save this video for later."
+    return text.strip()
 
 
 def _normalize_formats(raw_formats: List[str]) -> List[str]:
@@ -118,7 +136,7 @@ class StoryboardGenerator:
                     carousel_hook=carousel_hook,
                     newsletter_hook=newsletter_hook,
                     thumbnail_hook=data["thumbnail_hook"],
-                    script_cta=data["script_cta"],
+                    script_cta=sanitize_video_cta(data["script_cta"]),
                     carousel_cta=data["carousel_cta"],
                     newsletter_cta=data["newsletter_cta"],
                     script_claims=data["script_claims"],

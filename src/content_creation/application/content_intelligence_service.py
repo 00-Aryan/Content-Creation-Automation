@@ -47,13 +47,14 @@ class ContentIntelligenceService:
         topic_id: Optional[str] = None,
     ) -> ContentIntelligenceGenerationResult:
         """Generates Content Intelligence for briefs that don't have them yet."""
+        target_topic_id = topic_id
         generator = ContentIntelligenceGenerator(api_key, ctx.prompt_registry)
 
         briefs = ctx.storage.list_briefs()
-        if topic_id:
-            target_brief = next((b for b in briefs if getattr(b, "topic_id", None) == topic_id), None)
+        if target_topic_id:
+            target_brief = next((b for b in briefs if getattr(b, "topic_id", None) == target_topic_id), None)
             if not target_brief:
-                target_brief = ctx.storage.get_brief(topic_id)
+                target_brief = ctx.storage.get_brief(target_topic_id)
             briefs = [target_brief] if target_brief else []
 
         if not briefs:
@@ -79,8 +80,8 @@ class ContentIntelligenceService:
                 )
                 continue
 
-            topic_id = getattr(brief, "topic_id", None)
-            if not topic_id:
+            tid = getattr(brief, "topic_id", None)
+            if not tid:
                 candidates.append(
                     {
                         "brief": brief,
@@ -92,10 +93,10 @@ class ContentIntelligenceService:
                 )
                 continue
 
-            scored_item = ctx.storage.get_scored(topic_id)
+            scored_item = ctx.storage.get_scored(tid)
             if scored_item is None:
                 # Fallback to staged if scored item not found
-                scored_item = ctx.storage.get_staged(topic_id)
+                scored_item = ctx.storage.get_staged(tid)
 
             priority_score = (
                 scored_item.priority_score
@@ -116,7 +117,7 @@ class ContentIntelligenceService:
             candidates.append(
                 {
                     "brief": brief,
-                    "topic_id": topic_id,
+                    "topic_id": tid,
                     "priority_score": priority_score,
                     "topic_category": topic_category,
                     "published_at": published_at,
@@ -124,7 +125,7 @@ class ContentIntelligenceService:
             )
 
         # Sort candidates descending by priority score and slice to top_n
-        if not topic_id:
+        if not target_topic_id:
             candidates.sort(key=lambda x: x["priority_score"], reverse=True)
             candidates = candidates[:top_n]
 

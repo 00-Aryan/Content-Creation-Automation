@@ -8,7 +8,7 @@ src_dir = str(Path(__file__).resolve().parent.parent.parent.parent)
 if src_dir not in sys.path:
     sys.path.insert(0, src_dir)
 
-from content_creation.ui.components.status import render_api_health
+from content_creation.ui.components.status import render_api_health, format_category, format_source_url
 from content_creation.ui.services.client import ServiceClient
 from content_creation.ui.state.session import init_session_state
 
@@ -34,12 +34,14 @@ def main() -> None:
         )
         
     st.markdown("### Prioritization Actions")
-    run_btn = st.button("⚖️ Score Topics", type="primary", width="stretch")
+    selected_topic_id = st.session_state.get("selected_topic_id")
+    btn_label = f"⚖️ Score Selected Topic ({selected_topic_id[:8]})" if selected_topic_id else "⚖️ Score Topics"
+    run_btn = st.button(btn_label, type="primary", width="stretch")
     
     if run_btn:
         with st.status("Scoring topics...", expanded=True) as status:
             try:
-                timed = client.score_topics()
+                timed = client.score_topics(topic_id=selected_topic_id)
                 res = timed.result
                 st.write(f"Duration: `{timed.duration_seconds:.2f}s`")
                 st.write(f"Scored: `{res.scored_count}`")
@@ -76,7 +78,7 @@ def main() -> None:
                 "Priority Tier": tier,
                 "Priority Score": round(item.priority_score, 2),
                 "Source": item.source,
-                "Category": item.category.value if hasattr(item.category, 'value') else str(item.category),
+                "Category": format_category(item.category),
                 "Validation Flags": ", ".join(item.validation_flags) if item.validation_flags else "None",
                 "Status": item.status.value if hasattr(item.status, 'value') else str(item.status),
             })
@@ -85,7 +87,18 @@ def main() -> None:
         # Detail inspector
         st.markdown("#### 🔍 Scored Item Inspector")
         options = {f"{item.title} (Score: {item.priority_score:.1f})": item.id for item in scored_items}
-        selected_label = st.selectbox("Select scored topic to inspect details", list(options.keys()))
+        option_keys = list(options.keys())
+        default_idx = 0
+        if selected_topic_id:
+            for idx, key in enumerate(option_keys):
+                if options[key] == selected_topic_id:
+                    default_idx = idx
+                    break
+        selected_label = st.selectbox(
+            "Select scored topic to inspect details",
+            option_keys,
+            index=default_idx,
+        )
         if selected_label:
             selected_id = options[selected_label]
             selected_item = next((x for x in scored_items if x.id == selected_id), None)
@@ -93,9 +106,9 @@ def main() -> None:
                 col_left, col_right = st.columns(2)
                 with col_left:
                     st.write(f"**Title:** {selected_item.title}")
-                    st.write(f"**URL:** [{selected_item.url}]({selected_item.url})")
+                    st.write(f"**URL:** {format_source_url(selected_item.url)}")
                     st.write(f"**Author:** {selected_item.author}")
-                    st.write(f"**Category:** {selected_item.category}")
+                    st.write(f"**Category:** {format_category(selected_item.category)}")
                     st.write(f"**Validation Flags:** {selected_item.validation_flags or 'None'}")
                 with col_right:
                     st.write("**Topic Scores Breakdown:**")

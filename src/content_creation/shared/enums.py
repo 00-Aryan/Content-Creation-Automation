@@ -11,3 +11,26 @@ class ReviewStatus(str, Enum):
     REVIEWED = "reviewed"
     APPROVED = "approved"
     REJECTED = "rejected"
+
+
+class TopicStatus(str, Enum):
+    """Possible lifecycle statuses for a TopicItem."""
+
+    RAW = "raw"
+    STAGED = "staged"
+    SCORED = "scored"
+    APPROVED = "approved"
+    REJECTED = "rejected"
+    REVIEW = "review"
+
+
+class TopicCategory(str, Enum):
+    """Categories for topics as defined in Week 1 schema."""
+
+    PAPER = "paper"
+    REPO = "repo"
+    RELEASE = "release"
+    CONCEPT = "concept"
+    NEWS = "news"
+    TOOL = "tool"
+    UNKNOWN = "unknown"

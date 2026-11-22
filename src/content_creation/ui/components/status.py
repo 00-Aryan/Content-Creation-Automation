@@ -78,6 +78,39 @@ def render_metric_cards(metric_counts: Mapping[str, int]) -> None:
     col5.metric("Topic Manifests", metric_counts.get("manifests", 0))
 
 
+def format_category(category: Any) -> str:
+    """Format category enum or string into a clean operator-facing label.
+
+    Examples:
+    - TopicCategory.CONCEPT / "concept" -> "Concept"
+    - "ai_safety" -> "Ai Safety"
+    - None -> "Unknown"
+    """
+    if category is None:
+        return "Unknown"
+
+    val = category.value if hasattr(category, "value") else str(category)
+    if "TopicCategory." in val:
+        val = val.split("TopicCategory.")[1]
+    val_clean = val.strip().replace("_", " ")
+    return val_clean.title() if val_clean else "Unknown"
+
+
+def format_source_url(url: Any, label: str = "Read Paper/Link") -> str:
+    """Format URL into markdown text.
+
+    Uses a clickable markdown link for HTTP/HTTPS URLs, and plain monospace
+    backticks for non-HTTP URNs (e.g. urn:manual:...) to avoid broken <a> tags.
+    """
+    if not url:
+        return "`None`"
+
+    url_str = str(url).strip()
+    if url_str.startswith("http://") or url_str.startswith("https://"):
+        return f"[{label}]({url_str})"
+    return f"`{url_str}`"
+
+
 def format_review_status(status: Any) -> str:
     """Format review status into a human-readable operator-facing label.
 
