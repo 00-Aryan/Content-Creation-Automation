@@ -1,14 +1,15 @@
 # Error Taxonomy & Failure Catalog: Content Creation Automation
 
 ## 1. Catalog Metadata & Health Overview
-- **Last Updated:** `2026-11-22T14:15:00+05:30`
-- **Active Branch:** `feat/phase2d-creator-usability`
-- **Audited Commit (SHA):** `8d0faff` (`8d0faff43ad479bc7802bc6bddf369fa70abc697`)
-- **Pytest Sweep Baseline:** `1482 passed, 0 failed, 0 skipped, 0 xfailed in 14.10s`
-- **Total Observed Errors (`ERR-xxx`):** `33` (`5 OPEN`, `1 MITIGATED`, `27 RESOLVED`)
-- **Total Anticipated Risks (`RISK-xxx`):** `6` (`2 COVERED`, `4 UNCOVERED`)
-- **QA Coverage Ratio:** `29/33 (87.88%) Covered` (`1 Partial`, `3 Uncovered`)
-- **Phase 2D Creator Usability QA Verification Suite (`qa-test-engineer`, Commit `8d0faff`):** Successfully executed 92 targeted QA tests (92 passed, 0 failed in 11.67s; 1482 passed overall) verifying fail-fast auth circuit breaker (`ERR-026`), zero-DDL read-only table probes (`ERR-027`), AST deprecation audits (`ERR-022`), and full interactive AppTest coverage across Streamlit UI pages (`ERR-028`..`ERR-033`), promoting QA coverage from 60.61% to 87.88%.
+- **Last Updated:** `2026-11-22T18:05:00+05:30`
+- **Active Branch:** `feat/phase3a-lazy-track-engine`
+- **Audited Commit (SHA):** `281cb66` (`281cb66e81fec941173db055d36fb05837e90b69`)
+- **Pytest Sweep Baseline:** `1493 passed, 8 failed, 0 skipped, 0 xfailed in 17.93s`
+- **Total Observed Errors (`ERR-xxx`):** `38` (`6 OPEN`, `1 MITIGATED`, `31 RESOLVED`)
+- **Total Anticipated Risks (`RISK-xxx`):** `7` (`2 COVERED`, `5 UNCOVERED`)
+- **QA Coverage Ratio:** `29/38 (76.32%) Covered` (`5 Partial`, `4 Uncovered`)
+- **Stage 3A Lazy-Loaded Track Engine & Convergent Creative Chain Milestone (`tracks/`, `inputs/`, Commit `281cb66` auditing `82afe47`):** Implemented Phase 3A track plugin architecture (`TrackPlugin`, `TrackMetadata`, `ProductionTopic`, `ProductionQueueManager`) and lazy input adapters (`ManualInputAdapter`, deferred `RssInputAdapter`) with strict zero-eager-import registries. Remediated Contract Verification Blocker #1 (`ERR-034`) by removing eager concrete adapter imports from `content_creation.inputs.__init__.py` and eliminating artificial test masking in `tests/test_inputs.py`. Resolved Mypy strict redundant cast in `tracks/base.py` (`ERR-035`), missing PyYAML stubs in `education/plugin.py` (`ERR-036`), and regex mismatch in `test_gaming_track_stub_behavior` (`ERR-037`). Identified pre-existing Stage 4 priority candidate slicing defect in `ContentIntelligenceService` (`ERR-038`).
+- **Phase 2D Creator Usability QA Verification Suite (`qa-test-engineer`, Commit `8d0faff`):** Executed 92 targeted QA tests (92 passed, 0 failed in 11.67s; 1482 passed overall) verifying fail-fast auth circuit breaker (`ERR-026`), zero-DDL read-only table probes (`ERR-027`), AST deprecation audits (`ERR-022`), and full interactive AppTest coverage across Streamlit UI pages (`ERR-028`..`ERR-033`).
 - **Creator Usability & UI Polish Milestone (`UI-003`..`UI-008`, `REL-001`, `REL-002`):** Resolved 8 creator workflow, reliability, and UI presentation defects on `feat/phase2d-creator-usability`; added fail-fast auth circuit breaker for Gemini 400 `API_KEY_INVALID` errors (`ERR-026`); eliminated hot-path SQLite DDL execution via read-only `sqlite_master` probes (`ERR-027`); modernized deprecated parameters and fixed KaTeX formatting artifacts across Streamlit Pages 0–6 (`ERR-022`, `ERR-028`..`ERR-033`).
 - **SQLite Consolidation Milestone (`ARCH-001`, `UI-002`, `PERF-001`):** Consolidated 6 fragmented discrete SQLite database files into single WAL-mode database `data/content_factory.db` via centralized factory in `platform/storage/database.py`; eliminated all inline DDL schema checks from Streamlit render hot paths (`ServiceClient.get_operations_snapshot()` and `get_notification_connection()`).
 - **Deprecation Warnings Ratchet Milestone:** Completely retired legacy Server-Sent Events (SSE) streaming daemon and connection manager per ADR-001 (`ERR-004`, `DEAD-004`), eliminating all 35 deprecation warnings repository-wide (down to 0 warnings).
@@ -22,10 +23,10 @@
 
 | Stage / Scope | TRANSPORT | SCHEMA | DATA_IO | QUALITY | STATE_CONCURRENCY | PLATFORM | STATIC_TYPING | BUDGET_CONFIG | Total |
 |:---|:---:|:---:|:---:|:---:|:---:|:---:|:---:|:---:|:---:|
-| Stage 1: Ingestion | 0 | 1 | 2 | 0 | 0 | 0 | 0 | 0 | 3 |
+| Stage 1: Ingestion | 0 | 1 | 2 | 0 | 0 | 0 | 1 | 0 | 4 |
 | Stage 2: Scoring | 0 | 1 | 0 | 2 | 0 | 0 | 0 | 0 | 3 |
-| Stage 3: Briefs | 0 | 0 | 0 | 1 | 0 | 0 | 0 | 1 | 2 |
-| Stage 4: Intelligence | 0 | 1 | 0 | 0 | 0 | 0 | 0 | 0 | 1 |
+| Stage 3: Briefs | 0 | 1 | 0 | 1 | 0 | 0 | 2 | 1 | 5 |
+| Stage 4: Intelligence | 0 | 1 | 0 | 0 | 0 | 0 | 1 | 0 | 2 |
 | Stage 5: Storyboard | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
 | Stage 6: Assets | 0 | 0 | 1 | 0 | 0 | 0 | 0 | 0 | 1 |
 | Stage 7: Review | 0 | 0 | 0 | 0 | 0 | 0 | 1 | 0 | 1 |
@@ -41,7 +42,7 @@
 | UI Presentation Tier | 0 | 1 | 0 | 2 | 4 | 0 | 3 | 0 | 10 |
 | CLI Entrypoint | 0 | 0 | 0 | 0 | 0 | 0 | 3 | 0 | 3 |
 | Infra / Tooling | 0 | 0 | 0 | 0 | 0 | 5 | 0 | 0 | 5 |
-| **Total** | **0** | **6** | **3** | **5** | **5** | **6** | **7** | **1** | **33** |
+| **Total** | **0** | **7** | **3** | **5** | **5** | **6** | **11** | **1** | **38** |
 
 ---
 
@@ -56,9 +57,9 @@
 | `ERR-005` | Brief Generator Fallback Leaks ReviewStatus String into Recommended Formats | Stage 3: Briefs | `QUALITY_GROUNDING` | Medium | `RESOLVED` | `COVERED` | `5bbee84` | `775cea2` |
 | `ERR-006` | 0-Byte Storyboard JSON Truncation Triggers JSONDecodeError in Asset Generation and Storyboard Loader (UI-001) | Stage 6: Assets | `DATA_ENCODING_IO` | High | `RESOLVED` | `COVERED` | `5bbee84` | `f2e8c78` |
 | `ERR-007` | Scoring Component Float Rounding Drift Violates Score Consistency Invariant | Stage 2: Scoring | `QUALITY_GROUNDING` | Low | `RESOLVED` | `COVERED` | `5bbee84` | `b2ebad1` |
-| `ERR-008` | Teaser RSS Feed Items Discarded Prematurely by Insufficient Text Filter | Stage 2: Scoring | `QUALITY_GROUNDING` | Medium | `OPEN` | `UNCOVERED` | `5bbee84` | - |
+| `ERR-008` | Teaser RSS Feed Items Discarded Prematurely by Insufficient Text Filter | Stage 2: Scoring | `QUALITY_GROUNDING` | Medium | `OPEN` | `UNCOVERED` | `5bbee84` | `-` |
 | `ERR-009` | CLI Subcommand Drift vs Documentation for Content Intelligence and Storyboards | CLI Entrypoint | `CODE_STATIC_TYPING` | Medium | `RESOLVED` | `COVERED` | `5bbee84` | `b69115d` |
-| `ERR-010` | AppContainer Sandbox Permission Denial on Storage Directory Writeability Probe | Infra / Tooling | `ENVIRONMENT_PLATFORM` | Medium | `OPEN` | `COVERED` | `5bbee84` | - |
+| `ERR-010` | AppContainer Sandbox Permission Denial on Storage Directory Writeability Probe | Infra / Tooling | `ENVIRONMENT_PLATFORM` | Medium | `OPEN` | `COVERED` | `5bbee84` | `-` |
 | `ERR-011` | Windows CP1252 File I/O Encoding and Charmap Export Failures | Stage 1: Ingestion | `DATA_ENCODING_IO` | Low | `RESOLVED` | `COVERED` | `5bbee84` | `e30e4ac` |
 | `ERR-012` | CLI Monolithic Scope Collisions and Windows Test Prompt Encoding Mojibake | CLI Entrypoint | `CODE_STATIC_TYPING` | Medium | `RESOLVED` | `COVERED` | `5bbee84` | `e30e4ac` |
 | `ERR-013` | TopicItem Domain Model Typing.Any Metadata Leak | Stage 1: Ingestion | `SCHEMA_VALIDATION` | Medium | `RESOLVED` | `COVERED` | `5bbee84` | `3846d2d` |
@@ -66,14 +67,14 @@
 | `ERR-015` | WeeklyCalendar Config Snapshot Raw Untyped Dict Leak | Stage 9: Planning | `SCHEMA_VALIDATION` | Low | `RESOLVED` | `COVERED` | `5bbee84` | `3846d2d` |
 | `ERR-016` | ContentIntelligence Quality Status Unvalidated String Leak | Stage 4: Intelligence | `SCHEMA_VALIDATION` | Medium | `RESOLVED` | `COVERED` | `5bbee84` | `3846d2d` |
 | `ERR-017` | AssetCheck Review Status Unvalidated String Leak in Dry Run | Stage 10: Dry Run | `SCHEMA_VALIDATION` | Medium | `RESOLVED` | `COVERED` | `5bbee84` | `3846d2d` |
-| `ERR-018` | 0-Byte Staged JSON Truncation Triggers JSONDecodeError in Ingestion Staged Store | Stage 1: Ingestion | `DATA_ENCODING_IO` | Medium | `OPEN` | `COVERED` | `f6c3f43` | - |
-| `ERR-019` | Windows File Lock Contention on .coverage Database During Pytest Invocations | Infra / Tooling | `ENVIRONMENT_PLATFORM` | Low | `OPEN` | `UNCOVERED` | `f6c3f43` | - |
+| `ERR-018` | 0-Byte Staged JSON Truncation Triggers JSONDecodeError in Ingestion Staged Store | Stage 1: Ingestion | `DATA_ENCODING_IO` | Medium | `OPEN` | `COVERED` | `f6c3f43` | `-` |
+| `ERR-019` | Windows File Lock Contention on .coverage Database During Pytest Invocations | Infra / Tooling | `ENVIRONMENT_PLATFORM` | Low | `OPEN` | `UNCOVERED` | `f6c3f43` | `-` |
 | `ERR-020` | Operations Dashboard Direct SQLite Connection and Inline DDL Schema Violations (UI-002, PERF-001) | UI Presentation Tier | `STATE_WORKFLOW_CONCURRENCY` | High | `RESOLVED` | `COVERED` | `5bbee84` | `5ee9e78` |
 | `ERR-021` | Timeline Component Direct Backend SQLite Persistence Coupling (UI-003) | UI Presentation Tier | `STATE_WORKFLOW_CONCURRENCY` | Medium | `RESOLVED` | `COVERED` | `5bbee84` | `c8acfb1` |
 | `ERR-022` | Streamlit Runtime Deprecated Parameters and Legacy Component Warnings (UI-006) | UI Presentation Tier | `CODE_STATIC_TYPING` | Low | `RESOLVED` | `COVERED` | `5bbee84` | `f97d275` |
-| `ERR-023` | Windows Pytest Cache Lock Contention on .pytest_cache During Rapid Invocations | Infra / Tooling | `ENVIRONMENT_PLATFORM` | Low | `OPEN` | `UNCOVERED` | `1904b6d` | - |
+| `ERR-023` | Windows Pytest Cache Lock Contention on .pytest_cache During Rapid Invocations | Infra / Tooling | `ENVIRONMENT_PLATFORM` | Low | `OPEN` | `UNCOVERED` | `1904b6d` | `-` |
 | `ERR-024` | Unreferenced Dead Code Paths and Deprecated Properties in Workflow Executor, Context, and CLI (DEAD-001, DEAD-002, DEAD-005) | Stage 7: Review | `CODE_STATIC_TYPING` | Low | `RESOLVED` | `COVERED` | `5bbee84` | `ce3f0a0` |
-| `ERR-025` | Windows Mypy Metastore SQLite Lock Contention on .mypy_cache During Type Checking | Infra / Tooling | `ENVIRONMENT_PLATFORM` | Low | `MITIGATED` | `PARTIAL` | `c9343c9` | - |
+| `ERR-025` | Windows Mypy Metastore SQLite Lock Contention on .mypy_cache During Type Checking | Infra / Tooling | `ENVIRONMENT_PLATFORM` | Low | `MITIGATED` | `PARTIAL` | `c9343c9` | `-` |
 | `ERR-026` | Batch LLM Generation Loop Non-Retryable Auth Error Iteration Delay (REL-001) | Stage 3: Briefs | `BUDGET_QUOTA_CONFIG` | High | `RESOLVED` | `COVERED` | `5bbee84` | `2284078` |
 | `ERR-027` | Unconditional SQLite DDL Schema Execution on Application Hot Paths (REL-002, PERF-001) | UI Presentation Tier | `STATE_WORKFLOW_CONCURRENCY` | High | `RESOLVED` | `COVERED` | `5bbee84` | `121e944` |
 | `ERR-028` | Streamlit Markdown KaTeX Math Parse Failure on Arrow Escape Sequences (UI-003) | UI Presentation Tier | `QUALITY_GROUNDING` | Low | `RESOLVED` | `COVERED` | `5bbee84` | `f97d275` |
@@ -82,6 +83,11 @@
 | `ERR-031` | Raw Python List Representation Leaked for Manifest Blocking Reasons (UI-006) | UI Presentation Tier | `SCHEMA_VALIDATION` | Low | `RESOLVED` | `COVERED` | `5bbee84` | `e222f19` |
 | `ERR-032` | Retired SSE Streaming Subsystem Retained in Operations Health Check (UI-007) | UI Presentation Tier | `CODE_STATIC_TYPING` | Low | `RESOLVED` | `COVERED` | `5bbee84` | `f97d275` |
 | `ERR-033` | False-Positive Worker Daemon Offline Warning in Manual Operating Mode (UI-008) | UI Presentation Tier | `STATE_WORKFLOW_CONCURRENCY` | Low | `RESOLVED` | `COVERED` | `5bbee84` | `f97d275` |
+| `ERR-034` | Concrete Input Adapter Eager Imports in Package Init Defeating Lazy Registry Isolation | Stage 1: Ingestion | `CODE_STATIC_TYPING` | High | `RESOLVED` | `PARTIAL` | `12b0b3b` | `82afe47` |
+| `ERR-035` | Mypy Strict Redundant Literal Cast in Topic Unpin State Transition | Stage 3: Briefs | `CODE_STATIC_TYPING` | Low | `RESOLVED` | `PARTIAL` | `12b0b3b` | `12b0b3b` |
+| `ERR-036` | Missing Third-Party PyYAML Type Stubs in Education Track Configuration Loader | Stage 3: Briefs | `CODE_STATIC_TYPING` | Low | `RESOLVED` | `PARTIAL` | `12b0b3b` | `12b0b3b` |
+| `ERR-037` | Track Status Literal Underscore vs Spaced Regex Mismatch in Gaming Stub Behavior Test | Stage 3: Briefs | `SCHEMA_VALIDATION` | Low | `RESOLVED` | `PARTIAL` | `12b0b3b` | `12b0b3b` |
+| `ERR-038` | Content Intelligence Service Leaked Loop Variable Inverts Priority Slicing and Candidate Filtering | Stage 4: Intelligence | `CODE_STATIC_TYPING` | Medium | `OPEN` | `UNCOVERED` | `7b80e06` | `-` |
 
 ---
 
@@ -99,7 +105,7 @@
   - `tests/test_cli.py:test_status_command`
   - `tests/test_cli.py:test_collect_command_real`
   - `tests/test_cli.py:test_collect_command_all`
-  - `tests/test_cli.py:test_plan_week_default_date_uses_unshadowed_timedelta`
+  - `tests/test_plan_week_default_date_uses_unshadowed_timedelta`
 - **Reproduction Command:** `uv run python -m pytest tests/test_cli.py -k test_status_command --no-cov`
 - **Recommended Runtime Policy:** `CODE_REFACTOR_FIX`
 - **QA Coverage Status:** `COVERED`
@@ -185,7 +191,7 @@
 - **Stage / Scope:** Stage 3: Briefs
 - **Error Class:** `QUALITY_GROUNDING`
 - **Severity:** Medium
-- **Status:** `RESOLVED` (`resolved_in_commit: 775cea2`)
+- **Status:** `RESOLVED` (`resolved_in_commit: 775cea2`, `mitigated_in_commit: aabeeeb`)
 - **Source Evidence:** `docs/audit/handoffs/fix-phase1a-core-defects.md:26-30, 97-100`, `docs/audit/verification/fix-phase1a-core-defects-f738dc9.md:93-97, 127-130`, `docs/audit/handoffs/fix-phase1b-data-and-schemas.md:18-19, 81-84`, `docs/audit/verification/fix-phase1b-data-and-schemas-a0a799b.md:78-81`, `docs/audit/qa/fix-phase1b-data-and-schemas.md:16-17`
 - **Exception / Symptom:** Brief fallback sets recommended_formats=['needs_review'], causing downstream manifest builder to warn on unknown format and fallback to short_video
 - **Root Cause Location:** `src/content_creation/generation/brief.py:71`, `src/content_creation/manifest.py:189-195`
@@ -267,11 +273,12 @@
 - **Stage / Scope:** Stage 2: Scoring
 - **Error Class:** `QUALITY_GROUNDING`
 - **Severity:** Medium
-- **Status:** `OPEN`
+- **Status:** `OPEN` (None)
 - **Source Evidence:** `Live pipeline smoke test: score-topics execution summary`, `src/content_creation/scoring/engine.py:252-254`
 - **Exception / Symptom:** 290 out of 2048 topics rejected as insufficient_text when raw_text < 100 chars, discarding flagship posts (GPT-4o System Card, Introducing OpenAI o1)
 - **Root Cause Location:** `src/content_creation/scoring/engine.py:252`
-- **Affected Tests / Callsites:** None
+- **Affected Tests / Callsites:**
+  - *None / Statically detected*
 - **Reproduction Command:** `uv run python -c "from content_creation.scoring.engine import ScoringEngine; from content_creation.scoring.config import ScoringConfig; from content_creation.models.topic import TopicItem; t = TopicItem(id='test', title='Introducing OpenAI o1', url='https://openai.com/index/o1', source='openai', category='release', raw_text='Short teaser'); e = ScoringEngine(ScoringConfig()); res = e.score_items([t]); print(res['rejected'][0].rejection_reason)"`
 - **Recommended Runtime Policy:** `ENRICHMENT_OR_CRITIC_LOOP`
 - **QA Coverage Status:** `UNCOVERED`
@@ -310,7 +317,7 @@
 - **Stage / Scope:** Infra / Tooling
 - **Error Class:** `ENVIRONMENT_PLATFORM`
 - **Severity:** Medium
-- **Status:** `OPEN`
+- **Status:** `OPEN` (None)
 - **Source Evidence:** `docs/audit/verification/fix-phase1a-core-defects-f738dc9.md:146`, `Live pytest sweep within AppContainer sandbox`
 - **Exception / Symptom:** PermissionError: [WinError 13] Access is denied: '[USER_HOME]/.../.write_test_*' during LocalStorage initialization under AppContainer sandbox
 - **Root Cause Location:** `src/content_creation/storage/local.py:64-70`
@@ -319,6 +326,7 @@
   - `tests/test_cli.py:TestCLI::test_collect_command_real`
   - `tests/test_cli.py:TestCLI::test_collect_command_all`
   - `tests/test_cli.py:TestCLI::test_plan_week_default_date_uses_unshadowed_timedelta`
+  - `tests/test_cli.py:TestCLI::test_generate_ci_and_storyboards_commands`
 - **Reproduction Command:** `uv run python -m pytest tests/test_cli.py --no-cov`
 - **Recommended Runtime Policy:** `CROSS_PLATFORM_GUARD`
 - **QA Coverage Status:** `COVERED`
@@ -482,7 +490,7 @@
 - **Stage / Scope:** Stage 1: Ingestion
 - **Error Class:** `DATA_ENCODING_IO`
 - **Severity:** Medium
-- **Status:** `OPEN`
+- **Status:** `OPEN` (None)
 - **Source Evidence:** `docs/audit/verification/fix-phase1b-data-and-schemas-a0a799b.md:114-117`, `Live LocalStorage.list_staged() scan`, `docs/audit/qa/fix-phase1b-data-and-schemas.md:25-26`, `Note: UI-005 tracks pending operator removal of 26 pre-existing 0-byte staged JSON files in data/staged/`, `docs/audit/qa/refactor-phase2b-ui-and-fragments.md:16, 30-31, 35, 122-123`
 - **Exception / Symptom:** Failed to load staged item data/staged/05738f6c55b7147880500b666d1a96e73b80de79c9a4453c521b0ffc55549d70.json: Expecting value: line 1 column 1 (char 0). Creation origin of 0-byte truncation in data/staged/ remains unconfirmed in storage backend; unhandled 0-byte read occurs in LocalStorage._read_json.
 - **Root Cause Location:** `src/content_creation/storage/local.py:77-90`, `data/staged/05738f6c55b7147880500b666d1a96e73b80de79c9a4453c521b0ffc55549d70.json`
@@ -508,11 +516,12 @@
 - **Stage / Scope:** Infra / Tooling
 - **Error Class:** `ENVIRONMENT_PLATFORM`
 - **Severity:** Low
-- **Status:** `OPEN`
-- **Source Evidence:** `docs/audit/handoffs/fix-phase1b-data-and-schemas.md:39-43`, `docs/audit/verification/fix-phase1b-data-and-schemas-a0a799b.md:128`, `docs/audit/handoffs/refactor-phase2c-sqlite-consolidation.md:83-88 (Error #2)`
+- **Status:** `OPEN` (None)
+- **Source Evidence:** `docs/audit/handoffs/fix-phase1b-data-and-schemas.md:39-43`, `docs/audit/verification/fix-phase1b-data-and-schemas-a0a799b.md:128`, `docs/audit/handoffs/refactor-phase2c-sqlite-consolidation.md:83-88 (Error #2)`, `docs/audit/handoffs/feat-phase3a-lazy-track-engine.md:58-62 (Error #1)`, `docs/audit/verification/feat-phase3a-lazy-track-engine-82afe47.md:136-139 (Advisory #1)`
 - **Exception / Symptom:** PermissionError: [WinError 5] Access is denied: '[USER_HOME]/.../.coverage' when pytest-cov attempts to delete/recreate .coverage while a concurrent process or prior handle is locked on Windows hosts
 - **Root Cause Location:** `pyproject.toml:68`
-- **Affected Tests / Callsites:** None
+- **Affected Tests / Callsites:**
+  - *None / Statically detected*
 - **Reproduction Command:** `uv run python -m pytest --tb=no -q`
 - **Recommended Runtime Policy:** `CROSS_PLATFORM_GUARD`
 - **QA Coverage Status:** `UNCOVERED`
@@ -574,7 +583,7 @@
 - **Stage / Scope:** UI Presentation Tier
 - **Error Class:** `CODE_STATIC_TYPING`
 - **Severity:** Low
-- **Status:** `RESOLVED` (`resolved_in_commit: f97d275`)
+- **Status:** `RESOLVED` (`resolved_in_commit: f97d275`, `mitigated_in_commit: 4dc3426`)
 - **Source Evidence:** `docs/refactor/tasks/phase2b-ui-and-fragments.md:45-47, 54 (UI-006)`, `docs/audit/handoffs/refactor-phase2b-ui-and-fragments.md:23, 25-26, 89`, `docs/audit/verification/refactor-phase2b-ui-and-fragments-a13ff82.md:103, 151`, `docs/audit/qa/refactor-phase2b-ui-and-fragments.md:54, 132-135`, `docs/audit/verification/refactor-phase2c-sqlite-consolidation-21d9b27.md:145-149`, `docs/audit/handoffs/feat-phase2d-creator-usability.md:68`, `docs/audit/verification/feat-phase2d-creator-usability-44141bb.md:139-140`, `docs/audit/qa/feat-phase2d-creator-usability.md:43, 96`
 - **Exception / Symptom:** Streamlit runtime emits deprecation warnings for use_container_width=True (deprecated in Streamlit 1.58 in favor of width='stretch') and st.components.v1.html (scheduled for removal). Mitigated on app.py and pages 4, 5, 6 in commit 4dc3426; fully resolved across pages 1, 2, 3 in commits 3be85b4 and f97d275 with width='stretch' replacing all use_container_width occurrences, eliminating all deprecation warnings.
 - **Root Cause Location:** `src/content_creation/ui/pages/4_storyboard.py:145`, `src/content_creation/ui/pages/5_asset_workshop.py:79, 126, 140, 162, 178, 226, 276`, `src/content_creation/ui/app.py:84`, `src/content_creation/ui/pages/1_topic_collection.py`, `src/content_creation/ui/pages/2_topic_pipeline.py`, `src/content_creation/ui/pages/3_brief_viewer.py`
@@ -584,7 +593,9 @@
 - **Reproduction Command:** `uv run python -m pytest tests/test_ui_pages.py -o addopts="" -p no:cov`
 - **Recommended Runtime Policy:** `CODE_REFACTOR_FIX`
 - **QA Coverage Status:** `COVERED`
-- **QA Test Directive:** Headless AppTest verifies refactored pages 4, 5, 6 and app.py render without deprecation warnings; complete parameter migration on pages 1-3 verified by test_all_pages_ast_zero_deprecated_parameters_and_html_components.
+- **QA Test Directive:** Headless AppTest verifies refactored pages 4, 5, 6 and app.py render without deprecation warnings; complete parameter migration on pages 1-3 during Phase 2D/3.
+- **Verified in Tests:**
+  - `tests/test_ui_pages.py:test_all_pages_ast_zero_deprecated_parameters_and_html_components`
 
 ---
 
@@ -592,11 +603,12 @@
 - **Stage / Scope:** Infra / Tooling
 - **Error Class:** `ENVIRONMENT_PLATFORM`
 - **Severity:** Low
-- **Status:** `OPEN`
+- **Status:** `OPEN` (None)
 - **Source Evidence:** `Live pytest baseline sweep output on refactor/phase2b-ui-and-fragments`, `docs/audit/handoffs/refactor-phase2b-ui-and-fragments.md:49-52 (Error #3)`, `docs/audit/verification/refactor-phase2b-ui-and-fragments-a13ff82.md:164`
 - **Exception / Symptom:** PytestCacheWarning: cache could not write path ... [Errno 13] Permission denied: '[USER_HOME]/.../.pytest_cache/v/cache/nodeids' and 'lastfailed' when pytest processes run consecutively or terminate rapidly under Windows NTFS file locking
 - **Root Cause Location:** `.venv/Lib/site-packages/_pytest/cacheprovider.py:475`, `.venv/Lib/site-packages/_pytest/cacheprovider.py:429`
-- **Affected Tests / Callsites:** None
+- **Affected Tests / Callsites:**
+  - *None / Statically detected*
 - **Reproduction Command:** `uv run python -m pytest -o addopts="" -p no:cov -q`
 - **Recommended Runtime Policy:** `CROSS_PLATFORM_GUARD`
 - **QA Coverage Status:** `UNCOVERED`
@@ -625,11 +637,12 @@
 - **Stage / Scope:** Infra / Tooling
 - **Error Class:** `ENVIRONMENT_PLATFORM`
 - **Severity:** Low
-- **Status:** `MITIGATED` (`mitigated_in_commit: ce3f0a0`)
-- **Source Evidence:** `docs/audit/handoffs/refactor-phase2c-sqlite-consolidation.md:89-94 (Error #3)`, `docs/audit/verification/refactor-phase2c-sqlite-consolidation-21d9b27.md:67`
+- **Status:** `MITIGATED` (None, `mitigated_in_commit: ce3f0a0`)
+- **Source Evidence:** `docs/audit/handoffs/refactor-phase2c-sqlite-consolidation.md:89-94 (Error #3)`, `docs/audit/verification/refactor-phase2c-sqlite-consolidation-21d9b27.md:67`, `docs/audit/handoffs/feat-phase3a-lazy-track-engine.md:64-68 (Error #2)`, `docs/audit/verification/feat-phase3a-lazy-track-engine-82afe47.md:140-143 (Advisory #2)`
 - **Exception / Symptom:** sqlite3.OperationalError: unable to open database file inside mypy.metastore when executing uv run mypy --strict on Windows due to restricted file permissions on root .mypy_cache directory. Mitigated by redirecting cache to isolated temporary directory via --cache-dir '$env:TEMP\mypy_cache'.
 - **Root Cause Location:** `.mypy_cache/3.12/`
-- **Affected Tests / Callsites:** None
+- **Affected Tests / Callsites:**
+  - *None / Statically detected*
 - **Reproduction Command:** `uv run mypy src/content_creation/platform/storage/database.py --strict`
 - **Recommended Runtime Policy:** `CROSS_PLATFORM_GUARD`
 - **QA Coverage Status:** `PARTIAL`
@@ -649,13 +662,16 @@
   - `tests/test_inference_gemini_auth.py:test_classify_client_error_api_key_invalid`
   - `tests/test_inference_gemini_auth.py:test_brief_generation_aborts_immediately_on_auth_error`
   - `tests/test_inference_gemini_auth.py:test_brief_generation_continues_on_transient_error`
-  - `tests/test_inference_gemini_auth.py:test_classify_client_error_payload_variants`
   - `tests/test_inference_gemini_auth.py:test_brief_generation_circuit_breaker_auth_variants`
   - `tests/test_inference_gemini_auth.py:test_brief_generation_auth_abort_zero_sleep_delay`
 - **Reproduction Command:** `uv run python -m pytest tests/test_inference_gemini_auth.py -o addopts="" -v`
 - **Recommended Runtime Policy:** `FAIL_FAST_NO_RETRY`
 - **QA Coverage Status:** `COVERED`
 - **QA Test Directive:** Verify GeminiProvider._classify_client_error maps 400 API_KEY_INVALID to ErrorCategory.AUTH with retryable=False, and assert BriefGenerationService.run aborts batch execution on the first topic failure without iterating remaining items.
+- **Verified in Tests:**
+  - `tests/test_inference_gemini_auth.py:test_classify_client_error_payload_variants`
+  - `tests/test_inference_gemini_auth.py:test_brief_generation_circuit_breaker_auth_variants`
+  - `tests/test_inference_gemini_auth.py:test_brief_generation_auth_abort_zero_sleep_delay`
 
 ---
 
@@ -663,7 +679,7 @@
 - **Stage / Scope:** UI Presentation Tier
 - **Error Class:** `STATE_WORKFLOW_CONCURRENCY`
 - **Severity:** High
-- **Status:** `RESOLVED` (`resolved_in_commit: 121e944`)
+- **Status:** `RESOLVED` (`resolved_in_commit: 121e944`, `mitigated_in_commit: 2284078`)
 - **Source Evidence:** `docs/audit/handoffs/feat-phase2d-creator-usability.md:58 (REL-002, PERF-001)`, `docs/refactor/tasks/phase2d-creator-usability-and-ui-polish.md:58, 78`, `docs/audit/verification/feat-phase2d-creator-usability-44141bb.md:114-116, 163-164`, `docs/audit/qa/feat-phase2d-creator-usability.md:32-34, 98`
 - **Exception / Symptom:** Database startup self-heal in ensure_database_initialized() unconditionally executed 35 DDL statements (CREATE TABLE IF NOT EXISTS, CREATE INDEX IF NOT EXISTS) during UI operations and hot queries such as get_operations_snapshot(), violating ADR-003 and zero-DDL invariants. Remediated in commit 121e944 by performing a fast read-only table probe against sqlite_master that verifies all 6 required subsystem tables exist before falling back to full DDL initialization.
 - **Root Cause Location:** `src/content_creation/ui/services/client.py:57-81`, `src/content_creation/ui/app.py:27`
@@ -676,6 +692,9 @@
 - **Recommended Runtime Policy:** `DETERMINISTIC_STATE_FIX`
 - **QA Coverage Status:** `COVERED`
 - **QA Test Directive:** Execute get_operations_snapshot() against an initialized content_factory.db and assert 0 DDL statements are executed against SQLite connection handle.
+- **Verified in Tests:**
+  - `tests/test_ui_client.py:test_ensure_database_initialized_zero_ddl_when_populated`
+  - `tests/test_ui_client.py:test_ensure_database_initialized_partial_db_heals_all_tables`
 
 ---
 
@@ -693,6 +712,8 @@
 - **Recommended Runtime Policy:** `ENRICHMENT_OR_CRITIC_LOOP`
 - **QA Coverage Status:** `COVERED`
 - **QA Test Directive:** AppTest renders app.py headlessly and asserts rendered markdown caption contains '→' and does not contain 'ightarrow' or raw LaTeX math delimiters.
+- **Verified in Tests:**
+  - `tests/test_ui_pages.py:test_app_page_latex_escape_and_navigation`
 
 ---
 
@@ -710,7 +731,10 @@
 - **Reproduction Command:** `uv run python -m pytest tests/test_ui_pages.py -k test_topic_pipeline_read_only_expander_and_priority_tier_badges -o addopts="" -v`
 - **Recommended Runtime Policy:** `CODE_REFACTOR_FIX`
 - **QA Coverage Status:** `COVERED`
+
 - **QA Test Directive:** AppTest renders 2_topic_pipeline.py headlessly and asserts that no st.slider widgets exist and the read-only expander renders scoring weights from config/scoring.yaml.
+- **Verified in Tests:**
+  - `tests/test_ui_pages.py:test_topic_pipeline_interactive_filters_and_tier_badges`
 
 ---
 
@@ -729,6 +753,8 @@
 - **Recommended Runtime Policy:** `ENRICHMENT_OR_CRITIC_LOOP`
 - **QA Coverage Status:** `COVERED`
 - **QA Test Directive:** AppTest renders 3_brief_viewer.py headlessly with staged briefs and verifies that exactly one Brief Summary container renders and needs_review displays as Pending review ⏳.
+- **Verified in Tests:**
+  - `tests/test_ui_pages.py:test_brief_viewer_interactive_status_badges`
 
 ---
 
@@ -742,11 +768,13 @@
 - **Root Cause Location:** `src/content_creation/ui/pages/5_asset_workshop.py:125-185`
 - **Affected Tests / Callsites:**
   - `tests/test_ui_pages.py:test_asset_workshop_blocking_reasons_and_cue_blocks`
-  - `tests/test_ui_pages.py:test_asset_workshop_interactive_blocking_badges_and_cue_blocks`
+  - `tests/test_asset_workshop_interactive_blocking_badges_and_cue_blocks`
 - **Reproduction Command:** `uv run python -m pytest tests/test_ui_pages.py -k test_asset_workshop_blocking_reasons_and_cue_blocks -o addopts="" -v`
 - **Recommended Runtime Policy:** `GUIDED_SCHEMA_REPAIR`
 - **QA Coverage Status:** `COVERED`
 - **QA Test Directive:** AppTest renders 5_asset_workshop.py headlessly with a blocked manifest and asserts that raw Python list bracket repr does not appear in markdown text and blocking reasons render as individual badges.
+- **Verified in Tests:**
+  - `tests/test_asset_workshop_interactive_blocking_badges_and_cue_blocks`
 
 ---
 
@@ -766,6 +794,8 @@
 - **Recommended Runtime Policy:** `CODE_REFACTOR_FIX`
 - **QA Coverage Status:** `COVERED`
 - **QA Test Directive:** Verify ServiceClient.get_operations_snapshot().components contains only active components (DATABASE, WORKER_DAEMON, LOCK_MANAGER, EVENT_STORE, NOTIFICATION_CENTER) and does not include ComponentType.SSE.
+- **Verified in Tests:**
+  - `tests/test_ui_pages.py:test_operations_dashboard_retired_sse_and_worker_offline_downgrade`
 
 ---
 
@@ -785,6 +815,98 @@
 - **Recommended Runtime Policy:** `DETERMINISTIC_STATE_FIX`
 - **QA Coverage Status:** `COVERED`
 - **QA Test Directive:** Assert ServiceClient.get_operations_snapshot() returns AlertSeverity.INFO with message 'Worker Daemon: Not running (manual mode)' when no queued jobs exist, and AlertSeverity.WARNING when pending jobs exist.
+- **Verified in Tests:**
+  - `tests/test_ui_pages.py:test_operations_dashboard_retired_sse_and_worker_offline_downgrade`
+
+---
+
+### `ERR-034`: Concrete Input Adapter Eager Imports in Package Init Defeating Lazy Registry Isolation
+- **Stage / Scope:** Stage 1: Ingestion
+- **Error Class:** `CODE_STATIC_TYPING`
+- **Severity:** High
+- **Status:** `RESOLVED` (`resolved_in_commit: 82afe47`)
+- **Source Evidence:** `docs/audit/verification/feat-phase3a-lazy-track-engine-12b0b3b.md:127-142 (Blocker #1)`, `docs/audit/handoffs/feat-phase3a-lazy-track-engine.md:88-97 (Error #6)`, `docs/audit/verification/feat-phase3a-lazy-track-engine-82afe47.md:97-105`
+- **Exception / Symptom:** AssertionError: EAGER LEAK: inputs.manual. Importing content_creation.inputs or calling list_input_adapters() executed inputs/__init__.py which eagerly imported ManualInputAdapter and RssInputAdapter, polluting sys.modules and defeating the Phase 3A lazy registry architecture. In tests/test_inputs.py, artificial sys.modules.pop calls masked the leak in unit tests.
+- **Root Cause Location:** `src/content_creation/inputs/__init__.py:4, 13`, `tests/test_inputs.py:13-14`
+- **Affected Tests / Callsites:**
+  - `tests/test_inputs.py:test_lazy_input_registry_no_eager_imports`
+- **Reproduction Command:** `uv run python -c "import sys; from content_creation.inputs.registry import list_input_adapters; list_input_adapters(); assert 'content_creation.inputs.manual' not in sys.modules, 'EAGER LEAK: inputs.manual'; assert 'content_creation.inputs.rss' not in sys.modules, 'EAGER LEAK: inputs.rss'; print('OK')"`
+- **Recommended Runtime Policy:** `CODE_REFACTOR_FIX`
+- **QA Coverage Status:** `PARTIAL`
+- **QA Test Directive:** Execute independent subprocess test asserting that importing content_creation.inputs and calling list_input_adapters() leaves content_creation.inputs.manual and content_creation.inputs.rss unloaded without manipulating sys.modules.
+- **Verified in Tests:**
+  - `tests/test_inputs.py:test_lazy_input_registry_no_eager_imports`
+
+---
+
+### `ERR-035`: Mypy Strict Redundant Literal Cast in Topic Unpin State Transition
+- **Stage / Scope:** Stage 3: Briefs
+- **Error Class:** `CODE_STATIC_TYPING`
+- **Severity:** Low
+- **Status:** `RESOLVED` (`resolved_in_commit: 12b0b3b`)
+- **Source Evidence:** `docs/audit/handoffs/feat-phase3a-lazy-track-engine.md:70-74 (Error #3)`, `docs/audit/verification/feat-phase3a-lazy-track-engine-82afe47.md:20, 64`
+- **Exception / Symptom:** src/content_creation/tracks/base.py:75: error: Redundant cast to "Literal['draft', 'pinned', 'in_progress', 'completed', 'rejected']" [redundant-cast] when executing mypy --strict on ProductionTopic.unpin().
+- **Root Cause Location:** `src/content_creation/tracks/base.py:75`
+- **Affected Tests / Callsites:**
+  - *None / Statically detected*
+- **Reproduction Command:** `uv run mypy src/content_creation/tracks/base.py --strict --cache-dir="$env:TEMP/mypy_cache"`
+- **Recommended Runtime Policy:** `CODE_REFACTOR_FIX`
+- **QA Coverage Status:** `PARTIAL`
+- **QA Test Directive:** Run mypy --strict across src/content_creation/tracks/base.py asserting 0 redundant-cast or typing errors.
+
+---
+
+### `ERR-036`: Missing Third-Party PyYAML Type Stubs in Education Track Configuration Loader
+- **Stage / Scope:** Stage 3: Briefs
+- **Error Class:** `CODE_STATIC_TYPING`
+- **Severity:** Low
+- **Status:** `RESOLVED` (`resolved_in_commit: 12b0b3b`)
+- **Source Evidence:** `docs/audit/handoffs/feat-phase3a-lazy-track-engine.md:76-81 (Error #4)`, `docs/audit/verification/feat-phase3a-lazy-track-engine-82afe47.md:20, 67`
+- **Exception / Symptom:** src/content_creation/tracks/education/plugin.py:12: error: Library stubs not installed for "yaml" [import-untyped] when importing yaml without type stubs under mypy --strict.
+- **Root Cause Location:** `src/content_creation/tracks/education/plugin.py:12`
+- **Affected Tests / Callsites:**
+  - *None / Statically detected*
+- **Reproduction Command:** `uv run mypy src/content_creation/tracks/education/plugin.py --strict --cache-dir="$env:TEMP/mypy_cache"`
+- **Recommended Runtime Policy:** `CODE_REFACTOR_FIX`
+- **QA Coverage Status:** `PARTIAL`
+- **QA Test Directive:** Verify mypy --strict on education/plugin.py passes cleanly with type ignore annotation and structured dict casting on yaml.safe_load.
+
+---
+
+### `ERR-037`: Track Status Literal Underscore vs Spaced Regex Mismatch in Gaming Stub Behavior Test
+- **Stage / Scope:** Stage 3: Briefs
+- **Error Class:** `SCHEMA_VALIDATION`
+- **Severity:** Low
+- **Status:** `RESOLVED` (`resolved_in_commit: 12b0b3b`)
+- **Source Evidence:** `docs/audit/handoffs/feat-phase3a-lazy-track-engine.md:82-86 (Error #5)`, `tests/test_tracks.py:50-61`
+- **Exception / Symptom:** AssertionError: Regex pattern did not match. Expected: 'coming soon', Actual: 'The Gaming track is currently in 'coming_soon' status and cannot execute creative chains until Stage 3C.' caused by test expecting spaced string rather than TrackStatus literal "coming_soon".
+- **Root Cause Location:** `tests/test_tracks.py:59`, `src/content_creation/tracks/gaming/plugin.py:34`
+- **Affected Tests / Callsites:**
+  - `tests/test_tracks.py:test_gaming_track_stub_behavior`
+- **Reproduction Command:** `uv run python -m pytest tests/test_tracks.py -k test_gaming_track_stub_behavior -o "addopts=" -p no:cacheprovider`
+- **Recommended Runtime Policy:** `GUIDED_SCHEMA_REPAIR`
+- **QA Coverage Status:** `PARTIAL`
+- **QA Test Directive:** Assert test_gaming_track_stub_behavior validates NotImplementedError matches canonical TrackStatus literal 'coming_soon'.
+- **Verified in Tests:**
+  - `tests/test_tracks.py:test_gaming_track_stub_behavior`
+
+---
+
+### `ERR-038`: Content Intelligence Service Leaked Loop Variable Inverts Priority Slicing and Candidate Filtering
+- **Stage / Scope:** Stage 4: Intelligence
+- **Error Class:** `CODE_STATIC_TYPING`
+- **Severity:** Medium
+- **Status:** `OPEN` (None)
+- **Source Evidence:** `Live baseline pytest sweep on feat/phase3a-lazy-track-engine`, `src/content_creation/application/content_intelligence_service.py:127-130`, `tests/test_content_intelligence_service.py:330-345`
+- **Exception / Symptom:** In ContentIntelligenceService.run(), 'if not topic_id:' checks the loop variable 'topic_id' remaining from the previous 'for brief in briefs:' candidate collection loop. When candidate briefs have valid topic IDs, 'if not topic_id:' evaluates to False, completely skipping priority score sorting and top_n slicing (leaving candidates unsorted and unpruned). In addition, for None briefs, topic_id is assigned as 'unknown' rather than preserving failure tracking.
+- **Root Cause Location:** `src/content_creation/application/content_intelligence_service.py:127-130`
+- **Affected Tests / Callsites:**
+  - `tests/test_content_intelligence_service.py:test_content_intelligence_service_prioritization_and_limit`
+  - `tests/test_content_intelligence_service.py:test_content_intelligence_service_missing_and_invalid_briefs`
+- **Reproduction Command:** `uv run python -m pytest tests/test_content_intelligence_service.py -o "addopts=" -p no:cacheprovider --tb=short`
+- **Recommended Runtime Policy:** `CODE_REFACTOR_FIX`
+- **QA Coverage Status:** `UNCOVERED`
+- **QA Test Directive:** Refactor candidate prioritization in ContentIntelligenceService to decouple from loop variable topic_id and assert top_n filtering selects highest priority scored topics.
 
 ---
 
@@ -793,20 +915,23 @@
 ### `RISK-001`: Live LLM Provider Quota Exhaustion & Rate Limits
 - **Stage / Scope:** Stage 3: Briefs
 - **Error Class:** `TRANSPORT_TRANSIENT`
-- **Likelihood:** High | **Impact:** High
+- **Likelihood:** Medium | **Impact:** High
 - **Anchored Code Path:** `src/content_creation/inference/manager.py:70`, `src/content_creation/inference/providers/gemini.py:71`
 - **Risk Description:** High-concurrency generation bursts without rate-limiting delays trigger HTTP 429 quota exhaustion on Gemini API endpoints.
 - **Recommended Policy:** `RETRY_BACKOFF_FALLBACK`
-- **QA Coverage Status:** `COVERED` (verified by `tests/test_content_factory_db.py`, `tests/test_sqlite_wal_concurrency.py`)
+- **QA Coverage Status:** `COVERED`
 - **QA Test Directive:** Mock 429 response from GeminiProvider and assert failover to OpenRouter without pipeline abort.
+- **Verified By:**
+  - `tests/test_content_factory_db.py`
+  - `tests/test_sqlite_wal_concurrency.py`
 
 ---
 
 ### `RISK-002`: Malformed Markdown Code Fences in LLM Synthesis Outputs
 - **Stage / Scope:** Stage 4: Content Intelligence
 - **Error Class:** `SCHEMA_VALIDATION`
-- **Likelihood:** High | **Impact:** High
-- **Anchored Code Path:** `src/content_creation/generation/brief.py:46`, `src/content_creation/domains/content_intelligence/generator.py:48`, `src/content_creation/domains/storyboard/generator.py:53`
+- **Likelihood:** Medium | **Impact:** Medium
+- **Anchored Code Path:** `src/content_creation/generation/brief.py:46`, `src/content_creation/domains/content_intelligence/generator.py:48`, `src/content_creation/domains/storyboard/generator.py:53`, `src/content_creation/tracks/education/plugin.py:176`
 - **Risk Description:** LLM outputting JSON wrapped in markdown fences (```json ... ```) or conversational commentary triggers json.JSONDecodeError in generator parsing.
 - **Recommended Policy:** `GUIDED_SCHEMA_REPAIR`
 - **QA Coverage Status:** `UNCOVERED`
@@ -817,7 +942,7 @@
 ### `RISK-003`: Unchecked API Token Budget Consumption During High-Volume Batches
 - **Stage / Scope:** Stage 6: Asset Generation
 - **Error Class:** `BUDGET_QUOTA_CONFIG`
-- **Likelihood:** High | **Impact:** High
+- **Likelihood:** Medium | **Impact:** High
 - **Anchored Code Path:** `src/content_creation/inference/manager.py:25`, `src/content_creation/application/asset_generation_service.py:86`
 - **Risk Description:** Uncapped multi-format asset generation across large topic batches exhausts account token budgets mid-run, aborting downstream stages.
 - **Recommended Policy:** `FAIL_FAST_NO_RETRY`
@@ -829,7 +954,7 @@
 ### `RISK-004`: In-Memory Event Bus Isolation Across Worker Daemon Subprocesses
 - **Stage / Scope:** Stage 12: Event Store
 - **Error Class:** `STATE_WORKFLOW_CONCURRENCY`
-- **Likelihood:** High | **Impact:** High
+- **Likelihood:** Medium | **Impact:** Medium
 - **Anchored Code Path:** `src/content_creation/events/bus.py:11`, `src/content_creation/jobs/worker_daemon.py:35`
 - **Risk Description:** Process-bound singleton _EVENT_BUS in background worker processes drops event delivery to UI subscriber threads and SSE streaming server.
 - **Recommended Policy:** `DETERMINISTIC_STATE_FIX`
@@ -841,7 +966,7 @@
 ### `RISK-005`: POSIX Signal Handling Incompatibility in Windows Background Worker Daemon
 - **Stage / Scope:** Stage 15: Jobs
 - **Error Class:** `ENVIRONMENT_PLATFORM`
-- **Likelihood:** High | **Impact:** High
+- **Likelihood:** Medium | **Impact:** Medium
 - **Anchored Code Path:** `src/content_creation/jobs/worker_daemon.py:35`
 - **Risk Description:** Signal handlers using SIGTERM or SIGQUIT fail on Windows OS process termination, leaving stale resource locks in data/content_factory.db (consolidated database).
 - **Recommended Policy:** `CROSS_PLATFORM_GUARD`
@@ -853,9 +978,23 @@
 ### `RISK-006`: SQLite WAL File Accumulation and Busy Timeout Under Concurrent Background Workers
 - **Stage / Scope:** Stage 15: Jobs
 - **Error Class:** `STATE_WORKFLOW_CONCURRENCY`
-- **Likelihood:** High | **Impact:** High
+- **Likelihood:** Medium | **Impact:** Medium
 - **Anchored Code Path:** `src/content_creation/platform/storage/database.py:37`, `src/content_creation/platform/storage/database.py:115`
 - **Risk Description:** High-volume concurrent background tasks executing write transactions on content_factory.db may trigger sqlite3.OperationalError: database is locked if long-running read transactions block WAL checkpointing beyond the 5000ms busy_timeout threshold on Windows.
 - **Recommended Policy:** `DETERMINISTIC_STATE_FIX`
-- **QA Coverage Status:** `COVERED` (verified by `tests/test_sqlite_wal_concurrency.py`)
+- **QA Coverage Status:** `COVERED`
 - **QA Test Directive:** Execute stress test with concurrent reader and writer threads simulating active pipeline batches against content_factory.db and assert zero lock contention errors under 5000ms busy timeout.
+- **Verified By:**
+  - `tests/test_sqlite_wal_concurrency.py`
+
+---
+
+### `RISK-007`: Cross-Process Race Condition on Production Queue JSON Persistence File
+- **Stage / Scope:** Stage 1: Ingestion
+- **Error Class:** `STATE_WORKFLOW_CONCURRENCY`
+- **Likelihood:** Medium | **Impact:** Medium
+- **Anchored Code Path:** `src/content_creation/tracks/queue.py:50`, `src/content_creation/tracks/queue.py:86`
+- **Risk Description:** ProductionQueueManager synchronizes queue state using an in-process threading.Lock(), which does not guard against concurrent cross-process writes between the Streamlit UI, background worker daemon, or CLI subcommands. While atomic file replacement via os.replace prevents 0-byte file truncation on Windows, concurrent process writes will silently overwrite topic additions or pin state transitions made by competing processes.
+- **Recommended Policy:** `DETERMINISTIC_STATE_FIX`
+- **QA Coverage Status:** `UNCOVERED`
+- **QA Test Directive:** Execute concurrent multi-process topic enqueue stress test and assert zero topic drops or pin state overwrites in production_queue.json.
