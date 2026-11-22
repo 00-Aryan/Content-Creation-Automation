@@ -14,7 +14,12 @@ src_dir = str(Path(__file__).resolve().parent.parent.parent)
 if src_dir not in sys.path:
     sys.path.insert(0, src_dir)
 
-from content_creation.ui.components.status import render_header, render_api_health, render_metric_cards
+from content_creation.ui.components.status import (
+    render_header,
+    render_api_health,
+    render_metric_cards,
+    render_track_and_mode_selectors,
+)
 from content_creation.ui.components.notification_panel import (
     render_notification_badge,
     render_notification_badge_fragment,
@@ -40,8 +45,9 @@ def main() -> None:
     ensure_database_initialized()
     client = ServiceClient()
     
-    # 3. Sidebar status checking
+    # 3. Sidebar status checking and track/mode selectors
     render_api_health(client.is_generation_available())
+    render_track_and_mode_selectors()
 
     # 4. Sidebar notification badge (live via native 5s fragment polling per ADR-001)
     with st.sidebar:

@@ -1125,5 +1125,50 @@ def test_format_production_cue_sheet_newline_formatting(test_workspace: Path) ->
     assert audio_idx == spoken_idx + 1
 
 
+def test_service_client_phase3a_tracks_queue_and_viral_reel_export(test_workspace: Any) -> None:
+    """Verifies ServiceClient Phase 3A methods: track listing, production queue, and Viral Reel Studio export."""
+    client = ServiceClient()
+
+    # 1. Tracks and adapters listing
+    tracks = client.list_tracks()
+    track_ids = [t.id for t in tracks]
+    assert "education" in track_ids
+    assert "gaming" in track_ids
+
+    adapters = client.list_input_adapters()
+    adapter_ids = [a.id for a in adapters]
+    assert "manual" in adapter_ids
+    assert "rss" in adapter_ids
+
+    # 2. Production queue topic creation and pinning
+    topic = client.create_production_topic(
+        title="Test Attention Mechanisms",
+        raw_context="Intuitive breakdown of self-attention",
+        track_id="education",
+        pinned=False,
+    )
+    assert topic.status == "draft"
+    assert not topic.is_pinned
+
+    pinned = client.pin_production_topic(topic.id)
+    assert pinned.is_pinned
+    assert pinned.status == "pinned"
+
+    unpinned = client.unpin_production_topic(topic.id)
+    assert not unpinned.is_pinned
+    assert unpinned.status == "draft"
+
+    # 3. Viral Reel Studio export contract
+    reel_payload = client.export_viral_reel_studio(topic.id)
+    assert "title" in reel_payload
+    assert "visual_hook" in reel_payload
+    assert "voiceover_text" in reel_payload
+    assert "scenes" in reel_payload
+    assert len(reel_payload["scenes"]) >= 1
+    assert "visual_cue" in reel_payload["scenes"][0]
+    assert "spoken_line" in reel_payload["scenes"][0]
+
+
+
 
 

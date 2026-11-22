@@ -9,7 +9,12 @@ src_dir = str(Path(__file__).resolve().parent.parent.parent.parent)
 if src_dir not in sys.path:
     sys.path.insert(0, src_dir)
 
-from content_creation.ui.components.status import render_api_health, format_review_status, format_timestamp
+from content_creation.ui.components.status import (
+    render_api_health,
+    render_track_and_mode_selectors,
+    format_review_status,
+    format_timestamp,
+)
 from content_creation.ui.services.client import ServiceClient
 from content_creation.ui.state.session import init_session_state
 from content_creation.shared.enums import ReviewStatus
@@ -21,6 +26,7 @@ def main() -> None:
     init_session_state()
     client = ServiceClient()
     render_api_health(client.is_generation_available())
+    render_track_and_mode_selectors()
 
     st.markdown("# 🛠️ Asset Generation & Review Workshop")
     st.markdown("---")
@@ -194,6 +200,23 @@ def main() -> None:
                 st.markdown("**🎬 Full Production Cue Sheet (Video Editing)**")
                 cue_text = client.format_production_cue_sheet(topic_id)
                 st.code(cue_text, language="markdown")
+
+                st.markdown("**🚀 Export for Viral Reel Studio (JSON)**")
+                st.caption("Drop-in contract payload for `Viral Reel Studio/engine/build_reel.py`.")
+                try:
+                    import json
+                    viral_payload = client.export_viral_reel_studio(topic_id)
+                    viral_json_str = json.dumps(viral_payload, indent=2)
+                    st.code(viral_json_str, language="json")
+                    st.download_button(
+                        label="💾 Download Viral Reel Studio JSON",
+                        data=viral_json_str,
+                        file_name=f"reel_manifest_{topic_id[:8]}.json",
+                        mime="application/json",
+                        key=f"dl_viral_reel_{topic_id}",
+                    )
+                except Exception as ex:
+                    st.warning(f"Could not build Viral Reel Studio payload: {ex}")
 
                 if storyboard:
                     st.markdown("#### ⚖️ Storyboard vs. Output Script Comparison")

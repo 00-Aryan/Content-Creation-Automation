@@ -1,3 +1,4 @@
+from typing import Any, Mapping
 import streamlit as st
 
 
@@ -17,7 +18,51 @@ def render_api_health(is_available: bool) -> None:
         st.sidebar.error("Generation Service: Unavailable")
 
 
-def render_metric_cards(metric_counts: dict) -> None:
+def render_track_and_mode_selectors() -> tuple[str, str]:
+    """Renders Track Selector and Mode Selector in the Streamlit sidebar.
+
+    Enforces Phase 3A active focus on Education Track + Manual Mode while providing
+    clear coming soon / deferred status indicators for Gaming and RSS.
+    """
+    st.sidebar.markdown("### 🎯 Content Track & Mode")
+
+    track_options = {
+        "Education": "education",
+        "Gaming [Coming Soon]": "gaming",
+    }
+    selected_track_label = st.sidebar.selectbox(
+        "Content Track",
+        options=list(track_options.keys()),
+        index=0,
+        help="Select active domain track. Gaming is scheduled for Stage 3C.",
+        key="sidebar_track_selector",
+    )
+    selected_track = track_options[selected_track_label]
+    st.session_state["active_track"] = selected_track
+
+    mode_options = {
+        "Manual": "manual",
+        "Auto RSS [Stage 3B]": "rss",
+    }
+    selected_mode_label = st.sidebar.selectbox(
+        "Ingestion Mode",
+        options=list(mode_options.keys()),
+        index=0,
+        help="Manual entry is active for Stage 3A. Auto RSS feed ingestion is deferred to Stage 3B.",
+        key="sidebar_mode_selector",
+    )
+    selected_mode = mode_options[selected_mode_label]
+    st.session_state["active_mode"] = selected_mode
+
+    if selected_track == "gaming":
+        st.sidebar.info("🎮 Gaming Track is in coming_soon status (Stage 3C).")
+    if selected_mode == "rss":
+        st.sidebar.info("📡 Auto RSS Ingestion is deferred to Stage 3B.")
+
+    return selected_track, selected_mode
+
+
+def render_metric_cards(metric_counts: Mapping[str, int]) -> None:
     """Renders the top pipeline stages metric summary cards.
 
     Expects counts resolved through the UI service adapter.
@@ -33,7 +78,7 @@ def render_metric_cards(metric_counts: dict) -> None:
     col5.metric("Topic Manifests", metric_counts.get("manifests", 0))
 
 
-def format_review_status(status) -> str:
+def format_review_status(status: Any) -> str:
     """Format review status into a human-readable operator-facing label.
 
     - ReviewStatus.APPROVED / "approved" / "ReviewStatus.APPROVED" -> "Approved"
@@ -68,7 +113,7 @@ def format_review_status(status) -> str:
     return val.capitalize()
 
 
-def format_timestamp(ts) -> str:
+def format_timestamp(ts: Any) -> str:
     """Format an ISO timestamp or datetime object into readable operator-facing text.
 
     Examples:
@@ -124,6 +169,6 @@ def format_timestamp(ts) -> str:
         dt = datetime.fromisoformat(val)
         return format_timestamp(dt)
     except Exception:
-        return ts_clean
+        return str(ts_clean)
 
 

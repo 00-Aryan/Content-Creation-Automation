@@ -894,4 +894,22 @@ def test_all_pages_ast_zero_deprecated_parameters_and_html_components() -> None:
                     assert False, f"Deprecated st.components.v1.html found at line {node.lineno} in {file_path}"
 
 
+def test_phase3a_track_and_mode_selectors_render() -> None:
+    """Verifies that the sidebar Track Selector and Mode Selector render on app.py."""
+    at = AppTest.from_file("src/content_creation/ui/app.py", default_timeout=15)
+    at.run()
+    assert len(at.exception) == 0
+
+    # Verify selectbox for Track Selector exists and defaults to Education
+    track_select = next((s for s in at.sidebar.selectbox if s.key == "sidebar_track_selector"), None)
+    assert track_select is not None
+    assert track_select.value == "Education"
+
+    # Verify selectbox for Mode Selector exists and defaults to Manual
+    mode_select = next((s for s in at.sidebar.selectbox if s.key == "sidebar_mode_selector"), None)
+    assert mode_select is not None
+    assert mode_select.value == "Manual"
+
+
+
 

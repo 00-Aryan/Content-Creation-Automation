@@ -8,7 +8,7 @@ src_dir = str(Path(__file__).resolve().parent.parent.parent.parent)
 if src_dir not in sys.path:
     sys.path.insert(0, src_dir)
 
-from content_creation.ui.components.status import render_api_health
+from content_creation.ui.components.status import render_api_health, render_track_and_mode_selectors
 from content_creation.ui.services.client import ServiceClient
 from content_creation.ui.state.session import init_session_state
 
@@ -18,6 +18,7 @@ def main() -> None:
     init_session_state()
     client = ServiceClient()
     render_api_health(client.is_generation_available())
+    render_track_and_mode_selectors()
     
     st.markdown("# 📡 Topic Ingestion & Collection")
     st.markdown("---")
@@ -48,6 +49,7 @@ def main() -> None:
                 value="manual",
                 placeholder="e.g. manual, arxiv, twitter",
             )
+            pin_to_prod = st.checkbox("📌 Pin to Production Queue (Phase 3A)", value=True)
         submit_manual = st.form_submit_button("➕ Add to Staging Queue", type="primary", width="stretch")
 
         if submit_manual:
@@ -65,7 +67,15 @@ def main() -> None:
                         url=manual_url.strip(),
                         source_id=manual_source.strip(),
                     )
-                    st.success(f"Added '{created_item.title}' to staging queue ({created_item.id[:8]}).")
+                    active_track = st.session_state.get("active_track", "education")
+                    client.create_production_topic(
+                        title=clean_title,
+                        raw_context=clean_notes,
+                        track_id=active_track,
+                        source_type="manual",
+                        pinned=pin_to_prod,
+                    )
+                    st.success(f"Added '{created_item.title}' to staging & production queue ({created_item.id[:8]}).")
                     st.rerun()
                 except Exception as e:
                     st.error(f"Failed to add manual topic: {e}")
@@ -115,6 +125,31 @@ def main() -> None:
         st.dataframe(data, width="stretch")
     else:
         st.info("No staged topics found in pipeline storage. Trigger feed collection above to ingest topics.")
+
+    st.markdown("---")
+    st.markdown("### 📌 Phase 3A Pinned Production Queue")
+    st.caption("Only topics with **PINNED** status can enter the convergent LLM creative chain.")
+
+    prod_topics = client.list_production_topics()
+    if prod_topics:
+        for p_topic in prod_topics:
+            col_info, col_act = st.columns([4, 1])
+            with col_info:
+                badge = "🟢 PINNED" if p_topic.is_pinned else "⚪ DRAFT"
+                st.markdown(f"**{badge}** `{p_topic.display_label}`")
+                if p_topic.raw_context:
+                    st.caption(f"Context: {p_topic.raw_context[:140]}...")
+            with col_act:
+                if p_topic.is_pinned:
+                    if st.button("Unpin", key=f"unpin_{p_topic.id}"):
+                        client.unpin_production_topic(p_topic.id)
+                        st.rerun()
+                else:
+                    if st.button("📌 Pin", key=f"pin_{p_topic.id}", type="primary"):
+                        client.pin_production_topic(p_topic.id)
+                        st.rerun()
+    else:
+        st.info("No production topics enqueued yet. Add a custom topic above to enqueue.")
 
     st.markdown("---")
     try:

@@ -975,3 +975,126 @@ class ServiceClient:
     def publish_archive_event(self, notification_id: Any) -> None:
         """Publish a notification archive event (no-op shim; UI uses fragment polling)."""
         pass
+
+    # --- Phase 3A: Tracks, Production Queue & Viral Reel Studio Export ---
+
+    def list_tracks(self) -> List[Any]:
+        """Lists metadata for all registered content tracks."""
+        from content_creation.tracks.registry import list_tracks
+        return list_tracks()
+
+    def list_input_adapters(self) -> List[Any]:
+        """Lists metadata for all registered input adapters."""
+        from content_creation.inputs.registry import list_input_adapters
+        return list_input_adapters()
+
+    def create_production_topic(
+        self,
+        title: str,
+        raw_context: str,
+        track_id: str = "education",
+        source_type: str = "manual",
+        tags: Optional[List[str]] = None,
+        pinned: bool = False,
+    ) -> Any:
+        """Enqueues a new production topic using the production queue manager."""
+        from content_creation.tracks.queue import get_production_queue
+        queue = get_production_queue()
+        return queue.add_topic(
+            title=title,
+            raw_context=raw_context,
+            track_id=track_id,
+            source_type=source_type,
+            tags=tags,
+            pinned=pinned,
+        )
+
+    def list_production_topics(
+        self,
+        track_id: Optional[str] = None,
+        status: Optional[str] = None,
+    ) -> List[Any]:
+        """Lists production queue topics filtered by track_id or status."""
+        from content_creation.tracks.queue import get_production_queue
+        queue = get_production_queue()
+        return queue.list_topics(track_id=track_id, status=status)  # type: ignore[arg-type]
+
+    def pin_production_topic(self, topic_id: str) -> Any:
+        """Pins a production topic, qualifying it to enter the LLM creative chain."""
+        from content_creation.tracks.queue import get_production_queue
+        queue = get_production_queue()
+        return queue.pin_topic(topic_id)
+
+    def unpin_production_topic(self, topic_id: str) -> Any:
+        """Unpins a production topic, returning it to draft status."""
+        from content_creation.tracks.queue import get_production_queue
+        queue = get_production_queue()
+        return queue.unpin_topic(topic_id)
+
+    def export_viral_reel_studio(self, topic_id: str) -> Dict[str, Any]:
+        """Exports a topic's cue sheet and script into the Viral Reel Studio build_reel.py contract format."""
+        scored_topic = self.get_scored_topic(topic_id)
+        title = scored_topic.title if scored_topic else f"Topic {topic_id[:8]}"
+        clean_title = (title or "").strip()
+
+        storyboard = self.get_storyboard(topic_id)
+        assets = self.get_topic_assets(topic_id)
+        script = assets.get("script")
+
+        # Determine visual hook overlay (3-5 bold uppercase words)
+        words = clean_title.upper().split()[:4]
+        visual_hook = " ".join(words) if words else "LEARN THIS NOW"
+
+        voiceover_text = self.format_voiceover_script(topic_id)
+
+        scenes: List[Dict[str, Any]] = []
+        shorts_segments = getattr(script, "shorts_segments", None) if script else None
+
+        if shorts_segments:
+            for idx, seg in enumerate(shorts_segments, start=1):
+                scenes.append({
+                    "scene_number": idx,
+                    "visual_cue": str(getattr(seg, "visual", "") or f"Visual for scene {idx}"),
+                    "spoken_line": str(getattr(seg, "spoken", "") or ""),
+                    "sfx_cue": str(getattr(seg, "audio", "") or "Subtle whoosh"),
+                    "vocal_energy": "Punchy / High" if idx == 1 else "Authoritative Calm",
+                })
+        elif script:
+            scenes.append({
+                "scene_number": 1,
+                "visual_cue": str(getattr(storyboard, "visual_metaphor", "") or f"Hook overlay: {visual_hook}"),
+                "spoken_line": str(getattr(script, "hook", "") or ""),
+                "sfx_cue": "Digital riser + whoosh",
+                "vocal_energy": "Punchy / High",
+            })
+            for idx, sec in enumerate(getattr(script, "script_sections", []), start=2):
+                scenes.append({
+                    "scene_number": idx,
+                    "visual_cue": f"Explaining core breakdown section {idx-1}",
+                    "spoken_line": str(sec),
+                    "sfx_cue": "Subtle whoosh",
+                    "vocal_energy": "Authoritative Calm",
+                })
+            scenes.append({
+                "scene_number": len(getattr(script, "script_sections", [])) + 2,
+                "visual_cue": "Animated call to action card with repo link",
+                "spoken_line": str(getattr(script, "cta", "") or ""),
+                "sfx_cue": "Soft chime",
+                "vocal_energy": "Warm Invite",
+            })
+        else:
+            scenes.append({
+                "scene_number": 1,
+                "visual_cue": f"Scene visual for {clean_title}",
+                "spoken_line": voiceover_text,
+                "sfx_cue": "Subtle whoosh",
+                "vocal_energy": "Authoritative Calm",
+            })
+
+        return {
+            "title": clean_title,
+            "visual_hook": visual_hook,
+            "voiceover_text": voiceover_text,
+            "scenes": scenes,
+        }
+
