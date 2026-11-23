@@ -34,6 +34,9 @@ dev = [
     "isort>=5.12.0",
     "mypy>=1.0.0",
 ]
+rag = [
+    "fastembed>=0.4.0",
+]
 
 [project.scripts]
 content-creation = "content_creation.cli:main"
