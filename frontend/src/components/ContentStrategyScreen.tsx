@@ -1,10 +1,10 @@
 "use client";
 
 import React from "react";
-import { Sparkles, Gamepad2, ArrowRight } from "lucide-react";
+import { Sparkles, Scissors, ArrowRight } from "lucide-react";
 
 interface ContentStrategyScreenProps {
-  onSelectStrategy: (strategy: "education" | "gaming") => void;
+  onSelectStrategy: (strategy: "education" | "clipper") => void;
 }
 
 export function ContentStrategyScreen({
@@ -22,7 +22,7 @@ export function ContentStrategyScreen({
             Choose Your Content Strategy
           </h1>
           <p className="text-neutral-700 text-base md:text-lg mt-3 max-w-xl mx-auto">
-            Select your audience and niche to generate tailored, high-retention short-form video scripts.
+            Select your creation mode to generate grounded educational scripts or auto-clip viral 9:16 Shorts.
           </p>
         </div>
 
@@ -55,29 +55,29 @@ export function ContentStrategyScreen({
             </div>
           </button>
 
-          {/* Gaming & Esports Card */}
+          {/* YouTube Clipper Card */}
           <button
             type="button"
-            onClick={() => onSelectStrategy("gaming")}
-            className="group relative bg-[#C69A9A] hover:bg-[#B88C8C] text-white p-8 md:p-10 rounded-xl transition-all transform hover:-translate-y-1.5 hover:shadow-xl text-left flex flex-col justify-between min-h-[280px] focus:outline-none focus:ring-4 focus:ring-rose-400/30 active:scale-98 cursor-pointer"
+            onClick={() => onSelectStrategy("clipper")}
+            className="group relative bg-[#4F5D75] hover:bg-[#3D4A5E] text-white p-8 md:p-10 rounded-xl transition-all transform hover:-translate-y-1.5 hover:shadow-xl text-left flex flex-col justify-between min-h-[280px] focus:outline-none focus:ring-4 focus:ring-neutral-500/30 active:scale-98 cursor-pointer"
           >
             <div>
               <div className="flex items-center justify-between mb-4">
                 <span className="bg-white/20 text-white text-xs font-semibold px-3 py-1 rounded-full uppercase tracking-wider">
-                  Clips & Meta Analysis
+                  Video Ingestion & EDL
                 </span>
-                <Gamepad2 className="w-6 h-6 text-white/90" />
+                <Scissors className="w-6 h-6 text-white/90" />
               </div>
               <h2 className="text-2xl md:text-3xl font-semibold tracking-tight text-white mb-2">
-                Gaming & Esports
+                YouTube Clipper
               </h2>
               <p className="text-white/90 text-sm md:text-base leading-relaxed">
-                Break down competitive meta shifts, patch updates, clutch gameplay moments, and weapon balancing.
+                Ingest long-form YouTube videos or local footage, rank viral moments with AI agency rubrics, and render 9:16 Shorts with ASS subtitles.
               </p>
             </div>
 
             <div className="mt-6 pt-4 border-t border-white/20 flex items-center justify-between text-xs font-semibold uppercase tracking-wider text-white/95">
-              <span>Format: 60s Meta Breakdown</span>
+              <span>Format: 9:16 Viral Shorts / Reels</span>
               <ArrowRight className="w-4 h-4 transform group-hover:translate-x-1 transition-transform" />
             </div>
           </button>

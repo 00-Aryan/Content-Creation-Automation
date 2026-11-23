@@ -16,6 +16,7 @@ import {
   Rss,
   Sparkles,
   Gamepad2,
+  Scissors,
 } from "lucide-react";
 import {
   TopicItem,
@@ -30,8 +31,8 @@ import {
 } from "../lib/api";
 
 interface TopicSelectionScreenProps {
-  contentStrategy: "education" | "gaming";
-  onStrategyChange?: (strategy: "education" | "gaming") => void;
+  contentStrategy: "education" | "gaming" | "clipper";
+  onStrategyChange?: (strategy: "education" | "clipper") => void;
   onProceed: (selectedTopic: TopicItem, gamingInputs?: GamingInputs) => void;
   onBack: () => void;
 }
@@ -271,7 +272,7 @@ export function TopicSelectionScreen({
   const selectedTopic = topics.find((t) => t.id === selectedTopicId) || null;
 
   const strategyLabel =
-    contentStrategy === "education" ? "AI & Tech Education" : "Gaming & Esports";
+    contentStrategy === "education" ? "AI & Tech Education" : "YouTube Clipper";
 
   return (
     <div className="min-h-screen bg-[#D9D9D9] p-6 md:p-12 pb-28">
@@ -325,16 +326,16 @@ export function TopicSelectionScreen({
 
             <button
               type="button"
-              data-testid="track-switcher-gaming"
-              onClick={() => onStrategyChange && onStrategyChange("gaming")}
+              data-testid="track-switcher-clipper"
+              onClick={() => onStrategyChange && onStrategyChange("clipper")}
               className={`flex items-center space-x-2 px-5 py-2.5 rounded-lg text-sm font-semibold transition cursor-pointer ${
-                contentStrategy === "gaming"
+                contentStrategy === "clipper"
                   ? "bg-[#C2C944] text-white shadow-sm"
                   : "text-neutral-700 hover:text-neutral-900 hover:bg-neutral-100"
               }`}
             >
-              <Gamepad2 className="w-4 h-4" />
-              <span>Gaming & Esports</span>
+              <Scissors className="w-4 h-4" />
+              <span>YouTube Clipper</span>
             </button>
           </div>
         </div>
@@ -383,7 +384,7 @@ export function TopicSelectionScreen({
         {/* Tab 1: Write My Own Topic Form */}
         {activeTab === "manual" && (
           <div className="bg-white rounded-xl shadow-sm border border-neutral-200 p-6 md:p-8 mb-8">
-            {contentStrategy === "gaming" ? (
+            {false ? (
               /* Gaming Structured Inputs Form */
               <form onSubmit={handleCreateGaming} className="space-y-4">
                 <div className="flex items-center justify-between pb-3 border-b border-neutral-100 mb-2">
