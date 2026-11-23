@@ -141,108 +141,24 @@ def generate_script(
     )
     evidence_sources = _extract_evidence_sources(bundle)
 
+    operator_instruction = req.instruction
     if req.instruction and (req.current_script or req.current_hook):
-        instruction = req.instruction.strip().lower()
-        current_script = req.current_script or ""
-        current_hook = req.current_hook or ""
-        current_cta = req.current_cta or "Drop a comment with REEL for the breakdown."
-        current_visual = req.current_visual_hook or ""
-
-        # Attempt LLM refinement if available
-        refined = False
-        try:
-            from content_creation.inference import InferenceManager
-            manager = InferenceManager()
-            refine_prompt = (
-                f"You are an expert short-form video director. Refine this video script according to instruction:\n"
-                f"Instruction: {req.instruction}\n\n"
-                f"Current Visual Hook: {current_visual}\n"
-                f"Current Hook: {current_hook}\n"
-                f"Current Script: {current_script}\n"
-                f"Current CTA: {current_cta}\n\n"
-                f"Respond in valid JSON only with keys: 'hook', 'script_text', 'cta', 'opening_visual_hook'."
+        if req.current_script:
+            operator_instruction = (
+                f"{req.instruction.strip()}\n\n"
+                f"[Refining current draft]\n"
+                f"Current Hook: {req.current_hook or ''}\n"
+                f"Current Script: {req.current_script.strip()}"
             )
-            res = manager.generate(prompt=refine_prompt, task_type="generation")
-            if res.success and res.text:
-                import json
-                cleaned = res.text.strip().replace("```json", "").replace("```", "").strip()
-                parsed = json.loads(cleaned)
-                hook = str(parsed.get("hook", current_hook))
-                script_text = str(parsed.get("script_text", current_script))
-                cta = str(parsed.get("cta", current_cta))
-                opening_visual_hook = str(parsed.get("opening_visual_hook", current_visual))
-                refined = True
-                # Record usage in ledger
-                guard.record_usage(
-                    run_id=f"run_{topic_id}",
-                    topic_id=topic_id,
-                    stage="script_refinement",
-                    attempt=1,
-                    model=manager._provider.model_name,
-                    prompt_tokens=len(refine_prompt.split()) * 2,
-                    completion_tokens=len(res.text.split()) * 2,
-                    est_cost_usd=0.0005,
-                )
-        except TokenBudgetExceededError:
-            raise HTTPException(
-                status_code=status.HTTP_429_TOO_MANY_REQUESTS,
-                detail="Daily/topic token limit reached for this run — you can still edit manually or finalize.",
-            )
-        except Exception as exc:
-            logger.debug("LLM refinement fallback: %s", exc)
-
-        if not refined:
-            # Deterministic refinement heuristics
-            hook = current_hook
-            script_text = current_script
-            cta = current_cta
-            opening_visual_hook = current_visual
-
-            if any(k in instruction for k in ("punch", "shorter", "fast", "tight", "brief")):
-                if hook and not hook.startswith("STOP:"):
-                    hook = f"STOP. {hook.replace('If you are learning modern AI architectures like ', 'Almost nobody realizes: ')}"
-                if opening_visual_hook and not opening_visual_hook.startswith("STOP:"):
-                    opening_visual_hook = f"STOP: {opening_visual_hook[:18].upper()}"
-            elif any(k in instruction for k in ("casual", "conversational", "friendly", "simple")):
-                hook = f"Here is the unfiltered truth: {hook}"
-            elif any(k in instruction for k in ("cta", "call to action")):
-                cta = "Save this reel and comment GUIDE for the step-by-step notes."
-            else:
-                hook = f"Pro Tip: {hook}"
-
-        words = script_text.split()
-        qg_metrics = evaluate_deterministic_quality_gate(
-            script_text=script_text,
-            cta_text=cta,
-            evidence_bundle=bundle,
-        )
-
-        return ScriptGenerateResponse(
-            topic_id=topic_id,
-            hook=hook,
-            script_text=script_text,
-            cta=cta,
-            estimated_duration_sec=max(round(len(words) / 2.25), 15),
-            opening_visual_hook=opening_visual_hook,
-            scenes_count=3,
-            word_count=len(words),
-            elapsed_seconds=0.1,
-            evidence_sources=evidence_sources,
-            quality_gate=_build_quality_gate_summary(qg_metrics),
-            used_fallback=not refined,
-            fallback_reason=None if refined else "offline_no_api_key",
-            plugin_id=plugin_id,
-            research_status=research_status,
-            critique=None,
-            revision_count=1 if refined else 0,
-        )
+        else:
+            operator_instruction = req.instruction.strip()
 
     try:
         result = client.execute_creative_chain(
             topic_id=topic_id,
             plugin_id=plugin_id,
             weights=weights_contract,
-            operator_instruction=req.instruction,
+            operator_instruction=operator_instruction,
         )
     except (KeyError, ValueError) as exc:
         logger.warning("Script generation validation failed for topic %s: %s", topic_id, exc)
@@ -264,11 +180,15 @@ def generate_script(
         writer = getattr(chain_res, "writer", chain_res)
         director = getattr(chain_res, "director", chain_res)
 
-    opening_visual_hook = getattr(
-        director,
-        "visual_hook_overlay",
-        getattr(director, "opening_visual_hook", ""),
-    )
+    storyboard = getattr(result, "storyboard", None)
+    if storyboard is not None and getattr(storyboard, "opening_visual_hook", None):
+        opening_visual_hook = storyboard.opening_visual_hook
+    else:
+        opening_visual_hook = getattr(
+            director,
+            "visual_hook_overlay",
+            getattr(director, "opening_visual_hook", ""),
+        )
 
     chain_research_status = getattr(result, "research_status", research_status)
     if not evidence_sources:
@@ -284,6 +204,10 @@ def generate_script(
         cta_text=cta_text,
         evidence_bundle=bundle,
     )
+
+    revision_count = getattr(result, "revision_count", 0)
+    if (req.current_script or req.current_hook) and revision_count == 0:
+        revision_count = 1
 
     return ScriptGenerateResponse(
         topic_id=topic_id,
@@ -302,7 +226,8 @@ def generate_script(
         plugin_id=result.plugin_id,
         research_status=chain_research_status,
         critique=getattr(result, "critique", None),
-        revision_count=getattr(result, "revision_count", 0),
+        revision_count=revision_count,
+        storyboard=storyboard,
     )
 
 

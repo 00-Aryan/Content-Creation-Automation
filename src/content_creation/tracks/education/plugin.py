@@ -12,6 +12,8 @@ from typing import Any, Callable, Dict, Optional, Tuple, cast
 import yaml  # type: ignore[import-untyped]
 
 from content_creation.contracts.agency import (
+    DirectorStoryboardContract,
+    DirectorVisualCueContract,
     DomainPluginContract,
     EvaluationWeightsContract,
     SectionRevisionContract,
@@ -35,8 +37,8 @@ class CreativeChainResult(tuple):
     """Result of EducationTrackPlugin.execute_chain.
 
     Subclasses a 3-tuple (strategist, writer, director) to ensure 100% backward
-    compatibility with existing code unpacking 3 items, while exposing critique
-    and revision_count as named attributes.
+    compatibility with existing code unpacking 3 items, while exposing critique,
+    revision_count, and storyboard as named attributes.
     """
 
     def __new__(
@@ -46,6 +48,7 @@ class CreativeChainResult(tuple):
         director: DirectorCueSheet,
         critique: Optional[StrategistCritiqueContract] = None,
         revision_count: int = 0,
+        storyboard: Optional[DirectorStoryboardContract] = None,
     ) -> "CreativeChainResult":
         instance = super().__new__(cls, (strategist, writer, director))
         instance.strategist = strategist
@@ -53,13 +56,72 @@ class CreativeChainResult(tuple):
         instance.director = director
         instance.critique = critique
         instance.revision_count = revision_count
+        instance.storyboard = storyboard
         return instance
 
     def __repr__(self) -> str:
         return (
             f"CreativeChainResult(strategist={self.strategist!r}, writer={self.writer!r}, "
-            f"director={self.director!r}, critique={self.critique!r}, revision_count={self.revision_count!r})"
+            f"director={self.director!r}, critique={self.critique!r}, revision_count={self.revision_count!r}, "
+            f"storyboard={self.storyboard!r})"
         )
+
+
+def _storyboard_to_cue_sheet(storyboard: DirectorStoryboardContract) -> DirectorCueSheet:
+    """Converts a validated DirectorStoryboardContract to legacy DirectorCueSheet."""
+    scenes = [
+        DirectorScene(
+            scene_number=cue.beat_index,
+            visual_cue=f"[{cue.visual_type.upper()}] {cue.visual_description}",
+            spoken_line=cue.spoken_line,
+            sfx_cue="Digital riser + sharp whoosh" if cue.beat_index == 1 else "Subtle background hum",
+            vocal_energy="Punchy / high energy" if cue.beat_index == 1 else "Authoritative calm",
+            duration_sec=round(cue.end_second - cue.start_second, 1),
+        )
+        for cue in storyboard.cues
+    ]
+    return DirectorCueSheet(
+        visual_hook_overlay=storyboard.opening_visual_hook[:50],
+        scenes=scenes,
+        target_duration_sec=round(storyboard.total_duration_seconds),
+    )
+
+
+def _cue_sheet_to_storyboard(cue_sheet: DirectorCueSheet) -> DirectorStoryboardContract:
+    """Converts a DirectorCueSheet to a validated DirectorStoryboardContract."""
+    hook = cue_sheet.visual_hook_overlay.strip()
+    if len(hook) < 15:
+        hook = f"Text overlay: {hook} displayed across high-contrast technical visual"
+
+    cues: List[DirectorVisualCueContract] = []
+    current_time = 0.0
+    for idx, scene in enumerate(cue_sheet.scenes, start=1):
+        duration = float(getattr(scene, "duration_sec", 4.0)) or 4.0
+        start = current_time
+        end = round(start + duration, 2)
+        current_time = end
+
+        desc = (scene.visual_cue or "").strip()
+        if len(desc) < 15:
+            desc = f"Concrete visual presentation: {desc or 'on-screen visual breakdown'}"
+
+        cues.append(
+            DirectorVisualCueContract(
+                beat_index=idx,
+                start_second=start,
+                end_second=end,
+                spoken_line=scene.spoken_line or "Spoken line",
+                visual_type="text_overlay" if idx == 1 else "diagram",
+                visual_description=desc,
+                on_screen_text=(cue_sheet.visual_hook_overlay if idx == 1 else "")[:80],
+            )
+        )
+
+    return DirectorStoryboardContract(
+        opening_visual_hook=hook,
+        cues=tuple(cues),
+        total_duration_seconds=current_time,
+    )
 
 
 def _invoke_llm_runner(
@@ -268,7 +330,7 @@ class EducationTrackPlugin(TrackPlugin):
             final_critique = critique
 
         # 3. Run Role 3: Director
-        director_output = self._run_director(
+        director_output, storyboard_output = self._run_director(
             topic,
             final_writer,
             llm_runner,
@@ -285,6 +347,7 @@ class EducationTrackPlugin(TrackPlugin):
             director=director_output,
             critique=final_critique,
             revision_count=revision_count,
+            storyboard=storyboard_output,
         )
 
     def _run_strategist(
@@ -523,10 +586,10 @@ class EducationTrackPlugin(TrackPlugin):
         evidence_bundle: Optional[Any] = None,
         operator_instruction: Optional[str] = None,
         voice_style_path: Optional[Any] = None,
-        domain_plugin: Optional[Any] = None,
-        weights: Optional[Any] = None,
-    ) -> DirectorCueSheet:
-        """Executes Role 3: Director to produce the Production Cue Sheet."""
+        domain_plugin: Optional[DomainPluginContract] = None,
+        weights: Optional[EvaluationWeightsContract] = None,
+    ) -> Tuple[DirectorCueSheet, DirectorStoryboardContract]:
+        """Executes Role 3: Director to produce both DirectorCueSheet and validated DirectorStoryboardContract."""
         prompt_template = self.get_prompt("director")
         user_prompt = (
             f"Topic Title: {topic.title}\n"
@@ -546,10 +609,71 @@ class EducationTrackPlugin(TrackPlugin):
             raw_response = _invoke_llm_runner(
                 llm_runner, user_prompt, composed_system, role="director"
             )
-            parsed_json = self._extract_json(raw_response)
-            return DirectorCueSheet(**parsed_json)
+            try:
+                parsed_json = self._extract_json(raw_response)
+                if "cues" in parsed_json:
+                    storyboard = DirectorStoryboardContract(**parsed_json)
+                    cue_sheet = _storyboard_to_cue_sheet(storyboard)
+                    return cue_sheet, storyboard
+                elif "scenes" in parsed_json:
+                    cue_sheet = DirectorCueSheet(**parsed_json)
+                    storyboard = _cue_sheet_to_storyboard(cue_sheet)
+                    return cue_sheet, storyboard
+            except Exception as exc:
+                logger.warning(
+                    "Failed to parse Director storyboard from LLM: %s. Falling back to deterministic storyboard.",
+                    exc,
+                )
 
-        return self._generate_fallback_director(topic, writer)
+        cue_sheet = self._generate_fallback_director(topic, writer)
+        storyboard = self._generate_fallback_storyboard(topic, writer)
+        return cue_sheet, storyboard
+
+    def _generate_fallback_storyboard(
+        self,
+        topic: ProductionTopic,
+        writer: WriterOutput,
+    ) -> DirectorStoryboardContract:
+        """Deterministic fallback storyboard output conforming to DirectorStoryboardContract."""
+        words = topic.title.upper().split()[:4]
+        overlay_text = " ".join(words) if words else "STOP SCROLLING NOW"
+        opening_hook = f"Dynamic kinetic typography displaying '{overlay_text}' over terminal benchmark"
+
+        cues = (
+            DirectorVisualCueContract(
+                beat_index=1,
+                start_second=0.0,
+                end_second=4.5,
+                spoken_line=writer.hook_spoken,
+                visual_type="text_overlay",
+                visual_description=f"High-contrast kinetic text overlay flashing '{overlay_text}' with digital glitch riser",
+                on_screen_text=overlay_text[:80],
+            ),
+            DirectorVisualCueContract(
+                beat_index=2,
+                start_second=4.5,
+                end_second=36.5,
+                spoken_line=writer.body_spoken,
+                visual_type="terminal_output",
+                visual_description="Screen recording of terminal benchmark comparison visualizing throughput speedup and latency drop",
+                on_screen_text="Benchmark: 3x Throughput Speedup & 60% Lower Latency",
+            ),
+            DirectorVisualCueContract(
+                beat_index=3,
+                start_second=36.5,
+                end_second=42.0,
+                spoken_line=writer.call_to_action,
+                visual_type="talking_head_callout",
+                visual_description="Animated end-screen callout with code repository link and implementation notes discussion prompt",
+                on_screen_text="Drop a comment for implementation code and benchmark reproduction",
+            ),
+        )
+
+        return DirectorStoryboardContract(
+            opening_visual_hook=opening_hook,
+            cues=cues,
+            total_duration_seconds=42.0,
+        )
 
     def _extract_json(self, text: str) -> Dict[str, Any]:
         """Safely parses JSON response, stripping markdown fences if present."""
@@ -567,16 +691,20 @@ class EducationTrackPlugin(TrackPlugin):
 
     def _generate_fallback_strategist(self, topic: ProductionTopic) -> StrategistOutput:
         """Deterministic fallback strategist output for tests and offline execution."""
+        raw_title = topic.title.strip()
+        words = [w for w in raw_title.replace("—", " ").replace("-", " ").split() if w]
+        short_topic = " ".join(words[:5]) if len(words) > 5 else raw_title
+
         return StrategistOutput(
-            pain_point=f"Students struggle with understanding the core intuition behind {topic.title}.",
-            common_belief=f"Most tutorials assume you need weeks of math theory before using {topic.title}.",
-            contrarian_reality=f"You can master {topic.title} by understanding one single mental model.",
-            proof_hit=f"Benchmarks demonstrate a 3x throughput improvement with 40% lower memory footprint.",
+            pain_point=f"Engineers struggle with real-world latency and cost tradeoffs in {short_topic}.",
+            common_belief="Most tutorials focus on basic toy demos rather than production bottlenecks.",
+            contrarian_reality="Mastering production workloads comes down to one core mental model.",
+            proof_hit="Production benchmarks demonstrate 3x throughput improvement with 40% lower memory footprint.",
             target_emotion="revelation",
             hook=ThreeStepHook(
-                context_lean=f"If you are learning modern AI architectures like {topic.title},",
-                scroll_stop_interjection="wait, pause for 10 seconds.",
-                contrarian_snapback=f"Almost everyone implements {topic.title} completely backwards.",
+                context_lean=f"If you are building with {short_topic},",
+                scroll_stop_interjection="here is the contrarian reality:",
+                contrarian_snapback="Almost everyone designs their architecture completely backwards.",
             ),
         )
 
@@ -605,7 +733,7 @@ class EducationTrackPlugin(TrackPlugin):
             hook_spoken=hook,
             body_spoken=body,
             call_to_action=cta,
-            estimated_duration_sec=42,
+            estimated_duration_sec=35,
             full_script=full,
             word_count=words,
             key_takeaway=f"Understand {topic.title} via cache reuse intuition rather than raw matrix math.",

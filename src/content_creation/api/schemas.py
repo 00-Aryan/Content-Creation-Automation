@@ -3,7 +3,11 @@
 from typing import Any, Dict, List, Optional, Union
 from pydantic import BaseModel, Field
 
-from content_creation.contracts.agency import EvaluationWeightsContract, StrategistCritiqueContract
+from content_creation.contracts.agency import (
+    DirectorStoryboardContract,
+    EvaluationWeightsContract,
+    StrategistCritiqueContract,
+)
 
 
 class HealthResponse(BaseModel):
@@ -180,6 +184,10 @@ class ScriptGenerateResponse(BaseModel):
     revision_count: int = Field(
         default=0,
         description="Number of critique revision cycles performed",
+    )
+    storyboard: Optional[Union[DirectorStoryboardContract, Dict[str, Any]]] = Field(
+        default=None,
+        description="Multimodal Director storyboard contract containing beat-by-beat visual cues",
     )
 
 

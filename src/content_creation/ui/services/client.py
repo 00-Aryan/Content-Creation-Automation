@@ -47,6 +47,7 @@ class TimedServiceResult:
     research_status: str = "offline_skipped"
     critique: Optional[Any] = None
     revision_count: int = 0
+    storyboard: Optional[Any] = None
 
 
 @st.cache_resource
@@ -292,7 +293,7 @@ def build_tiered_llm_runner(
         deep_tier_cfg = cfg.tiers.get(ModelTier.DEEP_THINKING.value) or cfg.tiers.get("deep_thinking")
         fast_tier_cfg = cfg.tiers.get(ModelTier.FAST_EXECUTION.value) or cfg.tiers.get("fast_execution")
 
-        deep_primary = deep_tier_cfg.primary_model if deep_tier_cfg else "gemini-2.5-pro"
+        deep_primary = deep_tier_cfg.primary_model if deep_tier_cfg else "gemini-3.1-pro-preview"
         deep_fallback = deep_tier_cfg.fallback_model if deep_tier_cfg else "openrouter/anthropic/claude-3.5-sonnet"
         fast_primary = fast_tier_cfg.primary_model if fast_tier_cfg else "gemini-2.5-flash"
         fast_fallback = fast_tier_cfg.fallback_model if fast_tier_cfg else "openrouter/meta-llama/llama-3.3-70b-instruct"
@@ -300,13 +301,23 @@ def build_tiered_llm_runner(
         if gemini_key:
             provider = "gemini"
             api_key = gemini_key
-            fallback_prov = "openrouter" if openrouter_key else None
-            fallback_key = openrouter_key
+            if openrouter_key:
+                fallback_prov = "openrouter"
+                fallback_key = openrouter_key
+                dm_fallback_model = deep_fallback
+                fm_fallback_model = fast_fallback
+            else:
+                fallback_prov = "gemini"
+                fallback_key = gemini_key
+                dm_fallback_model = "gemini-2.5-flash"
+                fm_fallback_model = "gemini-2.5-flash"
         else:
             provider = "openrouter"
             api_key = openrouter_key
             fallback_prov = None
             fallback_key = None
+            dm_fallback_model = deep_fallback
+            fm_fallback_model = fast_fallback
 
         dm = InferenceManager(
             api_key=api_key,
@@ -314,7 +325,7 @@ def build_tiered_llm_runner(
             model=deep_primary,
             fallback=fallback_prov,
             fallback_api_key=fallback_key,
-            fallback_model=deep_fallback,
+            fallback_model=dm_fallback_model,
         )
         fm = InferenceManager(
             api_key=api_key,
@@ -322,7 +333,7 @@ def build_tiered_llm_runner(
             model=fast_primary,
             fallback=fallback_prov,
             fallback_api_key=fallback_key,
-            fallback_model=fast_fallback,
+            fallback_model=fm_fallback_model,
         )
         return TieredLLMRunner(deep_manager=dm, fast_manager=fm, used_fallback=False, fallback_reason=None)
     except Exception as exc:
@@ -1607,6 +1618,7 @@ class ServiceClient:
         duration = time.perf_counter() - started_at
         critique = getattr(res, "critique", None)
         revision_count = getattr(res, "revision_count", 0)
+        storyboard = getattr(res, "storyboard", None)
 
         return TimedServiceResult(
             result=res,
@@ -1617,6 +1629,7 @@ class ServiceClient:
             research_status=research_status,
             critique=critique,
             revision_count=revision_count,
+            storyboard=storyboard,
         )
 
     def evaluate_script(

@@ -3,6 +3,8 @@
 import React, { useState, useEffect, useMemo } from "react";
 import {
   ChevronLeft,
+  ChevronDown,
+  ChevronUp,
   Sparkles,
   ShieldCheck,
   Film,
@@ -26,6 +28,9 @@ import {
   TopicItem,
   EvidenceSourceItem,
   ScriptEvaluateResponse,
+  EvaluationWeights,
+  StrategistCritique,
+  DirectorStoryboard,
   generateScript,
   evaluateScript,
   finalizeScriptWorkflow,
@@ -82,6 +87,26 @@ export function UnifiedScriptReviewScreen({
 
   // Quality check results
   const [evaluation, setEvaluation] = useState<ScriptEvaluateResponse | null>(null);
+
+  // Agency Rubric sliders
+  const [weights, setWeights] = useState<EvaluationWeights>({
+    hook_tension: 0.30,
+    info_density: 0.25,
+    value_delta: 0.25,
+    technical_precision: 0.20,
+  });
+  const [showRubricPanel, setShowRubricPanel] = useState(false);
+
+  // Strategist quantitative critique
+  const [critique, setCritique] = useState<StrategistCritique | null>(null);
+  const [revisionCount, setRevisionCount] = useState<number>(0);
+
+  // Multimodal Director storyboard
+  const [storyboard, setStoryboard] = useState<DirectorStoryboard | null>(null);
+
+  // Fallback transparency
+  const [usedFallback, setUsedFallback] = useState<boolean>(false);
+  const [fallbackReason, setFallbackReason] = useState<string | null>(null);
 
   const threadId = useMemo(() => `topic_${topic.id}`, [topic.id]);
 
@@ -141,7 +166,10 @@ export function UnifiedScriptReviewScreen({
     setGenerating(true);
     setError(null);
     try {
-      const generated = await generateScript(topic.id);
+      const generated = await generateScript(topic.id, {
+        weights,
+        plugin_id: "ai_engineering",
+      });
       setVisualHook(generated.opening_visual_hook);
       setSpokenHook(generated.hook);
       setScriptBody(generated.script_text);
@@ -150,6 +178,15 @@ export function UnifiedScriptReviewScreen({
       if (generated.evidence_sources && generated.evidence_sources.length > 0) {
         setEvidenceSources(generated.evidence_sources);
       }
+      if (generated.critique) {
+        setCritique(generated.critique);
+      }
+      setRevisionCount(generated.revision_count ?? 0);
+      if (generated.storyboard) {
+        setStoryboard(generated.storyboard);
+      }
+      setUsedFallback(Boolean(generated.used_fallback));
+      setFallbackReason(generated.fallback_reason || null);
 
       // Fast deterministic quality evaluation
       runQualityCheck(generated.script_text, generated.cta);
@@ -197,6 +234,8 @@ export function UnifiedScriptReviewScreen({
         current_hook: spokenHook,
         current_cta: callToAction,
         current_visual_hook: visualHook,
+        plugin_id: "ai_engineering",
+        weights,
       });
 
       setVisualHook(refined.opening_visual_hook);
@@ -207,6 +246,15 @@ export function UnifiedScriptReviewScreen({
       if (refined.evidence_sources && refined.evidence_sources.length > 0) {
         setEvidenceSources(refined.evidence_sources);
       }
+      if (refined.critique) {
+        setCritique(refined.critique);
+      }
+      setRevisionCount(refined.revision_count ?? 0);
+      if (refined.storyboard) {
+        setStoryboard(refined.storyboard);
+      }
+      setUsedFallback(Boolean(refined.used_fallback));
+      setFallbackReason(refined.fallback_reason || null);
 
       runQualityCheck(refined.script_text, refined.cta);
     } catch (err: unknown) {
@@ -371,6 +419,25 @@ export function UnifiedScriptReviewScreen({
           </div>
         )}
 
+        {/* Transparency Banner */}
+        {usedFallback && (
+          <div className="mb-6 p-4 bg-sky-50 border border-sky-200 rounded-xl flex items-start space-x-3 text-sky-900 text-xs shadow-sm">
+            <Info className="w-4 h-4 text-sky-600 flex-shrink-0 mt-0.5" />
+            <div>
+              <div className="flex items-center space-x-2">
+                <span className="font-bold text-sm">Offline Fallback Mode — live LLM bypassed</span>
+                <span className="bg-sky-200/80 text-sky-800 text-[10px] font-semibold px-2 py-0.5 rounded-full">
+                  Deterministic Engine
+                </span>
+              </div>
+              <p className="mt-0.5 text-sky-800">
+                Running in deterministic offline mode with zero external API calls. Live inference keys are not required.
+                {fallbackReason ? ` (Reason: ${fallbackReason})` : ""}
+              </p>
+            </div>
+          </div>
+        )}
+
         {error && !isBudgetCapped && (
           <div className="mb-6 p-4 bg-red-50 border border-red-200 rounded-lg flex items-start space-x-3 text-red-800 text-sm">
             <AlertTriangle className="w-5 h-5 text-red-500 flex-shrink-0 mt-0.5" />
@@ -499,6 +566,289 @@ export function UnifiedScriptReviewScreen({
                 </button>
               </div>
             </div>
+
+            {/* Agency Rubric Panel (Collapsible Weightage Sliders) */}
+            <div className="bg-white rounded-xl border border-neutral-200 shadow-sm overflow-hidden">
+              <button
+                type="button"
+                onClick={() => setShowRubricPanel((v) => !v)}
+                className="w-full px-5 py-3.5 flex items-center justify-between text-left hover:bg-neutral-50 transition cursor-pointer"
+              >
+                <div className="flex items-center space-x-2 text-sm text-neutral-800 font-semibold">
+                  <Sliders className="w-4 h-4 text-neutral-600" />
+                  <span>Agency Rubric Weightage Sliders</span>
+                  <span className="text-xs font-normal text-neutral-400 hidden sm:inline">
+                    (Curiosity / Fluff-Zero / Before-After / Technical Depth)
+                  </span>
+                </div>
+                <div className="flex items-center space-x-2 text-xs font-medium text-neutral-600">
+                  <span className="bg-neutral-100 px-2.5 py-1 rounded-md border border-neutral-200 font-mono text-[11px]">
+                    Hook: {(weights.hook_tension * 100).toFixed(0)}% • Info: {(weights.info_density * 100).toFixed(0)}% • Value: {(weights.value_delta * 100).toFixed(0)}% • Tech: {(weights.technical_precision * 100).toFixed(0)}%
+                  </span>
+                  {showRubricPanel ? <ChevronUp className="w-4 h-4 text-neutral-500" /> : <ChevronDown className="w-4 h-4 text-neutral-500" />}
+                </div>
+              </button>
+
+              {showRubricPanel && (
+                <div className="p-5 pt-2 border-t border-neutral-100 space-y-4 bg-neutral-50/50">
+                  <p className="text-xs text-neutral-500">
+                    Dynamically steer the Content Strategist grading rubric and revision thresholds. These weights guide the writer and critique loop.
+                  </p>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                    {/* Hook Tension */}
+                    <div className="bg-white p-3.5 rounded-lg border border-neutral-200 space-y-1.5">
+                      <div className="flex items-center justify-between text-xs">
+                        <span className="font-bold text-neutral-800">Hook Tension</span>
+                        <span className="font-mono text-xs font-bold text-neutral-600">
+                          {weights.hook_tension.toFixed(2)} ({(weights.hook_tension * 100).toFixed(0)}%)
+                        </span>
+                      </div>
+                      <input
+                        type="range"
+                        min="0"
+                        max="1"
+                        step="0.05"
+                        value={weights.hook_tension}
+                        onChange={(e) =>
+                          setWeights((w) => ({ ...w, hook_tension: parseFloat(e.target.value) || 0 }))
+                        }
+                        className="w-full accent-[#C2C944] cursor-pointer"
+                      />
+                      <span className="text-[11px] text-neutral-400 block">
+                        Curiosity / Scroll-Stop Contrarian Premise (0-3s)
+                      </span>
+                    </div>
+
+                    {/* Info Density */}
+                    <div className="bg-white p-3.5 rounded-lg border border-neutral-200 space-y-1.5">
+                      <div className="flex items-center justify-between text-xs">
+                        <span className="font-bold text-neutral-800">Info Density</span>
+                        <span className="font-mono text-xs font-bold text-neutral-600">
+                          {weights.info_density.toFixed(2)} ({(weights.info_density * 100).toFixed(0)}%)
+                        </span>
+                      </div>
+                      <input
+                        type="range"
+                        min="0"
+                        max="1"
+                        step="0.05"
+                        value={weights.info_density}
+                        onChange={(e) =>
+                          setWeights((w) => ({ ...w, info_density: parseFloat(e.target.value) || 0 }))
+                        }
+                        className="w-full accent-[#C2C944] cursor-pointer"
+                      />
+                      <span className="text-[11px] text-neutral-400 block">
+                        Save-worthy actionable frameworks, zero fluff
+                      </span>
+                    </div>
+
+                    {/* Value Delta */}
+                    <div className="bg-white p-3.5 rounded-lg border border-neutral-200 space-y-1.5">
+                      <div className="flex items-center justify-between text-xs">
+                        <span className="font-bold text-neutral-800">Value Delta</span>
+                        <span className="font-mono text-xs font-bold text-neutral-600">
+                          {weights.value_delta.toFixed(2)} ({(weights.value_delta * 100).toFixed(0)}%)
+                        </span>
+                      </div>
+                      <input
+                        type="range"
+                        min="0"
+                        max="1"
+                        step="0.05"
+                        value={weights.value_delta}
+                        onChange={(e) =>
+                          setWeights((w) => ({ ...w, value_delta: parseFloat(e.target.value) || 0 }))
+                        }
+                        className="w-full accent-[#C2C944] cursor-pointer"
+                      />
+                      <span className="text-[11px] text-neutral-400 block">
+                        Before-vs-After / &ldquo;What I was doing wrong&rdquo;
+                      </span>
+                    </div>
+
+                    {/* Technical Precision */}
+                    <div className="bg-white p-3.5 rounded-lg border border-neutral-200 space-y-1.5">
+                      <div className="flex items-center justify-between text-xs">
+                        <span className="font-bold text-neutral-800">Technical Precision</span>
+                        <span className="font-mono text-xs font-bold text-neutral-600">
+                          {weights.technical_precision.toFixed(2)} ({(weights.technical_precision * 100).toFixed(0)}%)
+                        </span>
+                      </div>
+                      <input
+                        type="range"
+                        min="0"
+                        max="1"
+                        step="0.05"
+                        value={weights.technical_precision}
+                        onChange={(e) =>
+                          setWeights((w) => ({ ...w, technical_precision: parseFloat(e.target.value) || 0 }))
+                        }
+                        className="w-full accent-[#C2C944] cursor-pointer"
+                      />
+                      <span className="text-[11px] text-neutral-400 block">
+                        Accurate terminology, mechanics, and citations
+                      </span>
+                    </div>
+                  </div>
+
+                  <div className="flex items-center justify-between pt-2">
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setWeights({
+                          hook_tension: 0.30,
+                          info_density: 0.25,
+                          value_delta: 0.25,
+                          technical_precision: 0.20,
+                        })
+                      }
+                      className="text-xs text-neutral-600 hover:text-neutral-900 underline font-medium cursor-pointer"
+                    >
+                      Reset to AI Engineering Defaults (0.30 / 0.25 / 0.25 / 0.20)
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={handleInitialGenerate}
+                      disabled={generating || refining}
+                      className="px-4 py-1.5 bg-neutral-900 hover:bg-neutral-800 text-white text-xs font-semibold rounded-lg shadow-sm transition cursor-pointer disabled:opacity-50"
+                    >
+                      Regenerate with Rubric
+                    </button>
+                  </div>
+                </div>
+              )}
+            </div>
+
+            {/* Strategist Quantitative Audit Card */}
+            {critique && (
+              <div className="bg-white rounded-xl p-6 border border-neutral-200 shadow-sm space-y-4">
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between pb-3 border-b border-neutral-100 gap-2">
+                  <div className="flex items-center space-x-2">
+                    <ShieldCheck className="w-5 h-5 text-lime-600" />
+                    <div>
+                      <h3 className="text-sm font-bold uppercase tracking-wider text-neutral-900">
+                        Strategist Quantitative Audit
+                      </h3>
+                      <p className="text-xs text-neutral-500">
+                        Graded by Content Strategist against active evaluation weights
+                      </p>
+                    </div>
+                  </div>
+
+                  <div className="flex items-center space-x-2">
+                    <span
+                      className={`text-xs font-bold px-3 py-1 rounded-full border ${
+                        critique.approved
+                          ? "bg-green-50 text-green-700 border-green-200"
+                          : "bg-amber-50 text-amber-700 border-amber-200"
+                      }`}
+                    >
+                      {critique.approved ? "Approved" : "Needs Revision"}
+                    </span>
+                    <span className="text-xs font-semibold bg-neutral-100 text-neutral-700 px-2.5 py-1 rounded-md border border-neutral-200 font-mono">
+                      Score: {critique.weighted_score.toFixed(1)} / 10.0
+                    </span>
+                  </div>
+                </div>
+
+                {/* Revision status tag */}
+                <div className="flex items-center justify-between text-xs text-neutral-600">
+                  <span className="font-medium">
+                    {revisionCount === 0
+                      ? "Approved on initial pass (0 revisions)"
+                      : `Approved after ${revisionCount} targeted revision cycle${revisionCount > 1 ? "s" : ""}`}
+                  </span>
+                  <span className="text-neutral-400">
+                    Threshold: {critique.approval_threshold.toFixed(1)} / 10.0
+                  </span>
+                </div>
+
+                {/* 4 Dimension Score Bars */}
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
+                  {/* Hook Tension */}
+                  <div className="p-3 bg-neutral-50 rounded-lg border border-neutral-100 space-y-1.5">
+                    <div className="flex justify-between font-semibold">
+                      <span className="text-neutral-700">Hook Tension</span>
+                      <span className="font-mono text-neutral-900">{critique.hook_tension_score.toFixed(1)}/10</span>
+                    </div>
+                    <div className="w-full bg-neutral-200 h-2 rounded-full overflow-hidden">
+                      <div
+                        className="bg-lime-500 h-2 rounded-full"
+                        style={{ width: `${Math.min(critique.hook_tension_score * 10, 100)}%` }}
+                      />
+                    </div>
+                  </div>
+
+                  {/* Info Density */}
+                  <div className="p-3 bg-neutral-50 rounded-lg border border-neutral-100 space-y-1.5">
+                    <div className="flex justify-between font-semibold">
+                      <span className="text-neutral-700">Info Density</span>
+                      <span className="font-mono text-neutral-900">{critique.info_density_score.toFixed(1)}/10</span>
+                    </div>
+                    <div className="w-full bg-neutral-200 h-2 rounded-full overflow-hidden">
+                      <div
+                        className="bg-lime-500 h-2 rounded-full"
+                        style={{ width: `${Math.min(critique.info_density_score * 10, 100)}%` }}
+                      />
+                    </div>
+                  </div>
+
+                  {/* Value Delta */}
+                  <div className="p-3 bg-neutral-50 rounded-lg border border-neutral-100 space-y-1.5">
+                    <div className="flex justify-between font-semibold">
+                      <span className="text-neutral-700">Value Delta</span>
+                      <span className="font-mono text-neutral-900">{critique.value_delta_score.toFixed(1)}/10</span>
+                    </div>
+                    <div className="w-full bg-neutral-200 h-2 rounded-full overflow-hidden">
+                      <div
+                        className="bg-lime-500 h-2 rounded-full"
+                        style={{ width: `${Math.min(critique.value_delta_score * 10, 100)}%` }}
+                      />
+                    </div>
+                  </div>
+
+                  {/* Technical Precision */}
+                  <div className="p-3 bg-neutral-50 rounded-lg border border-neutral-100 space-y-1.5">
+                    <div className="flex justify-between font-semibold">
+                      <span className="text-neutral-700">Technical Precision</span>
+                      <span className="font-mono text-neutral-900">{critique.technical_precision_score.toFixed(1)}/10</span>
+                    </div>
+                    <div className="w-full bg-neutral-200 h-2 rounded-full overflow-hidden">
+                      <div
+                        className="bg-lime-500 h-2 rounded-full"
+                        style={{ width: `${Math.min(critique.technical_precision_score * 10, 100)}%` }}
+                      />
+                    </div>
+                  </div>
+                </div>
+
+                {critique.sentiment_summary && (
+                  <p className="text-xs text-neutral-600 italic border-l-2 border-lime-400 pl-2 py-0.5">
+                    &ldquo;{critique.sentiment_summary}&rdquo;
+                  </p>
+                )}
+
+                {/* Failing Sections if Any */}
+                {critique.failing_sections && critique.failing_sections.length > 0 && (
+                  <div className="p-3 bg-amber-50 border border-amber-200 rounded-lg text-xs text-amber-900 space-y-1.5">
+                    <span className="font-bold block">Failing Sections Feedback:</span>
+                    {critique.failing_sections.map((item, idx) => (
+                      <div key={idx} className="flex items-start space-x-1.5">
+                        <span className="uppercase font-mono text-[10px] bg-amber-200 px-1.5 py-0.5 rounded font-bold">
+                          {item.section}
+                        </span>
+                        <span>
+                          <strong>Issue:</strong> {item.issue} &rarr; <strong>Fix:</strong> {item.concrete_fix}
+                        </span>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+            )}
 
             {/* AI Refinement Bar */}
             <div className="bg-white rounded-xl p-4 border border-neutral-200 shadow-sm">
@@ -829,6 +1179,96 @@ export function UnifiedScriptReviewScreen({
                 </div>
               )}
             </div>
+
+            {/* Multimodal Director Storyboard Timeline */}
+            {storyboard && storyboard.cues && storyboard.cues.length > 0 && (
+              <div className="bg-white rounded-xl p-6 border border-neutral-200 shadow-sm space-y-4">
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between pb-3 border-b border-neutral-100 gap-2">
+                  <div className="flex items-center space-x-2">
+                    <Film className="w-5 h-5 text-indigo-600" />
+                    <div>
+                      <h3 className="text-sm font-bold uppercase tracking-wider text-neutral-900">
+                        Multimodal Director Storyboard
+                      </h3>
+                      <p className="text-xs text-neutral-500">
+                        Beat-by-beat visual direction paired to approved spoken script
+                      </p>
+                    </div>
+                  </div>
+
+                  <span className="text-xs font-semibold bg-indigo-50 text-indigo-700 px-3 py-1 rounded-full border border-indigo-200 font-mono">
+                    Total: ~{storyboard.total_duration_seconds.toFixed(1)}s ({storyboard.cues.length} Cues)
+                  </span>
+                </div>
+
+                {/* Opening Visual Hook Banner */}
+                {storyboard.opening_visual_hook && (
+                  <div className="p-3.5 bg-neutral-900 text-white rounded-lg text-xs space-y-1">
+                    <span className="text-[10px] uppercase font-bold text-lime-400 tracking-wider flex items-center space-x-1">
+                      <Eye className="w-3 h-3" />
+                      <span>Opening Visual Direction (0-3s)</span>
+                    </span>
+                    <p className="text-neutral-200 font-medium">
+                      {storyboard.opening_visual_hook}
+                    </p>
+                  </div>
+                )}
+
+                {/* Timeline Cue Cards */}
+                <div className="space-y-3">
+                  {storyboard.cues.map((cue, idx) => {
+                    const visualTypeColor: Record<string, string> = {
+                      terminal_output: "bg-emerald-50 text-emerald-800 border-emerald-200",
+                      code_diff: "bg-blue-50 text-blue-800 border-blue-200",
+                      diagram: "bg-purple-50 text-purple-800 border-purple-200",
+                      architecture_flow: "bg-indigo-50 text-indigo-800 border-indigo-200",
+                      benchmark_chart: "bg-amber-50 text-amber-800 border-amber-200",
+                      text_overlay: "bg-yellow-50 text-yellow-900 border-yellow-200",
+                      talking_head_callout: "bg-pink-50 text-pink-800 border-pink-200",
+                    };
+                    const badgeClass =
+                      visualTypeColor[cue.visual_type] ||
+                      "bg-neutral-100 text-neutral-800 border-neutral-200";
+
+                    return (
+                      <div
+                        key={idx}
+                        className="p-3.5 bg-neutral-50 rounded-lg border border-neutral-200 text-xs space-y-2 hover:bg-neutral-50/80 transition"
+                      >
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <div className="flex items-center space-x-2">
+                            <span className="font-mono text-xs font-bold text-neutral-600 bg-white px-2 py-0.5 rounded border border-neutral-200">
+                              Beat #{cue.beat_index}
+                            </span>
+                            <span className="font-mono text-xs text-neutral-500">
+                              {cue.start_second.toFixed(1)}s &ndash; {cue.end_second.toFixed(1)}s
+                            </span>
+                          </div>
+
+                          <span className={`text-[10px] font-bold uppercase px-2.5 py-0.5 rounded border ${badgeClass}`}>
+                            {cue.visual_type.replace("_", " ")}
+                          </span>
+                        </div>
+
+                        {cue.on_screen_text && (
+                          <div className="text-[11px] font-semibold text-neutral-800 bg-white px-2.5 py-1 rounded border border-neutral-200 inline-block">
+                            Callout: &ldquo;{cue.on_screen_text}&rdquo;
+                          </div>
+                        )}
+
+                        <p className="text-neutral-800 font-medium leading-relaxed">
+                          <strong className="text-neutral-900">Visual:</strong> {cue.visual_description}
+                        </p>
+
+                        <p className="text-neutral-600 italic border-l-2 border-indigo-300 pl-2">
+                          &ldquo;{cue.spoken_line}&rdquo;
+                        </p>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
 
             {/* Primary Action: 1-Click Approve & Finalize Script */}
             <div className="flex justify-end pt-4">
