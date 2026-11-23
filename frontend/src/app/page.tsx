@@ -4,7 +4,7 @@ import React, { useState } from "react";
 import { ContentStrategyScreen } from "../components/ContentStrategyScreen";
 import { TopicSelectionScreen } from "../components/TopicSelectionScreen";
 import { UnifiedScriptReviewScreen } from "../components/UnifiedScriptReviewScreen";
-import { TopicItem } from "../lib/api";
+import { TopicItem, GamingInputs } from "../lib/api";
 
 type FlowStep = "strategy" | "topic_selection" | "script_review";
 
@@ -14,6 +14,7 @@ export default function ContentHubPage() {
     "education"
   );
   const [selectedTopic, setSelectedTopic] = useState<TopicItem | null>(null);
+  const [gamingInputs, setGamingInputs] = useState<GamingInputs | null>(null);
 
   return (
     <main className="min-h-screen bg-[#D9D9D9]">
@@ -31,8 +32,12 @@ export default function ContentHubPage() {
       {currentStep === "topic_selection" && (
         <TopicSelectionScreen
           contentStrategy={contentStrategy}
-          onProceed={(topic) => {
+          onStrategyChange={(strategy) => setContentStrategy(strategy)}
+          onProceed={(topic, gInputs) => {
             setSelectedTopic(topic);
+            if (gInputs) {
+              setGamingInputs(gInputs);
+            }
             setCurrentStep("script_review");
           }}
           onBack={() => setCurrentStep("strategy")}
@@ -44,8 +49,10 @@ export default function ContentHubPage() {
         <UnifiedScriptReviewScreen
           topic={selectedTopic}
           contentStrategy={contentStrategy}
+          gamingInputs={gamingInputs}
           onReset={() => {
             setSelectedTopic(null);
+            setGamingInputs(null);
             setCurrentStep("strategy");
           }}
           onBack={() => setCurrentStep("topic_selection")}

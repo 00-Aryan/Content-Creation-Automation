@@ -14,6 +14,8 @@ import {
   ChevronRight,
   PenTool,
   Rss,
+  Sparkles,
+  Gamepad2,
 } from "lucide-react";
 import {
   TopicItem,
@@ -22,11 +24,15 @@ import {
   createManualTopic,
   selectTopic,
   ManualTopicRequest,
+  GamingInputs,
+  GamingSubmode,
+  RankTier,
 } from "../lib/api";
 
 interface TopicSelectionScreenProps {
   contentStrategy: "education" | "gaming";
-  onProceed: (selectedTopic: TopicItem) => void;
+  onStrategyChange?: (strategy: "education" | "gaming") => void;
+  onProceed: (selectedTopic: TopicItem, gamingInputs?: GamingInputs) => void;
   onBack: () => void;
 }
 
@@ -34,6 +40,7 @@ const ITEMS_PER_PAGE = 10;
 
 export function TopicSelectionScreen({
   contentStrategy,
+  onStrategyChange,
   onProceed,
   onBack,
 }: TopicSelectionScreenProps) {
@@ -50,13 +57,37 @@ export function TopicSelectionScreen({
   const [searchQuery, setSearchQuery] = useState("");
   const [currentPage, setCurrentPage] = useState(1);
 
-  // Manual topic form state
+  // Manual topic form state (Education)
   const [manualTitle, setManualTitle] = useState("");
   const [manualText, setManualText] = useState("");
   const [manualUrl, setManualUrl] = useState("");
   const [manualCategory, setManualCategory] = useState(
     contentStrategy === "gaming" ? "gaming" : "concept"
   );
+
+  // Structured Gaming inputs state (Gaming & Esports)
+  const [gameTitle, setGameTitle] = useState("");
+  const [submode, setSubmode] = useState<GamingSubmode>("patch_notes");
+  const [patchVersion, setPatchVersion] = useState("");
+  const [clipTimestamp, setClipTimestamp] = useState("");
+  const [rankTier, setRankTier] = useState<RankTier>("ranked_climber");
+  const [gamingSource, setGamingSource] = useState("");
+  const [hotTakeAngle, setHotTakeAngle] = useState("");
+  const [currentGamingInputs, setCurrentGamingInputs] = useState<GamingInputs | null>(null);
+
+  // Gaming validation checks
+  const isGameTitleValid = gameTitle.trim().length >= 2 && gameTitle.trim().length <= 60;
+  const isSourceValid = gamingSource.trim().length >= 20;
+  const isPatchVersionValid = submode !== "patch_notes" || patchVersion.trim().length > 0;
+  const isClipTimestampValid = submode !== "clutch_breakdown" || clipTimestamp.trim().length > 0;
+  const isHotTakeValid = !hotTakeAngle || hotTakeAngle.length <= 160;
+
+  const isGamingFormValid =
+    isGameTitleValid &&
+    isSourceValid &&
+    isPatchVersionValid &&
+    isClipTimestampValid &&
+    isHotTakeValid;
 
   useEffect(() => {
     loadTopics();
@@ -148,6 +179,76 @@ export function TopicSelectionScreen({
     }
   }
 
+  function getGamingInputsForTopic(topicItem: TopicItem): GamingInputs {
+    if (currentGamingInputs) return currentGamingInputs;
+    return {
+      game_title: topicItem.title.includes(":")
+        ? topicItem.title.split(":")[0].trim().slice(0, 60)
+        : topicItem.title.slice(0, 30),
+      submode: "meta_shift",
+      source_material:
+        topicItem.excerpt && topicItem.excerpt.length >= 20
+          ? topicItem.excerpt
+          : `${topicItem.title}: Detailed tactical meta breakdown and gameplay analysis notes.`,
+      target_rank_tier: "ranked_climber",
+    };
+  }
+
+  async function handleCreateGaming(e: React.FormEvent) {
+    e.preventDefault();
+    if (!isGamingFormValid) {
+      if (!isGameTitleValid) setError("Game title must be between 2 and 60 characters");
+      else if (!isSourceValid) setError("Source material must be at least 20 characters");
+      else if (!isPatchVersionValid) setError("Patch version is required for Patch Notes submode");
+      else if (!isClipTimestampValid) setError("Clip timestamp is required for Clutch Breakdown submode");
+      return;
+    }
+
+    setSubmitting(true);
+    setError(null);
+
+    const inputs: GamingInputs = {
+      game_title: gameTitle.trim(),
+      submode,
+      patch_version: submode === "patch_notes" ? patchVersion.trim() : null,
+      clip_source_timestamp: submode === "clutch_breakdown" ? clipTimestamp.trim() : null,
+      target_rank_tier: rankTier,
+      source_material: gamingSource.trim(),
+      hot_take_angle: hotTakeAngle.trim() || null,
+    };
+
+    const titlePrefix = `[${gameTitle.trim()}]`;
+    const titleSuffix =
+      submode === "patch_notes"
+        ? `${patchVersion.trim()} Breakdown`
+        : submode === "clutch_breakdown"
+        ? `Clutch Breakdown (${clipTimestamp.trim()})`
+        : "Meta Shift Analysis";
+    const generatedTitle = hotTakeAngle.trim()
+      ? `${titlePrefix} ${hotTakeAngle.trim()}`
+      : `${titlePrefix} ${titleSuffix}`;
+
+    const payload: ManualTopicRequest = {
+      title: generatedTitle,
+      raw_text: gamingSource.trim(),
+      category: "gaming",
+    };
+
+    try {
+      const created = await createManualTopic(payload);
+      setSelectedTopicId(created.id);
+      await selectTopic(created.id);
+      setCurrentGamingInputs(inputs);
+      setTopics((prev) => [created, ...prev.filter((t) => t.id !== created.id)]);
+      onProceed(created, inputs);
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : String(err);
+      setError(msg || "Failed to save gaming topic");
+    } finally {
+      setSubmitting(false);
+    }
+  }
+
   // Filter topics by search query
   const filteredTopics = useMemo(() => {
     if (!searchQuery.trim()) return topics;
@@ -193,7 +294,7 @@ export function TopicSelectionScreen({
 
       <div className="max-w-4xl mx-auto">
         {/* Screen Header */}
-        <div className="text-center mb-8">
+        <div className="text-center mb-6">
           <span className="text-xs font-bold uppercase tracking-wider text-neutral-600 bg-white/70 px-3.5 py-1.5 rounded-full border border-neutral-300 shadow-sm inline-block mb-3">
             Step 2 of 3: Topic Selection
           </span>
@@ -203,6 +304,39 @@ export function TopicSelectionScreen({
           <p className="text-neutral-700 text-sm md:text-base mt-2">
             Select 1 topic to create your video script.
           </p>
+        </div>
+
+        {/* Clean Segmented Track Switcher */}
+        <div className="flex justify-center mb-8">
+          <div className="bg-white/95 p-1.5 rounded-xl border border-neutral-300 shadow-sm flex items-center space-x-2">
+            <button
+              type="button"
+              data-testid="track-switcher-education"
+              onClick={() => onStrategyChange && onStrategyChange("education")}
+              className={`flex items-center space-x-2 px-5 py-2.5 rounded-lg text-sm font-semibold transition cursor-pointer ${
+                contentStrategy === "education"
+                  ? "bg-[#C2C944] text-white shadow-sm"
+                  : "text-neutral-700 hover:text-neutral-900 hover:bg-neutral-100"
+              }`}
+            >
+              <Sparkles className="w-4 h-4" />
+              <span>AI & Tech Education</span>
+            </button>
+
+            <button
+              type="button"
+              data-testid="track-switcher-gaming"
+              onClick={() => onStrategyChange && onStrategyChange("gaming")}
+              className={`flex items-center space-x-2 px-5 py-2.5 rounded-lg text-sm font-semibold transition cursor-pointer ${
+                contentStrategy === "gaming"
+                  ? "bg-[#C2C944] text-white shadow-sm"
+                  : "text-neutral-700 hover:text-neutral-900 hover:bg-neutral-100"
+              }`}
+            >
+              <Gamepad2 className="w-4 h-4" />
+              <span>Gaming & Esports</span>
+            </button>
+          </div>
         </div>
 
         {error && (
@@ -249,89 +383,263 @@ export function TopicSelectionScreen({
         {/* Tab 1: Write My Own Topic Form */}
         {activeTab === "manual" && (
           <div className="bg-white rounded-xl shadow-sm border border-neutral-200 p-6 md:p-8 mb-8">
-            <form onSubmit={handleCreateManual} className="space-y-4">
-              <div>
-                <label className="block text-xs font-bold text-neutral-700 uppercase tracking-wide mb-1">
-                  Topic Title *
-                </label>
-                <input
-                  type="text"
-                  placeholder={
-                    contentStrategy === "gaming"
-                      ? "e.g. Weapon Tier List Breakdown: Why SMGs Dominate Season 14"
-                      : "e.g. FlashAttention-3: Fast and Accurate Attention with FP8"
-                  }
-                  value={manualTitle}
-                  onChange={(e) => setManualTitle(e.target.value)}
-                  className="w-full px-4 py-2.5 text-sm bg-neutral-50 border border-neutral-300 rounded-lg focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#C2C944]"
-                />
-              </div>
-
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                <div>
-                  <label className="block text-xs font-bold text-neutral-700 uppercase tracking-wide mb-1">
-                    Category
-                  </label>
-                  <select
-                    value={manualCategory}
-                    onChange={(e) => setManualCategory(e.target.value)}
-                    className="w-full px-3.5 py-2.5 text-sm bg-neutral-50 border border-neutral-300 rounded-lg focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#C2C944]"
-                  >
-                    {contentStrategy === "gaming" ? (
-                      <>
-                        <option value="gaming">Gaming Meta & Tactics</option>
-                        <option value="patch">Patch Notes & Updates</option>
-                        <option value="esports">Esports Highlights</option>
-                        <option value="speedrun">Speedrun Mechanics</option>
-                      </>
-                    ) : (
-                      <>
-                        <option value="paper">Research Paper (ArXiv)</option>
-                        <option value="concept">Core Architecture Concept</option>
-                        <option value="repo">Open-Source Codebase</option>
-                        <option value="release">Model Release</option>
-                        <option value="tool">Developer Framework</option>
-                      </>
-                    )}
-                  </select>
+            {contentStrategy === "gaming" ? (
+              /* Gaming Structured Inputs Form */
+              <form onSubmit={handleCreateGaming} className="space-y-4">
+                <div className="flex items-center justify-between pb-3 border-b border-neutral-100 mb-2">
+                  <div className="flex items-center space-x-2">
+                    <Gamepad2 className="w-5 h-5 text-rose-500" />
+                    <h3 className="text-sm font-bold uppercase tracking-wider text-neutral-900">
+                      Gaming & Esports Structured Inputs
+                    </h3>
+                  </div>
+                  <span className="text-xs bg-rose-50 text-rose-700 font-semibold px-2.5 py-1 rounded-full border border-rose-200">
+                    Lane 0 Contracts Grounded
+                  </span>
                 </div>
 
+                {/* Game Title */}
+                <div>
+                  <div className="flex items-center justify-between mb-1">
+                    <label className="block text-xs font-bold text-neutral-700 uppercase tracking-wide">
+                      Game Title * (2–60 chars)
+                    </label>
+                    <span className="text-[11px] text-neutral-400 font-mono">
+                      {gameTitle.trim().length}/60
+                    </span>
+                  </div>
+                  <input
+                    type="text"
+                    data-testid="gaming-game-title"
+                    placeholder="e.g. Valorant, Apex Legends, League of Legends, BGMI..."
+                    value={gameTitle}
+                    onChange={(e) => setGameTitle(e.target.value)}
+                    className="w-full px-4 py-2.5 text-sm bg-neutral-50 border border-neutral-300 rounded-lg focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#C2C944]"
+                  />
+                  {gameTitle.length > 0 && !isGameTitleValid && (
+                    <p className="text-red-500 text-xs mt-1">
+                      Game Title must be between 2 and 60 characters.
+                    </p>
+                  )}
+                </div>
+
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                  {/* Submode Selector */}
+                  <div>
+                    <label className="block text-xs font-bold text-neutral-700 uppercase tracking-wide mb-1">
+                      Submode *
+                    </label>
+                    <select
+                      data-testid="gaming-submode"
+                      value={submode}
+                      onChange={(e) => setSubmode(e.target.value as GamingSubmode)}
+                      className="w-full px-3.5 py-2.5 text-sm bg-neutral-50 border border-neutral-300 rounded-lg focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#C2C944]"
+                    >
+                      <option value="patch_notes">Patch Notes (Requires Patch Version)</option>
+                      <option value="meta_shift">Meta Shift (Weapon / Agent Tier Shifts)</option>
+                      <option value="clutch_breakdown">Clutch Breakdown (Requires Clip Timestamp)</option>
+                    </select>
+                  </div>
+
+                  {/* Target Rank Tier */}
+                  <div>
+                    <label className="block text-xs font-bold text-neutral-700 uppercase tracking-wide mb-1">
+                      Target Rank Tier *
+                    </label>
+                    <select
+                      data-testid="gaming-rank-tier"
+                      value={rankTier}
+                      onChange={(e) => setRankTier(e.target.value as RankTier)}
+                      className="w-full px-3.5 py-2.5 text-sm bg-neutral-50 border border-neutral-300 rounded-lg focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#C2C944]"
+                    >
+                      <option value="casual">Casual (Quick takeaways & broad changes)</option>
+                      <option value="ranked_climber">Ranked Climber (Meta edges, counters & micro-decisions)</option>
+                      <option value="competitive_esports">Competitive Esports (Pro tier & clutch frame analysis)</option>
+                    </select>
+                  </div>
+                </div>
+
+                {/* Conditional Field: Patch Version (shown & required when submode === 'patch_notes') */}
+                {submode === "patch_notes" && (
+                  <div>
+                    <label className="block text-xs font-bold text-neutral-700 uppercase tracking-wide mb-1">
+                      Patch Version * (e.g. Patch 9.08)
+                    </label>
+                    <input
+                      type="text"
+                      data-testid="gaming-patch-version"
+                      placeholder="e.g. Patch 9.08 or Update 14.2"
+                      value={patchVersion}
+                      onChange={(e) => setPatchVersion(e.target.value)}
+                      className="w-full px-4 py-2.5 text-sm bg-neutral-50 border border-neutral-300 rounded-lg focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#C2C944]"
+                    />
+                    {!patchVersion.trim() && (
+                      <p className="text-amber-600 text-xs mt-1">
+                        Patch version is required when analyzing patch notes.
+                      </p>
+                    )}
+                  </div>
+                )}
+
+                {/* Conditional Field: Clip VOD Timestamp (shown & required when submode === 'clutch_breakdown') */}
+                {submode === "clutch_breakdown" && (
+                  <div>
+                    <label className="block text-xs font-bold text-neutral-700 uppercase tracking-wide mb-1">
+                      Clip VOD Timestamp * (e.g. 01:14-01:32)
+                    </label>
+                    <input
+                      type="text"
+                      data-testid="gaming-clip-timestamp"
+                      placeholder="e.g. 01:14-01:32 or 12:45-13:10"
+                      value={clipTimestamp}
+                      onChange={(e) => setClipTimestamp(e.target.value)}
+                      className="w-full px-4 py-2.5 text-sm bg-neutral-50 border border-neutral-300 rounded-lg focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#C2C944]"
+                    />
+                    {!clipTimestamp.trim() && (
+                      <p className="text-amber-600 text-xs mt-1">
+                        Clip timestamp range is required for clutch play-by-play breakdown.
+                      </p>
+                    )}
+                  </div>
+                )}
+
+                {/* Source Notes / Patch Excerpt / Play-by-Play (min 20 chars) */}
+                <div>
+                  <div className="flex items-center justify-between mb-1">
+                    <label className="block text-xs font-bold text-neutral-700 uppercase tracking-wide">
+                      Source Notes / Patch Excerpt / Play-by-Play * (min 20 chars)
+                    </label>
+                    <span
+                      className={`text-[11px] font-mono ${
+                        gamingSource.trim().length >= 20 ? "text-green-600" : "text-amber-600"
+                      }`}
+                    >
+                      {gamingSource.trim().length} chars (min 20)
+                    </span>
+                  </div>
+                  <textarea
+                    rows={4}
+                    data-testid="gaming-source-material"
+                    placeholder="Paste official patch excerpts, stat changes (e.g. 'Damage reduced from 45 -> 38, reload time increased by 0.4s'), or timestamped clutch action notes..."
+                    value={gamingSource}
+                    onChange={(e) => setGamingSource(e.target.value)}
+                    className="w-full px-4 py-2.5 text-sm bg-neutral-50 border border-neutral-300 rounded-lg focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#C2C944]"
+                  />
+                  {gamingSource.length > 0 && !isSourceValid && (
+                    <p className="text-amber-600 text-xs mt-1">
+                      Source notes must be at least 20 characters (current: {gamingSource.trim().length}).
+                    </p>
+                  )}
+                </div>
+
+                {/* Hot Take Angle (optional, max 160 chars) */}
+                <div>
+                  <div className="flex items-center justify-between mb-1">
+                    <label className="block text-xs font-bold text-neutral-700 uppercase tracking-wide">
+                      Hot Take Angle (Optional, max 160 chars)
+                    </label>
+                    <span className="text-[11px] text-neutral-400 font-mono">
+                      {hotTakeAngle.length}/160
+                    </span>
+                  </div>
+                  <input
+                    type="text"
+                    data-testid="gaming-hot-take"
+                    placeholder="e.g. Phantom is officially dead in high elo after this hidden recoil change..."
+                    value={hotTakeAngle}
+                    onChange={(e) => setHotTakeAngle(e.target.value)}
+                    className="w-full px-4 py-2.5 text-sm bg-neutral-50 border border-neutral-300 rounded-lg focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#C2C944]"
+                  />
+                  {hotTakeAngle.length > 160 && (
+                    <p className="text-red-500 text-xs mt-1">
+                      Hot Take Angle cannot exceed 160 characters.
+                    </p>
+                  )}
+                </div>
+
+                {/* Submit Action */}
+                <button
+                  type="submit"
+                  data-testid="gaming-submit-btn"
+                  disabled={!isGamingFormValid || submitting}
+                  className="w-full py-3 bg-[#C2C944] hover:bg-[#B5BC38] text-white font-medium text-sm rounded-lg shadow-sm transition disabled:opacity-40 flex items-center justify-center space-x-2 cursor-pointer disabled:cursor-not-allowed"
+                >
+                  <PlusCircle className="w-4 h-4" />
+                  <span>
+                    {submitting ? "Saving & Preparing Studio..." : "Save & Use Gaming Topic"}
+                  </span>
+                </button>
+              </form>
+            ) : (
+              <form onSubmit={handleCreateManual} className="space-y-4">
                 <div>
                   <label className="block text-xs font-bold text-neutral-700 uppercase tracking-wide mb-1">
-                    Reference URL (Optional)
+                    Topic Title *
                   </label>
                   <input
-                    type="url"
-                    placeholder="https://..."
-                    value={manualUrl}
-                    onChange={(e) => setManualUrl(e.target.value)}
+                    type="text"
+                    placeholder="e.g. FlashAttention-3: Fast and Accurate Attention with FP8"
+                    value={manualTitle}
+                    onChange={(e) => setManualTitle(e.target.value)}
                     className="w-full px-4 py-2.5 text-sm bg-neutral-50 border border-neutral-300 rounded-lg focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#C2C944]"
                   />
                 </div>
-              </div>
 
-              <div>
-                <label className="block text-xs font-bold text-neutral-700 uppercase tracking-wide mb-1">
-                  Source Notes / Talking Points *
-                </label>
-                <textarea
-                  rows={4}
-                  placeholder="Paste key takeaways, research abstract, or creator talking points..."
-                  value={manualText}
-                  onChange={(e) => setManualText(e.target.value)}
-                  className="w-full px-4 py-2.5 text-sm bg-neutral-50 border border-neutral-300 rounded-lg focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#C2C944]"
-                />
-              </div>
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                  <div>
+                    <label className="block text-xs font-bold text-neutral-700 uppercase tracking-wide mb-1">
+                      Category
+                    </label>
+                    <select
+                      value={manualCategory}
+                      onChange={(e) => setManualCategory(e.target.value)}
+                      className="w-full px-3.5 py-2.5 text-sm bg-neutral-50 border border-neutral-300 rounded-lg focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#C2C944]"
+                    >
+                      <option value="paper">Research Paper (ArXiv)</option>
+                      <option value="concept">Core Architecture Concept</option>
+                      <option value="repo">Open-Source Codebase</option>
+                      <option value="release">Model Release</option>
+                      <option value="tool">Developer Framework</option>
+                    </select>
+                  </div>
 
-              <button
-                type="submit"
-                disabled={submitting}
-                className="w-full py-3 bg-[#C2C944] hover:bg-[#B5BC38] text-white font-medium text-sm rounded-lg shadow-sm transition disabled:opacity-50 flex items-center justify-center space-x-2 cursor-pointer"
-              >
-                <PlusCircle className="w-4 h-4" />
-                <span>{submitting ? "Saving..." : "Save & Use Topic"}</span>
-              </button>
-            </form>
+                  <div>
+                    <label className="block text-xs font-bold text-neutral-700 uppercase tracking-wide mb-1">
+                      Reference URL (Optional)
+                    </label>
+                    <input
+                      type="url"
+                      placeholder="https://..."
+                      value={manualUrl}
+                      onChange={(e) => setManualUrl(e.target.value)}
+                      className="w-full px-4 py-2.5 text-sm bg-neutral-50 border border-neutral-300 rounded-lg focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#C2C944]"
+                    />
+                  </div>
+                </div>
+
+                <div>
+                  <label className="block text-xs font-bold text-neutral-700 uppercase tracking-wide mb-1">
+                    Source Notes / Talking Points *
+                  </label>
+                  <textarea
+                    rows={4}
+                    placeholder="Paste key takeaways, research abstract, or creator talking points..."
+                    value={manualText}
+                    onChange={(e) => setManualText(e.target.value)}
+                    className="w-full px-4 py-2.5 text-sm bg-neutral-50 border border-neutral-300 rounded-lg focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#C2C944]"
+                  />
+                </div>
+
+                <button
+                  type="submit"
+                  disabled={submitting}
+                  className="w-full py-3 bg-[#C2C944] hover:bg-[#B5BC38] text-white font-medium text-sm rounded-lg shadow-sm transition disabled:opacity-50 flex items-center justify-center space-x-2 cursor-pointer"
+                >
+                  <PlusCircle className="w-4 h-4" />
+                  <span>{submitting ? "Saving..." : "Save & Use Topic"}</span>
+                </button>
+              </form>
+            )}
           </div>
         )}
 
@@ -504,7 +812,15 @@ export function TopicSelectionScreen({
               </div>
 
               <button
-                onClick={() => onProceed(selectedTopic)}
+                data-testid="proceed-to-studio-btn"
+                onClick={() => {
+                  if (selectedTopic) {
+                    onProceed(
+                      selectedTopic,
+                      contentStrategy === "gaming" ? getGamingInputsForTopic(selectedTopic) : undefined
+                    );
+                  }
+                }}
                 className="w-full sm:w-auto px-6 py-2.5 bg-[#C2C944] hover:bg-[#B5BC38] text-white font-semibold text-sm rounded-lg shadow transition flex items-center justify-center space-x-2 cursor-pointer flex-shrink-0"
               >
                 <span>Proceed to Script Studio</span>

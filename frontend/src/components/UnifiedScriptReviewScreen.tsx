@@ -31,9 +31,11 @@ import {
   EvaluationWeights,
   StrategistCritique,
   DirectorStoryboard,
+  GamingInputs,
   generateScript,
   evaluateScript,
   finalizeScriptWorkflow,
+  exportScriptAsset,
 } from "../lib/api";
 
 interface ScriptSnapshot {
@@ -48,6 +50,7 @@ interface ScriptSnapshot {
 interface UnifiedScriptReviewScreenProps {
   topic: TopicItem;
   contentStrategy: "education" | "gaming";
+  gamingInputs?: GamingInputs | null;
   onReset: () => void;
   onBack: () => void;
 }
@@ -55,9 +58,20 @@ interface UnifiedScriptReviewScreenProps {
 export function UnifiedScriptReviewScreen({
   topic,
   contentStrategy,
+  gamingInputs,
   onReset,
   onBack,
 }: UnifiedScriptReviewScreenProps) {
+  const isGaming = contentStrategy === "gaming";
+  const pluginId = isGaming ? "gaming_esports" : "ai_engineering";
+
+  // Dynamic Rubric default weights based on active track
+  const defaultWeights = useMemo<EvaluationWeights>(() => {
+    return isGaming
+      ? { hook_tension: 0.35, info_density: 0.25, value_delta: 0.20, technical_precision: 0.20 }
+      : { hook_tension: 0.30, info_density: 0.25, value_delta: 0.25, technical_precision: 0.20 };
+  }, [isGaming]);
+
   // Generation & evaluation states
   const [generating, setGenerating] = useState(false);
   const [refining, setRefining] = useState(false);
@@ -67,6 +81,10 @@ export function UnifiedScriptReviewScreen({
   const [isFinalized, setIsFinalized] = useState(false);
   const [copied, setCopied] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  // Asset export states
+  const [exportingFormat, setExportingFormat] = useState<"shot_sheet_md" | "edl_json" | null>(null);
+  const [exportError, setExportError] = useState<string | null>(null);
 
   // Editable script fields
   const [visualHook, setVisualHook] = useState("");
@@ -89,12 +107,7 @@ export function UnifiedScriptReviewScreen({
   const [evaluation, setEvaluation] = useState<ScriptEvaluateResponse | null>(null);
 
   // Agency Rubric sliders
-  const [weights, setWeights] = useState<EvaluationWeights>({
-    hook_tension: 0.30,
-    info_density: 0.25,
-    value_delta: 0.25,
-    technical_precision: 0.20,
-  });
+  const [weights, setWeights] = useState<EvaluationWeights>(defaultWeights);
   const [showRubricPanel, setShowRubricPanel] = useState(false);
 
   // Strategist quantitative critique
@@ -107,6 +120,52 @@ export function UnifiedScriptReviewScreen({
   // Fallback transparency
   const [usedFallback, setUsedFallback] = useState<boolean>(false);
   const [fallbackReason, setFallbackReason] = useState<string | null>(null);
+
+  // Track-aware quick hook rewrite chips
+  const hookChips = useMemo(() => {
+    if (isGaming) {
+      return [
+        {
+          id: "nerf_outrage",
+          label: "Nerf Outrage",
+          instruction:
+            "Rewrite the opening 0-3s hook focusing on controversial patch nerfs, community outrage, and weapon stat penalties.",
+        },
+        {
+          id: "rank_edge",
+          label: "Rank Edge",
+          instruction:
+            "Rewrite the opening 0-3s hook front-loading an immediate game-winning micro-decision for ranked climbers.",
+        },
+        {
+          id: "mid_clutch_freeze",
+          label: "Mid-Clutch Freeze",
+          instruction:
+            "Rewrite the opening 0-3s hook starting mid-clutch with a tactical freeze-frame decision and crosshair placement.",
+        },
+      ];
+    }
+    return [
+      {
+        id: "contrarian_myth_bust",
+        label: "Contrarian Myth-Bust",
+        instruction:
+          "Rewrite the opening 0-3s hook as a contrarian myth-bust that shatters a common industry misconception.",
+      },
+      {
+        id: "stat_shock",
+        label: "Stat Shock",
+        instruction:
+          "Rewrite the opening 0-3s hook front-loading an eye-opening quantitative statistic or benchmark.",
+      },
+      {
+        id: "demo_first",
+        label: "Demo First",
+        instruction:
+          "Rewrite the opening 0-3s hook with an immediate hands-on code or demo breakthrough.",
+      },
+    ];
+  }, [isGaming]);
 
   const threadId = useMemo(() => `topic_${topic.id}`, [topic.id]);
 
@@ -168,7 +227,8 @@ export function UnifiedScriptReviewScreen({
     try {
       const generated = await generateScript(topic.id, {
         weights,
-        plugin_id: "ai_engineering",
+        plugin_id: pluginId,
+        gaming_inputs: isGaming ? gamingInputs : undefined,
       });
       setVisualHook(generated.opening_visual_hook);
       setSpokenHook(generated.hook);
@@ -234,8 +294,9 @@ export function UnifiedScriptReviewScreen({
         current_hook: spokenHook,
         current_cta: callToAction,
         current_visual_hook: visualHook,
-        plugin_id: "ai_engineering",
+        plugin_id: pluginId,
         weights,
+        gaming_inputs: isGaming ? gamingInputs : undefined,
       });
 
       setVisualHook(refined.opening_visual_hook);
@@ -262,6 +323,50 @@ export function UnifiedScriptReviewScreen({
       setError(msg || "Failed to refine script with AI");
     } finally {
       setRefining(false);
+    }
+  }
+
+  async function handleQuickHookRewrite(chipLabel: string, promptInstruction: string) {
+    if (isBudgetCapped || refining || generating) return;
+    pushSnapshot(`Quick Hook: ${chipLabel}`);
+    setRefining(true);
+    setError(null);
+    try {
+      const refined = await generateScript(topic.id, {
+        instruction: promptInstruction,
+        current_script: scriptBody,
+        current_hook: spokenHook,
+        current_cta: callToAction,
+        current_visual_hook: visualHook,
+        plugin_id: pluginId,
+        weights,
+        gaming_inputs: isGaming ? gamingInputs : undefined,
+      });
+      setVisualHook(refined.opening_visual_hook);
+      setSpokenHook(refined.hook);
+      setScriptBody(refined.script_text);
+      setCallToAction(refined.cta);
+      if (refined.critique) setCritique(refined.critique);
+      if (refined.storyboard) setStoryboard(refined.storyboard);
+      runQualityCheck(refined.script_text, refined.cta);
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : String(err);
+      setError(msg || "Failed to rewrite hook");
+    } finally {
+      setRefining(false);
+    }
+  }
+
+  async function handleExportAsset(format: "shot_sheet_md" | "edl_json") {
+    setExportingFormat(format);
+    setExportError(null);
+    try {
+      await exportScriptAsset(topic.id, format);
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : String(err);
+      setExportError(msg || `Failed to export ${format}`);
+    } finally {
+      setExportingFormat(null);
     }
   }
 
@@ -520,6 +625,28 @@ export function UnifiedScriptReviewScreen({
 
               <button
                 type="button"
+                data-testid="final-export-shot-sheet-btn"
+                disabled={exportingFormat !== null}
+                onClick={() => handleExportAsset("shot_sheet_md")}
+                className="w-full sm:w-auto px-6 py-3 bg-neutral-900 hover:bg-neutral-800 text-white font-semibold text-sm rounded-lg shadow transition flex items-center justify-center space-x-2 cursor-pointer disabled:opacity-50"
+              >
+                <Download className="w-4 h-4" />
+                <span>{exportingFormat === "shot_sheet_md" ? "Exporting..." : "Download Shot Sheet (.md)"}</span>
+              </button>
+
+              <button
+                type="button"
+                data-testid="final-export-edl-json-btn"
+                disabled={exportingFormat !== null}
+                onClick={() => handleExportAsset("edl_json")}
+                className="w-full sm:w-auto px-6 py-3 bg-neutral-100 hover:bg-neutral-200 text-neutral-800 font-semibold text-sm rounded-lg border border-neutral-300 transition flex items-center justify-center space-x-2 cursor-pointer disabled:opacity-50"
+              >
+                <Download className="w-4 h-4" />
+                <span>{exportingFormat === "edl_json" ? "Exporting..." : "Download Edit JSON (.json)"}</span>
+              </button>
+
+              <button
+                type="button"
                 onClick={onReset}
                 className="w-full sm:w-auto px-6 py-3 bg-white hover:bg-neutral-50 text-neutral-700 font-semibold text-sm rounded-lg border border-neutral-300 transition flex items-center justify-center space-x-2 cursor-pointer"
               >
@@ -696,17 +823,11 @@ export function UnifiedScriptReviewScreen({
                   <div className="flex items-center justify-between pt-2">
                     <button
                       type="button"
-                      onClick={() =>
-                        setWeights({
-                          hook_tension: 0.30,
-                          info_density: 0.25,
-                          value_delta: 0.25,
-                          technical_precision: 0.20,
-                        })
-                      }
+                      data-testid="rubric-reset-btn"
+                      onClick={() => setWeights(defaultWeights)}
                       className="text-xs text-neutral-600 hover:text-neutral-900 underline font-medium cursor-pointer"
                     >
-                      Reset to AI Engineering Defaults (0.30 / 0.25 / 0.25 / 0.20)
+                      Reset to {isGaming ? "Gaming & Esports Defaults (0.35 / 0.25 / 0.20 / 0.20)" : "AI Engineering Defaults (0.30 / 0.25 / 0.25 / 0.20)"}
                     </button>
 
                     <button
@@ -771,6 +892,51 @@ export function UnifiedScriptReviewScreen({
                     </span>
                   </div>
                 </div>
+
+                {/* Gaming Faithfulness Badges (inside Strategist Quantitative Audit card) */}
+                {(isGaming ||
+                  critique.unverified_numbers !== undefined ||
+                  critique.clip_cue_coverage !== undefined) && (
+                  <div className="flex flex-wrap items-center gap-2 pt-1 pb-1 border-b border-neutral-100">
+                    {/* Numbers Verified Badge */}
+                    {critique.numeric_delta_verified !== false ? (
+                      <span
+                        data-testid="gaming-numbers-verified-badge"
+                        className="text-xs font-bold px-2.5 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 flex items-center space-x-1"
+                      >
+                        <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600" />
+                        <span>Numbers Verified</span>
+                      </span>
+                    ) : (
+                      <span
+                        data-testid="gaming-numbers-unverified-badge"
+                        className="text-xs font-bold px-2.5 py-0.5 rounded-full bg-red-50 text-red-700 border border-red-200 flex items-center space-x-1"
+                      >
+                        <AlertTriangle className="w-3.5 h-3.5 text-red-600" />
+                        <span>
+                          Unverified:{" "}
+                          {critique.unverified_numbers && critique.unverified_numbers.length > 0
+                            ? critique.unverified_numbers.join(", ")
+                            : "Flagged"}
+                        </span>
+                      </span>
+                    )}
+
+                    {/* Clip Cue Coverage Badge */}
+                    {critique.clip_cue_coverage !== undefined && (
+                      <span
+                        data-testid="gaming-clip-coverage-badge"
+                        className={`text-xs font-bold px-2.5 py-0.5 rounded-full border ${
+                          critique.clip_cue_coverage >= 0.85
+                            ? "bg-emerald-50 text-emerald-700 border-emerald-200"
+                            : "bg-red-50 text-red-700 border-red-200"
+                        }`}
+                      >
+                        Clip Cue Coverage: {Math.round(critique.clip_cue_coverage * 100)}%
+                      </span>
+                    )}
+                  </div>
+                )}
 
                 {/* Revision & Loss status row */}
                 <div className="flex flex-wrap items-center justify-between text-xs text-neutral-600 gap-2">
@@ -1054,6 +1220,26 @@ export function UnifiedScriptReviewScreen({
                 }}
                 className="w-full text-base font-medium text-neutral-900 p-3 bg-neutral-50 border border-neutral-200 rounded-lg focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#C2C944]"
               />
+
+              {/* Track-Aware Quick Hook Rewrite Chips */}
+              <div className="flex flex-wrap items-center gap-2 mt-3 pt-3 border-t border-neutral-100">
+                <span className="text-[11px] font-bold text-neutral-500 uppercase tracking-wider flex items-center space-x-1">
+                  <Sparkles className="w-3.5 h-3.5 text-[#C2C944]" />
+                  <span>Quick Hook Angle:</span>
+                </span>
+                {hookChips.map((chip) => (
+                  <button
+                    key={chip.id}
+                    type="button"
+                    data-testid={`hook-chip-${chip.id}`}
+                    disabled={refining || isBudgetCapped}
+                    onClick={() => handleQuickHookRewrite(chip.label, chip.instruction)}
+                    className="px-2.5 py-1 bg-neutral-100 hover:bg-neutral-200 text-neutral-800 text-xs font-semibold rounded-full border border-neutral-300 transition flex items-center space-x-1 cursor-pointer disabled:opacity-50"
+                  >
+                    <span>{chip.label}</span>
+                  </button>
+                ))}
+              </div>
             </div>
 
             {/* Editable Field 3: Main Script Body */}
@@ -1243,10 +1429,42 @@ export function UnifiedScriptReviewScreen({
                     </div>
                   </div>
 
-                  <span className="text-xs font-semibold bg-indigo-50 text-indigo-700 px-3 py-1 rounded-full border border-indigo-200 font-mono">
-                    Total: ~{storyboard.total_duration_seconds.toFixed(1)}s ({storyboard.cues.length} Cues)
-                  </span>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="text-xs font-semibold bg-indigo-50 text-indigo-700 px-3 py-1 rounded-full border border-indigo-200 font-mono">
+                      Total: ~{storyboard.total_duration_seconds.toFixed(1)}s ({storyboard.cues.length} Cues)
+                    </span>
+
+                    {/* Export Action Bar (Available for Both Tracks when Storyboard Exists) */}
+                    <button
+                      type="button"
+                      data-testid="export-shot-sheet-btn"
+                      disabled={exportingFormat !== null}
+                      onClick={() => handleExportAsset("shot_sheet_md")}
+                      className="inline-flex items-center space-x-1.5 px-3 py-1 bg-neutral-900 hover:bg-neutral-800 text-white text-xs font-semibold rounded-lg shadow-sm transition disabled:opacity-50 cursor-pointer"
+                    >
+                      <Download className="w-3.5 h-3.5" />
+                      <span>{exportingFormat === "shot_sheet_md" ? "Exporting..." : "Download Shot Sheet (.md)"}</span>
+                    </button>
+
+                    <button
+                      type="button"
+                      data-testid="export-edl-json-btn"
+                      disabled={exportingFormat !== null}
+                      onClick={() => handleExportAsset("edl_json")}
+                      className="inline-flex items-center space-x-1.5 px-3 py-1 bg-neutral-100 hover:bg-neutral-200 text-neutral-800 text-xs font-semibold rounded-lg border border-neutral-300 transition disabled:opacity-50 cursor-pointer"
+                    >
+                      <Download className="w-3.5 h-3.5" />
+                      <span>{exportingFormat === "edl_json" ? "Exporting..." : "Download Edit JSON (.json)"}</span>
+                    </button>
+                  </div>
                 </div>
+
+                {exportError && (
+                  <div className="p-3 bg-red-50 border border-red-200 rounded-lg text-xs text-red-800 flex items-center justify-between">
+                    <span>Export notice: {exportError}</span>
+                    <button onClick={() => setExportError(null)} className="font-bold underline ml-2 cursor-pointer">Dismiss</button>
+                  </div>
+                )}
 
                 {/* Opening Visual Hook Banner */}
                 {storyboard.opening_visual_hook && (
@@ -1292,9 +1510,31 @@ export function UnifiedScriptReviewScreen({
                             </span>
                           </div>
 
-                          <span className={`text-[10px] font-bold uppercase px-2.5 py-0.5 rounded border ${badgeClass}`}>
-                            {cue.visual_type.replace("_", " ")}
-                          </span>
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            <span className={`text-[10px] font-bold uppercase px-2.5 py-0.5 rounded border ${badgeClass}`}>
+                              {cue.visual_type.replace("_", " ")}
+                            </span>
+
+                            {/* Pacing Cue Pill (when != 'normal') */}
+                            {cue.pacing_cue && cue.pacing_cue !== "normal" && (
+                              <span
+                                data-testid={`beat-${cue.beat_index}-pacing-cue`}
+                                className="text-[10px] font-bold uppercase px-2 py-0.5 rounded bg-rose-50 text-rose-700 border border-rose-200"
+                              >
+                                ⚡ {cue.pacing_cue.replace(/_/g, " ")}
+                              </span>
+                            )}
+
+                            {/* Source Clip Ref Pill (when present) */}
+                            {cue.source_clip_ref && (
+                              <span
+                                data-testid={`beat-${cue.beat_index}-clip-ref`}
+                                className="text-[10px] font-bold font-mono px-2 py-0.5 rounded bg-sky-50 text-sky-700 border border-sky-200"
+                              >
+                                🎬 {cue.source_clip_ref}
+                              </span>
+                            )}
+                          </div>
                         </div>
 
                         {cue.on_screen_text && (
