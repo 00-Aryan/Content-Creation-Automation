@@ -1,5 +1,6 @@
 """Agency and rubric contracts for multi-agent synthesis and steering (Lane 0)."""
 
+import math
 from typing import Any, Literal, Optional
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
@@ -150,6 +151,48 @@ class StrategistCritiqueContract(BaseModel):
     sentiment_summary: str = Field(default="", description="Concise qualitative audit of viewer psychology")
     failing_sections: tuple[SectionRevisionContract, ...] = Field(default_factory=tuple)
     revision_instructions: str = Field(default="", description="Top-level instruction for the next Writer pass")
+    penalty_total: float = Field(default=0.0, ge=0.0, description="Sum of deterministic deductions (cliche + pacing + ungrounded)")
+    penalty_breakdown: dict[str, float] = Field(default_factory=dict, description="Itemized penalty deductions")
+    effective_score: float = Field(default=0.0, ge=0.0, le=10.0, description="Deduction-adjusted score: max(0.0, min(10.0, weighted_score - penalty_total))")
+    total_loss: float = Field(default=0.0, ge=0.0, le=10.0, description="Total deterministic loss: 10.0 - effective_score")
+    publish_confidence: float = Field(default=0.5, ge=0.0, le=1.0, description="Deterministic sigmoid publish confidence: 1 / (1 + exp(-k * (effective_score - threshold)))")
+
+    @model_validator(mode="before")
+    @classmethod
+    def populate_defaults_before(cls, data: Any) -> Any:
+        if isinstance(data, dict):
+            # Shallow copy to avoid mutating caller's dict
+            data = dict(data)
+            # If penalty_total is not provided or 0, check penalty_breakdown
+            breakdown = data.get("penalty_breakdown")
+            if not data.get("penalty_total") and isinstance(breakdown, dict):
+                data["penalty_total"] = round(sum(float(v) for v in breakdown.values()), 4)
+            elif "penalty_total" not in data or data["penalty_total"] is None:
+                data["penalty_total"] = 0.0
+
+            penalty_total = float(data.get("penalty_total", 0.0))
+            weighted_score = data.get("weighted_score")
+
+            if "effective_score" not in data or data["effective_score"] is None:
+                if weighted_score is not None:
+                    data["effective_score"] = round(max(0.0, min(10.0, float(weighted_score) - penalty_total)), 4)
+                else:
+                    data["effective_score"] = 0.0
+
+            effective_score = float(data.get("effective_score", 0.0))
+            if "total_loss" not in data or data["total_loss"] is None:
+                data["total_loss"] = round(10.0 - effective_score, 4)
+
+            threshold = float(data.get("approval_threshold", 7.5))
+            if "publish_confidence" not in data or data["publish_confidence"] is None:
+                margin = effective_score - threshold
+                clipped = max(-50.0, min(50.0, -1.5 * margin))
+                data["publish_confidence"] = round(1.0 / (1.0 + math.exp(clipped)), 4)
+
+            if "penalty_breakdown" not in data or data["penalty_breakdown"] is None:
+                data["penalty_breakdown"] = {}
+
+        return data
 
     @model_validator(mode="after")
     def validate_critique(self) -> "StrategistCritiqueContract":
@@ -166,11 +209,24 @@ class StrategistCritiqueContract(BaseModel):
                 f"({dot_product:.4f}) with applied_weights within 1e-2 tolerance"
             )
 
+        expected_effective = round(max(0.0, min(10.0, self.weighted_score - self.penalty_total)), 4)
+        if abs(self.effective_score - expected_effective) > 1e-2:
+            raise ValueError(
+                f"effective_score ({self.effective_score}) does not match expected weighted_score - penalty_total "
+                f"({expected_effective}) within 1e-2 tolerance"
+            )
+
+        expected_loss = round(10.0 - self.effective_score, 4)
+        if abs(self.total_loss - expected_loss) > 1e-2:
+            raise ValueError(
+                f"total_loss ({self.total_loss}) does not match expected 10.0 - effective_score ({expected_loss})"
+            )
+
         if self.approved:
-            if self.weighted_score < self.approval_threshold:
+            if self.effective_score < self.approval_threshold or self.weighted_score < self.approval_threshold:
                 raise ValueError(
-                    f"Critique is marked approved=True but weighted_score ({self.weighted_score}) "
-                    f"is below approval_threshold ({self.approval_threshold})"
+                    f"Critique is marked approved=True but effective_score ({self.effective_score}) "
+                    f"or weighted_score ({self.weighted_score}) is below approval_threshold ({self.approval_threshold})"
                 )
         else:
             has_failing = len(self.failing_sections) > 0
@@ -195,6 +251,11 @@ class StrategistCritiqueContract(BaseModel):
         sentiment_summary: str = "",
         failing_sections: tuple[SectionRevisionContract, ...] = (),
         revision_instructions: str = "",
+        cliche_count: int = 0,
+        pacing_overflow_seconds: float = 0.0,
+        ungrounded_claims_count: int = 0,
+        sigmoid_steepness: float = 1.5,
+        penalty_breakdown: Optional[dict[str, float]] = None,
     ) -> "StrategistCritiqueContract":
         weights = applied_weights if applied_weights is not None else EvaluationWeightsContract()
         norm_w = weights.normalized()
@@ -205,7 +266,73 @@ class StrategistCritiqueContract(BaseModel):
             + technical_precision_score * norm_w.technical_precision
         )
         weighted_score = round(dot_product, 2)
-        approved = weighted_score >= approval_threshold
+
+        if penalty_breakdown is not None:
+            breakdown = dict(penalty_breakdown)
+            cliche_penalty = breakdown.get("cliche_penalty", round(cliche_count * 1.2, 4))
+            pacing_penalty = breakdown.get("pacing_penalty", round(min(2.5, max(0.0, pacing_overflow_seconds) * 0.05), 4))
+            ungrounded_penalty = breakdown.get("ungrounded_penalty", round(ungrounded_claims_count * 0.8, 4))
+        else:
+            cliche_penalty = round(cliche_count * 1.2, 4)
+            pacing_penalty = round(min(2.5, max(0.0, pacing_overflow_seconds) * 0.05), 4)
+            ungrounded_penalty = round(ungrounded_claims_count * 0.8, 4)
+
+        breakdown = {
+            "cliche_penalty": cliche_penalty,
+            "pacing_penalty": pacing_penalty,
+            "ungrounded_penalty": ungrounded_penalty,
+        }
+        penalty_total = round(cliche_penalty + pacing_penalty + ungrounded_penalty, 4)
+        effective_score = round(max(0.0, min(10.0, weighted_score - penalty_total)), 4)
+        total_loss = round(10.0 - effective_score, 4)
+        margin = effective_score - approval_threshold
+        clipped = max(-50.0, min(50.0, -sigmoid_steepness * margin))
+        publish_confidence = round(1.0 / (1.0 + math.exp(clipped)), 4)
+        approved = effective_score >= approval_threshold
+
+        sections = list(failing_sections)
+        instructions = revision_instructions
+
+        if not approved:
+            penalty_notes = []
+            if cliche_count > 0:
+                penalty_notes.append(f"Remove {cliche_count} banned slop / cliché phrase(s).")
+                if not any(s.section in ("hook", "setup") for s in sections):
+                    sections.append(
+                        SectionRevisionContract(
+                            section="hook",
+                            issue=f"Detected {cliche_count} banned slop phrase(s)",
+                            concrete_fix="Rewrite to eliminate generic AI phrases and ground directly in technical specifics.",
+                        )
+                    )
+            if pacing_overflow_seconds > 0.0:
+                penalty_notes.append(f"Pacing overflow: {pacing_overflow_seconds:.1f}s outside target pacing window.")
+                if not any(s.section == "core_insight" for s in sections):
+                    sections.append(
+                        SectionRevisionContract(
+                            section="core_insight",
+                            issue=f"Pacing overflow ({pacing_overflow_seconds:.1f}s outside 25-65s range)",
+                            concrete_fix="Condense spoken lines to fit within optimal 25-65s retention window.",
+                        )
+                    )
+            if ungrounded_claims_count > 0:
+                penalty_notes.append(f"Ungrounded claims: {ungrounded_claims_count} claim(s) lacking source citations.")
+                if not any(s.section == "proof" for s in sections):
+                    sections.append(
+                        SectionRevisionContract(
+                            section="proof",
+                            issue=f"{ungrounded_claims_count} ungrounded claim(s) detected",
+                            concrete_fix="Tie all technical assertions directly to evidence bundle citations.",
+                        )
+                    )
+            if penalty_notes:
+                combined_note = " ".join(penalty_notes)
+                if instructions.strip():
+                    instructions = f"{instructions} {combined_note}".strip()
+                else:
+                    instructions = f"Score dropped below threshold due to penalties: {combined_note}".strip()
+            elif not sections and not instructions.strip():
+                instructions = f"Effective score ({effective_score}) below threshold ({approval_threshold}). Refine hook tension and technical depth."
 
         return cls(
             hook_tension_score=hook_tension_score,
@@ -217,8 +344,13 @@ class StrategistCritiqueContract(BaseModel):
             weighted_score=weighted_score,
             approved=approved,
             sentiment_summary=sentiment_summary,
-            failing_sections=tuple(failing_sections),
-            revision_instructions=revision_instructions,
+            failing_sections=tuple(sections),
+            revision_instructions=instructions,
+            penalty_total=penalty_total,
+            penalty_breakdown=breakdown,
+            effective_score=effective_score,
+            total_loss=total_loss,
+            publish_confidence=publish_confidence,
         )
 
 

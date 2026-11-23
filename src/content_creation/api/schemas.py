@@ -189,6 +189,22 @@ class ScriptGenerateResponse(BaseModel):
         default=None,
         description="Multimodal Director storyboard contract containing beat-by-beat visual cues",
     )
+    publish_confidence: Optional[float] = Field(
+        default=None,
+        description="Deterministic sigmoid publish confidence [0.0, 1.0]",
+    )
+    total_loss: Optional[float] = Field(
+        default=None,
+        description="Deterministic total loss (10.0 - effective_score)",
+    )
+    effective_score: Optional[float] = Field(
+        default=None,
+        description="Deterministic score after penalty deductions [0.0, 10.0]",
+    )
+    penalty_breakdown: Optional[Dict[str, float]] = Field(
+        default=None,
+        description="Itemized penalty deductions (cliche, pacing, ungrounded)",
+    )
 
 
 class ScriptEvaluateRequest(BaseModel):

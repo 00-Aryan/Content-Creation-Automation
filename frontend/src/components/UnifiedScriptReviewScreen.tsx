@@ -738,7 +738,22 @@ export function UnifiedScriptReviewScreen({
                     </div>
                   </div>
 
-                  <div className="flex items-center space-x-2">
+                  <div className="flex flex-wrap items-center gap-2">
+                    {critique.publish_confidence !== undefined && (
+                      <span
+                        className={`text-xs font-bold px-3 py-1 rounded-full border ${
+                          critique.publish_confidence >= 0.85
+                            ? "bg-emerald-50 text-emerald-700 border-emerald-200"
+                            : critique.publish_confidence >= 0.50
+                            ? "bg-amber-50 text-amber-700 border-amber-200"
+                            : "bg-red-50 text-red-700 border-red-200"
+                        }`}
+                        title={`Deterministic publish confidence: ${(critique.publish_confidence * 100).toFixed(1)}%`}
+                      >
+                        Confidence: {(critique.publish_confidence * 100).toFixed(0)}%
+                      </span>
+                    )}
+
                     <span
                       className={`text-xs font-bold px-3 py-1 rounded-full border ${
                         critique.approved
@@ -748,23 +763,55 @@ export function UnifiedScriptReviewScreen({
                     >
                       {critique.approved ? "Approved" : "Needs Revision"}
                     </span>
+
                     <span className="text-xs font-semibold bg-neutral-100 text-neutral-700 px-2.5 py-1 rounded-md border border-neutral-200 font-mono">
-                      Score: {critique.weighted_score.toFixed(1)} / 10.0
+                      {critique.penalty_total && critique.penalty_total > 0
+                        ? `Effective: ${(critique.effective_score ?? (critique.weighted_score - critique.penalty_total)).toFixed(1)} / 10.0 (Raw: ${critique.weighted_score.toFixed(1)})`
+                        : `Score: ${critique.weighted_score.toFixed(1)} / 10.0`}
                     </span>
                   </div>
                 </div>
 
-                {/* Revision status tag */}
-                <div className="flex items-center justify-between text-xs text-neutral-600">
+                {/* Revision & Loss status row */}
+                <div className="flex flex-wrap items-center justify-between text-xs text-neutral-600 gap-2">
                   <span className="font-medium">
                     {revisionCount === 0
                       ? "Approved on initial pass (0 revisions)"
                       : `Approved after ${revisionCount} targeted revision cycle${revisionCount > 1 ? "s" : ""}`}
                   </span>
-                  <span className="text-neutral-400">
-                    Threshold: {critique.approval_threshold.toFixed(1)} / 10.0
-                  </span>
+                  <div className="flex items-center space-x-3">
+                    {critique.total_loss !== undefined && (
+                      <span className="bg-neutral-100 px-2 py-0.5 rounded border border-neutral-200 font-mono text-[11px] text-neutral-600">
+                        Loss: {critique.total_loss.toFixed(2)}
+                      </span>
+                    )}
+                    <span className="text-neutral-400">
+                      Threshold: {critique.approval_threshold.toFixed(1)} / 10.0
+                    </span>
+                  </div>
                 </div>
+
+                {/* Penalty deduction breakdown if any */}
+                {critique.penalty_total && critique.penalty_total > 0 ? (
+                  <div className="flex flex-wrap items-center gap-2 text-xs bg-red-50/70 p-2.5 rounded-lg border border-red-200 text-red-800">
+                    <span className="font-bold">Deterministic Deductions (-{critique.penalty_total.toFixed(2)}):</span>
+                    {critique.penalty_breakdown?.cliche_penalty ? (
+                      <span className="bg-red-100 px-2 py-0.5 rounded text-[11px] font-mono">
+                        Cliché: -{critique.penalty_breakdown.cliche_penalty.toFixed(2)}
+                      </span>
+                    ) : null}
+                    {critique.penalty_breakdown?.pacing_penalty ? (
+                      <span className="bg-red-100 px-2 py-0.5 rounded text-[11px] font-mono">
+                        Pacing: -{critique.penalty_breakdown.pacing_penalty.toFixed(2)}
+                      </span>
+                    ) : null}
+                    {critique.penalty_breakdown?.ungrounded_penalty ? (
+                      <span className="bg-red-100 px-2 py-0.5 rounded text-[11px] font-mono">
+                        Ungrounded: -{critique.penalty_breakdown.ungrounded_penalty.toFixed(2)}
+                      </span>
+                    ) : null}
+                  </div>
+                ) : null}
 
                 {/* 4 Dimension Score Bars */}
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">

@@ -271,8 +271,9 @@ class EducationTrackPlugin(TrackPlugin):
         while not critique.approved and revision_count < max_revisions:
             revision_count += 1
             logger.info(
-                "Writer draft rejected (score=%.2f < threshold=%.1f). Starting revision %d/%d.",
+                "Writer draft rejected (score=%.2f, effective=%.2f < threshold=%.1f). Starting revision %d/%d.",
                 critique.weighted_score,
+                critique.effective_score,
                 critique.approval_threshold,
                 revision_count,
                 max_revisions,
@@ -303,15 +304,16 @@ class EducationTrackPlugin(TrackPlugin):
                 weights=weights,
             )
 
-            if critique.weighted_score > best_critique.weighted_score:
+            if critique.effective_score > best_critique.effective_score:
                 best_writer = writer_output
                 best_critique = critique
 
             if critique.approved:
                 logger.info(
-                    "Writer draft approved on revision %d (score=%.2f >= threshold=%.1f).",
+                    "Writer draft approved on revision %d (score=%.2f, effective=%.2f >= threshold=%.1f).",
                     revision_count,
                     critique.weighted_score,
+                    critique.effective_score,
                     critique.approval_threshold,
                 )
                 break
@@ -319,9 +321,10 @@ class EducationTrackPlugin(TrackPlugin):
         if not critique.approved:
             logger.warning(
                 "Critique loop terminated at max_revisions=%d without approval. "
-                "Using best scoring draft (score=%.2f).",
+                "Using best scoring draft (score=%.2f, effective=%.2f).",
                 max_revisions,
                 best_critique.weighted_score,
+                best_critique.effective_score,
             )
             final_writer = best_writer
             final_critique = best_critique
@@ -404,6 +407,33 @@ class EducationTrackPlugin(TrackPlugin):
         ).normalized()
         thresh = domain_plugin.approval_threshold if domain_plugin else 7.5
 
+        # Scan draft for banned patterns / clichés
+        banned = list(domain_plugin.banned_patterns) if domain_plugin and domain_plugin.banned_patterns else [
+            "wait, pause for 10 seconds",
+            "in today's rapidly evolving",
+            "delve into",
+            "game-changer",
+            "from alan turing to chatgpt",
+            "unlock the power of",
+            "almost everyone implements",
+        ]
+        full_text = f"{writer.hook_spoken} {writer.body_spoken} {writer.call_to_action} {writer.full_script}".lower()
+        cliche_count = sum(1 for p in banned if p.lower() in full_text)
+
+        # Calculate pacing overflow outside [25.0, 65.0] seconds
+        est_sec = float(getattr(writer, "estimated_duration_sec", 0.0))
+        if est_sec <= 0.0 and getattr(writer, "word_count", 0) > 0:
+            est_sec = round(writer.word_count / 2.25, 2)
+        elif est_sec <= 0.0 and writer.full_script:
+            est_sec = round(len(writer.full_script.split()) / 2.25, 2)
+
+        if est_sec < 25.0:
+            pacing_overflow = round(25.0 - est_sec, 2)
+        elif est_sec > 65.0:
+            pacing_overflow = round(est_sec - 65.0, 2)
+        else:
+            pacing_overflow = 0.0
+
         if llm_runner:
             prompt_template = self.get_prompt("strategist_critique")
             user_prompt = (
@@ -469,6 +499,8 @@ class EducationTrackPlugin(TrackPlugin):
                         sentiment_summary=sentiment,
                         failing_sections=tuple(failing_sections),
                         revision_instructions=rev_instr,
+                        cliche_count=cliche_count,
+                        pacing_overflow_seconds=pacing_overflow,
                     )
             except Exception as exc:
                 logger.warning(
@@ -492,6 +524,33 @@ class EducationTrackPlugin(TrackPlugin):
             else (domain_plugin.default_weights if domain_plugin else EvaluationWeightsContract())
         ).normalized()
         thresh = domain_plugin.approval_threshold if domain_plugin else 7.5
+
+        # Scan draft for banned patterns / clichés
+        banned = list(domain_plugin.banned_patterns) if domain_plugin and domain_plugin.banned_patterns else [
+            "wait, pause for 10 seconds",
+            "in today's rapidly evolving",
+            "delve into",
+            "game-changer",
+            "from alan turing to chatgpt",
+            "unlock the power of",
+            "almost everyone implements",
+        ]
+        full_text = f"{writer.hook_spoken} {writer.body_spoken} {writer.call_to_action} {writer.full_script}".lower()
+        cliche_count = sum(1 for p in banned if p.lower() in full_text)
+
+        # Calculate pacing overflow outside [25.0, 65.0] seconds
+        est_sec = float(getattr(writer, "estimated_duration_sec", 0.0))
+        if est_sec <= 0.0 and getattr(writer, "word_count", 0) > 0:
+            est_sec = round(writer.word_count / 2.25, 2)
+        elif est_sec <= 0.0 and writer.full_script:
+            est_sec = round(len(writer.full_script.split()) / 2.25, 2)
+
+        if est_sec < 25.0:
+            pacing_overflow = round(25.0 - est_sec, 2)
+        elif est_sec > 65.0:
+            pacing_overflow = round(est_sec - 65.0, 2)
+        else:
+            pacing_overflow = 0.0
 
         hook_score = 8.5
         info_score = 8.0
@@ -517,6 +576,8 @@ class EducationTrackPlugin(TrackPlugin):
             sentiment_summary="Deterministic baseline audit: Hook tension and technical precision meet standards.",
             failing_sections=(),
             revision_instructions=rev_instr,
+            cliche_count=cliche_count,
+            pacing_overflow_seconds=pacing_overflow,
         )
 
     def _run_writer(

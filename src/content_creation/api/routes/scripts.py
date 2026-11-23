@@ -209,6 +209,24 @@ def generate_script(
     if (req.current_script or req.current_hook) and revision_count == 0:
         revision_count = 1
 
+    critique_obj = getattr(result, "critique", None)
+    publish_conf: Optional[float] = None
+    tot_loss: Optional[float] = None
+    eff_score: Optional[float] = None
+    pen_breakdown: Optional[Dict[str, float]] = None
+
+    if critique_obj is not None:
+        if isinstance(critique_obj, dict):
+            publish_conf = critique_obj.get("publish_confidence")
+            tot_loss = critique_obj.get("total_loss")
+            eff_score = critique_obj.get("effective_score")
+            pen_breakdown = critique_obj.get("penalty_breakdown")
+        else:
+            publish_conf = getattr(critique_obj, "publish_confidence", None)
+            tot_loss = getattr(critique_obj, "total_loss", None)
+            eff_score = getattr(critique_obj, "effective_score", None)
+            pen_breakdown = getattr(critique_obj, "penalty_breakdown", None)
+
     return ScriptGenerateResponse(
         topic_id=topic_id,
         hook=writer.hook_spoken,
@@ -225,9 +243,13 @@ def generate_script(
         fallback_reason=result.fallback_reason,
         plugin_id=result.plugin_id,
         research_status=chain_research_status,
-        critique=getattr(result, "critique", None),
+        critique=critique_obj,
         revision_count=revision_count,
         storyboard=storyboard,
+        publish_confidence=publish_conf,
+        total_loss=tot_loss,
+        effective_score=eff_score,
+        penalty_breakdown=pen_breakdown,
     )
 
 
