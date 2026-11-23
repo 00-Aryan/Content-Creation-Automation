@@ -27,6 +27,15 @@ from content_creation.contracts.assets import (
 )
 from content_creation.contracts.base import BaseContract
 from content_creation.contracts.brief import BriefContract
+from content_creation.contracts.clipper import (
+    CandidateWindowContract,
+    ClipCutRangeContract,
+    ClipEDLContract,
+    ClipLayoutPreset,
+    FacecamCorner,
+    TranscriptSegmentContract,
+    VideoSourceContract,
+)
 from content_creation.contracts.content_intelligence import (
     ContentIntelligenceContract,
     ContrastPairContract,
@@ -43,7 +52,10 @@ from content_creation.contracts.evidence import (
     EvidenceItemContract,
 )
 from content_creation.contracts.manifest import ManifestAssetRef, TopicManifestContract
-from content_creation.contracts.planning import ScheduledPostContract, WeeklyCalendarContract
+from content_creation.contracts.planning import (
+    ScheduledPostContract,
+    WeeklyCalendarContract,
+)
 from content_creation.contracts.ports import (
     AssetGeneratorPort,
     DeduplicationPort,
@@ -57,9 +69,16 @@ from content_creation.contracts.ports import (
     SynthesisPort,
 )
 from content_creation.contracts.publishing import PublishReceiptContract
-from content_creation.contracts.review import ReviewDecisionContract, ReviewHistoryEntryContract
+from content_creation.contracts.review import (
+    ReviewDecisionContract,
+    ReviewHistoryEntryContract,
+)
 from content_creation.contracts.score import RubricBreakdown, TopicScoreContract
-from content_creation.contracts.storyboard import FormatPlan, StoryboardContract, VisualStyle
+from content_creation.contracts.storyboard import (
+    FormatPlan,
+    StoryboardContract,
+    VisualStyle,
+)
 from content_creation.contracts.topic import TopicItemContract
 
 __all__ = [
@@ -108,6 +127,13 @@ __all__ = [
     "EvidenceBundle",
     "MergedSourceRefContract",
     "DeduplicatedTopicContract",
+    "ClipLayoutPreset",
+    "FacecamCorner",
+    "TranscriptSegmentContract",
+    "VideoSourceContract",
+    "CandidateWindowContract",
+    "ClipCutRangeContract",
+    "ClipEDLContract",
     "IngestionPort",
     "ResearchPort",
     "DeduplicationPort",
