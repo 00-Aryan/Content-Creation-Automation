@@ -211,7 +211,7 @@ def test_inference_manager_cache_hit(tmp_path):
     manager._retry_manager = RetryManager(RetryPolicy(max_retries=1, base_delay=0.0))
     
     success_result = InferenceResult(
-        text="cached result", provider="gemini", model="gemini-2.5-flash", 
+        text="cached result", provider="gemini", model=manager._provider.model_name,
         retries=0, duration_seconds=0.1, success=True
     )
     

@@ -2,6 +2,8 @@
 
 import os
 from pathlib import Path
+import re
+
 import pytest
 
 from content_creation.inference.models_config import (
@@ -22,15 +24,33 @@ def test_load_models_config_from_file() -> None:
     assert ModelTier.FAST_EXECUTION.value in cfg.tiers
 
     deep_cfg = cfg.tiers[ModelTier.DEEP_THINKING.value]
-    assert deep_cfg.primary_model == "gemini-2.5-pro"
+    assert deep_cfg.primary_model == "gemini-3.5-flash-lite"
+    assert deep_cfg.fallback_model == "gemini-3.1-flash-lite"
     assert deep_cfg.offline_fallback == "mock-deep-thinking"
     assert "strategist" in deep_cfg.allowed_stages
     assert "writer" in deep_cfg.allowed_stages
 
     fast_cfg = cfg.tiers[ModelTier.FAST_EXECUTION.value]
-    assert fast_cfg.primary_model == "gemini-2.5-flash"
+    assert fast_cfg.primary_model == "gemini-3.1-flash-lite"
+    assert fast_cfg.fallback_model == "gemini-3.5-flash-lite"
     assert fast_cfg.offline_fallback == "mock-fast-execution"
     assert "query_expansion" in fast_cfg.allowed_stages
+
+
+def test_models_yaml_is_single_source_of_model_names() -> None:
+    """Python source must read model names from config/models.yaml."""
+    source_root = Path(__file__).resolve().parents[1] / "src"
+    offenders = [
+        str(path)
+        for path in source_root.rglob("*.py")
+        if re.search(r"gemini-\d|meta-llama/|anthropic/claude", path.read_text(encoding="utf-8"))
+    ]
+    assert offenders == []
+
+
+def test_missing_models_config_fails_clearly(tmp_path: Path) -> None:
+    with pytest.raises(ValueError, match="Could not load model configuration"):
+        load_models_config(tmp_path / "missing.yaml")
 
 
 def test_get_tier_for_stage() -> None:
@@ -94,13 +114,13 @@ def test_resolve_model_offline_fallback(monkeypatch: pytest.MonkeyPatch) -> None
 def test_resolve_model_require_live_key() -> None:
     """Verify require_live_key returns primary model even in offline test runner."""
     model = resolve_model(tier=ModelTier.DEEP_THINKING, require_live_key=True)
-    assert model == "gemini-2.5-pro"
+    assert model == "gemini-3.5-flash-lite"
 
 
 def test_estimate_cost_usd() -> None:
     """Verify cost calculation across tiers."""
     cost_deep = estimate_cost_usd(
-        model="gemini-2.5-pro",
+        model="gemini-3.5-flash-lite",
         prompt_tokens=1000,
         completion_tokens=1000,
     )
@@ -108,7 +128,7 @@ def test_estimate_cost_usd() -> None:
     assert abs(cost_deep - 0.00625) < 1e-5
 
     cost_fast = estimate_cost_usd(
-        model="gemini-2.5-flash",
+        model="gemini-3.1-flash-lite",
         prompt_tokens=1000,
         completion_tokens=1000,
     )

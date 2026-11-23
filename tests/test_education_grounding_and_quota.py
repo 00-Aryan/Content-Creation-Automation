@@ -46,6 +46,22 @@ def test_verify_source_numbers_flags_drift_and_invented_multiples() -> None:
     assert verify_source_numbers("Step 1 is simple.", SOURCE) == []
 
 
+@pytest.mark.parametrize(
+    ("script", "source", "expected"),
+    [
+        ("Latency fell by thirty percent.", SOURCE, ["30 percent"]),
+        ("Latency fell by thirty-one percent across two hundred requests.", SOURCE, []),
+        ("Latency fell 31%.", "Latency fell by thirty one percent.", []),
+        ("It handled two thousand five hundred requests.", "It handled 2,500 requests.", []),
+        ("It is three times faster.", SOURCE, ["3 times"]),
+        ("Send one request and read one token.", SOURCE, []),
+        ("It improved by one percent.", SOURCE, ["1 percent"]),
+    ],
+)
+def test_verify_source_numbers_handles_spelled_numbers(script: str, source: str, expected: list[str]) -> None:
+    assert verify_source_numbers(script, source) == expected
+
+
 def test_strategist_rejects_ungrounded_number_and_writer_revises() -> None:
     plugin = DomainPluginRegistry().get("ai_engineering")
     writer_prompts: list[str] = []
@@ -85,6 +101,62 @@ def test_strategist_rejects_ungrounded_number_and_writer_revises() -> None:
     assert SOURCE in writer_prompts[0]
     assert "3x" in writer_prompts[1]
     assert result.director.visual_hook_overlay == "YOUR PROMPT IS DOING REPEAT"
+
+
+def test_director_outage_keeps_written_script() -> None:
+    plugin = DomainPluginRegistry().get("ai_engineering")
+    script = f"{GOOD_BODY} Latency fell 31%."
+
+    def runner(prompt: str, system: str, role: str = "") -> str:
+        if role == "director":
+            raise RuntimeError("503 UNAVAILABLE")
+        if role == "writer":
+            return _writer(script)
+        if role == "strategist_critique":
+            return json.dumps({
+                "hook_tension_score": 9, "info_density_score": 9, "value_delta_score": 9,
+                "technical_precision_score": 9, "sentiment_summary": "Strong", "failing_sections": [],
+                "revision_instructions": "",
+            })
+        return json.dumps({
+            "pain_point": "Slow apps", "common_belief": "Need bigger GPUs",
+            "contrarian_reality": "Reuse the prefix", "proof_hit": "31%", "target_emotion": "clarity",
+            "hook": {"context_lean": "Your app is slow.", "scroll_stop_interjection": "Stop.", "contrarian_snapback": "Reuse it."},
+        })
+
+    result = EducationTrackPlugin().execute_chain(_topic(), llm_runner=runner, domain_plugin=plugin)
+
+    assert result.writer.full_script == script
+    assert result.critique.approved is True
+    assert "benchmark" not in result.storyboard.opening_visual_hook.lower()
+
+
+def test_critique_outage_keeps_script_as_not_evaluated() -> None:
+    plugin = DomainPluginRegistry().get("ai_engineering")
+    script = f"{GOOD_BODY} Latency fell 31%."
+    writer_calls = 0
+
+    def runner(prompt: str, system: str, role: str = "") -> str:
+        nonlocal writer_calls
+        if role == "strategist_critique":
+            raise RuntimeError("503 UNAVAILABLE")
+        if role == "writer":
+            writer_calls += 1
+            return _writer(script)
+        if role == "director":
+            return "{}"
+        return json.dumps({
+            "pain_point": "Slow apps", "common_belief": "Need bigger GPUs",
+            "contrarian_reality": "Reuse the prefix", "proof_hit": "31%", "target_emotion": "clarity",
+            "hook": {"context_lean": "Your app is slow.", "scroll_stop_interjection": "Stop.", "contrarian_snapback": "Reuse it."},
+        })
+
+    result = EducationTrackPlugin().execute_chain(_topic(), llm_runner=runner, domain_plugin=plugin)
+
+    assert result.writer.full_script == script
+    assert result.critique.approved is False
+    assert result.critique.sentiment_summary.startswith("Strategist evaluation unavailable")
+    assert writer_calls == 1
 
 
 def test_quota_error_is_not_retried_under_another_role() -> None:

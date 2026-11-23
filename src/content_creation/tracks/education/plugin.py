@@ -143,6 +143,23 @@ def _invoke_llm_runner(
     return llm_runner(user_prompt, composed_system)
 
 
+def _invoke_after_draft(
+    llm_runner: Callable[..., str],
+    user_prompt: str,
+    composed_system: str,
+    role: str,
+    source_material: str,
+) -> str:
+    """Call a post-Writer role without letting a temporary outage discard the Education draft."""
+    try:
+        return _invoke_llm_runner(llm_runner, user_prompt, composed_system, role=role)
+    except RuntimeError as exc:
+        if not source_material:
+            raise
+        logger.warning("%s unavailable; keeping the written draft: %s", role, exc)
+        return ""
+
+
 GAMING_NUMBER_PATTERNS = [
     re.compile(r"\b\d+(?:\.\d+)?\s*(?:%|s|ms|hp|dmg|cd|sec|seconds|meters|m)\b", re.IGNORECASE),
     re.compile(r"\b\d+(?:\.\d+)?\s*->\s*\d+(?:\.\d+)?\b", re.IGNORECASE),
@@ -222,13 +239,53 @@ EDU_NUMBER_PATTERN = re.compile(
     re.IGNORECASE,
 )
 NOT_EVALUATED = "Strategist evaluation unavailable"
+_SMALL_NUMBERS = {
+    word: value
+    for value, word in enumerate(
+        "zero one two three four five six seven eight nine ten eleven twelve thirteen "
+        "fourteen fifteen sixteen seventeen eighteen nineteen".split()
+    )
+}
+_TENS = {word: (index + 2) * 10 for index, word in enumerate("twenty thirty forty fifty sixty seventy eighty ninety".split())}
+_NUMBER_WORD = "|".join([*_SMALL_NUMBERS, *_TENS, "hundred", "thousand"])
+_SPELLED_NUMBER = re.compile(rf"\b(?:{_NUMBER_WORD})(?:(?:\s+and\s+|[\s-]+)(?:{_NUMBER_WORD}))*\b", re.IGNORECASE)
+
+
+def _spelled_number_value(phrase: str) -> Optional[int]:
+    """Parse a phrase such as 'two hundred and thirty-one', or return None if it is not one number."""
+    total = current = 0
+    for word in re.findall(r"[a-z]+", phrase.lower()):
+        if word == "and":
+            continue
+        if word == "hundred":
+            current = max(current, 1) * 100
+        elif word == "thousand":
+            total += max(current, 1) * 1000
+            current = 0
+        else:
+            value = _TENS[word] if word in _TENS else _SMALL_NUMBERS[word]
+            if current % 100 and (value >= 10 or current % 10):
+                return None
+            current += value
+    return total + current
+
+
+def _digitize_number_words(text: str) -> str:
+    """Rewrite spelled numbers as digits so they share the source-number check."""
+
+    def replace(match: re.Match[str]) -> str:
+        value = _spelled_number_value(match.group(0))
+        # "one request" is usually ordinary language, while "one percent" is a claim.
+        is_claim = re.match(r"\s*(?:%|percent\b|times\b)", text[match.end():], re.IGNORECASE)
+        return match.group(0) if value is None or (value == 1 and not is_claim) else str(value)
+
+    return _SPELLED_NUMBER.sub(replace, text)
 
 
 def verify_source_numbers(script_text: str, source_material: str) -> list[str]:
-    """Return script numbers whose value is absent from the source.
-
-    shortcut: spelled-out numbers are not checked, add word-to-number parsing if they slip through.
-    """
+    """Return script numbers, written as digits or words, whose value is absent from the source."""
+    script_text = _digitize_number_words(script_text)
+    source_material = _digitize_number_words(source_material)
     source_values = {m.group(1).replace(",", "") for m in EDU_NUMBER_PATTERN.finditer(source_material)}
     unverified: list[str] = []
     for match in EDU_NUMBER_PATTERN.finditer(script_text):
@@ -718,8 +775,8 @@ class EducationTrackPlugin(TrackPlugin):
                 weights=active_weights,
                 gaming_inputs=gaming_inputs,
             )
-            raw_response = _invoke_llm_runner(
-                llm_runner, user_prompt, composed_system, role="strategist_critique"
+            raw_response = _invoke_after_draft(
+                llm_runner, user_prompt, composed_system, "strategist_critique", source_material
             )
             try:
                 parsed_json = self._extract_json(raw_response)
@@ -1075,8 +1132,8 @@ class EducationTrackPlugin(TrackPlugin):
                 weights=weights,
                 gaming_inputs=gaming_inputs,
             )
-            raw_response = _invoke_llm_runner(
-                llm_runner, user_prompt, composed_system, role="director"
+            raw_response = _invoke_after_draft(
+                llm_runner, user_prompt, composed_system, "director", source_material
             )
             try:
                 parsed_json = self._extract_json(raw_response)

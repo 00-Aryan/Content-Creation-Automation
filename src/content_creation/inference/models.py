@@ -36,6 +36,10 @@ class ProviderQuotaError(RuntimeError):
     """Raised when a provider's rate limit or free-tier quota stops generation."""
 
 
+class ProviderUnavailableError(RuntimeError):
+    """Raised when no configured model can produce a usable response."""
+
+
 def quota_error_message(error: ProviderError) -> str:
     """Build the operator-facing message for a 429 without exposing the raw payload."""
     raw = error.raw_error or ""

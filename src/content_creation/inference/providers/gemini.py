@@ -1,17 +1,19 @@
 """Gemini provider implementation."""
 
 import logging
+from typing import Optional
 
 from google import genai
-from google.genai import errors
+from google.genai import errors, types
 
 from content_creation.inference.models import ErrorCategory, ProviderError
+from content_creation.inference.models_config import ModelTier, load_models_config, resolve_model
 from content_creation.inference.providers.base import BaseProvider, InferenceResult
 
 logger = logging.getLogger(__name__)
 
 
-def _classify_client_error(e: errors.ClientError) -> ProviderError:
+def _classify_client_error(e: errors.APIError) -> ProviderError:
     """Normalize a Gemini ClientError into a structured ProviderError."""
     code = getattr(e, "code", None)
     if code == 429:
@@ -68,7 +70,7 @@ def _classify_generic_error(e: Exception) -> ProviderError:
     return ProviderError(
         message=str(e),
         retryable=False,
-        category=ErrorCategory.NETWORK if "connect" in str(e).lower() else ErrorCategory.UNKNOWN,
+        category=ErrorCategory.NETWORK if any(t in str(e).lower() for t in ("connect", "timed out", "timeout")) else ErrorCategory.UNKNOWN,
         raw_error=str(e),
     )
 
@@ -76,9 +78,10 @@ def _classify_generic_error(e: Exception) -> ProviderError:
 class GeminiProvider(BaseProvider):
     """Provider adapter for Google Gemini API (transport-only)."""
 
-    def __init__(self, api_key: str, model: str = "gemini-2.5-flash"):
-        self._client = genai.Client(api_key=api_key)
-        self._model = model
+    def __init__(self, api_key: str, model: Optional[str] = None):
+        timeout_ms = int(load_models_config().defaults["request_timeout_seconds"] * 1000)
+        self._client = genai.Client(api_key=api_key, http_options=types.HttpOptions(timeout=timeout_ms))
+        self._model = model or resolve_model(ModelTier.FAST_EXECUTION, require_live_key=True)
 
     @property
     def provider_name(self) -> str:
@@ -112,7 +115,7 @@ class GeminiProvider(BaseProvider):
                 duration_seconds=0.0,
                 success=True,
             )
-        except errors.ClientError as e:
+        except errors.APIError as e:
             provider_error = _classify_client_error(e)
             return InferenceResult(
                 text="",

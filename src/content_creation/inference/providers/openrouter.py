@@ -1,16 +1,17 @@
 """OpenRouter provider implementation."""
 
 import logging
+from typing import Optional
 
 import requests
 
 from content_creation.inference.models import ErrorCategory, ProviderError
+from content_creation.inference.models_config import load_models_config
 from content_creation.inference.providers.base import BaseProvider, InferenceResult
 
 logger = logging.getLogger(__name__)
 
 _API_URL = "https://openrouter.ai/api/v1/chat/completions"
-_DEFAULT_MODEL = "meta-llama/llama-3.1-8b-instruct:free"
 
 
 def _classify_http_error(status_code: int, body: str) -> ProviderError:
@@ -61,7 +62,7 @@ def _classify_generic_error(e: Exception) -> ProviderError:
     return ProviderError(
         message=str(e),
         retryable=False,
-        category=ErrorCategory.NETWORK if "connect" in str(e).lower() else ErrorCategory.UNKNOWN,
+        category=ErrorCategory.NETWORK if any(t in str(e).lower() for t in ("connect", "timed out", "timeout")) else ErrorCategory.UNKNOWN,
         raw_error=str(e),
     )
 
@@ -69,9 +70,9 @@ def _classify_generic_error(e: Exception) -> ProviderError:
 class OpenRouterProvider(BaseProvider):
     """Provider adapter for OpenRouter API (OpenAI-compatible)."""
 
-    def __init__(self, api_key: str, model: str = _DEFAULT_MODEL):
+    def __init__(self, api_key: str, model: Optional[str] = None):
         self._api_key = api_key
-        self._model = model
+        self._model = model or load_models_config().defaults["openrouter_free_models"][0]
 
     @property
     def provider_name(self) -> str:
@@ -98,7 +99,7 @@ class OpenRouterProvider(BaseProvider):
                     "model": self._model,
                     "messages": [{"role": "user", "content": prompt}],
                 },
-                timeout=60,
+                timeout=load_models_config().defaults["request_timeout_seconds"],
             )
 
             if resp.status_code != 200:
@@ -115,8 +116,24 @@ class OpenRouterProvider(BaseProvider):
                 )
 
             data = resp.json()
-            text = data["choices"][0]["message"]["content"].strip()
+            text = (data["choices"][0]["message"].get("content") or "").strip()
             text = text.removeprefix("```json").removesuffix("```").strip()
+            if not text:
+                # Some free reasoning models spend the whole budget and return no answer.
+                return InferenceResult(
+                    text="",
+                    provider=self.provider_name,
+                    model=self._model,
+                    retries=0,
+                    duration_seconds=0.0,
+                    success=False,
+                    error="OpenRouter returned an empty response",
+                    provider_error=ProviderError(
+                        message="OpenRouter returned an empty response",
+                        retryable=False,
+                        category=ErrorCategory.SERVER_ERROR,
+                    ),
+                )
             return InferenceResult(
                 text=text,
                 provider=self.provider_name,
@@ -126,7 +143,7 @@ class OpenRouterProvider(BaseProvider):
                 success=True,
             )
 
-        except (requests.RequestException, KeyError, IndexError) as e:
+        except (requests.RequestException, ValueError, KeyError, IndexError, AttributeError) as e:
             provider_error = _classify_generic_error(e)
             return InferenceResult(
                 text="",

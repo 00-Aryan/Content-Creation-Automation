@@ -299,53 +299,44 @@ def build_tiered_llm_runner(
 
     try:
         from content_creation.inference.manager import InferenceManager
-        from content_creation.inference.models_config import ModelTier, load_models_config
+        from content_creation.inference.models_config import ModelTier, load_models_config, resolve_model
 
         cfg = load_models_config(config_path)
-        deep_tier_cfg = cfg.tiers.get(ModelTier.DEEP_THINKING.value) or cfg.tiers.get("deep_thinking")
-        fast_tier_cfg = cfg.tiers.get(ModelTier.FAST_EXECUTION.value) or cfg.tiers.get("fast_execution")
+        deep_primary = resolve_model(ModelTier.DEEP_THINKING, require_live_key=True, config=cfg)
+        fast_primary = resolve_model(ModelTier.FAST_EXECUTION, require_live_key=True, config=cfg)
+        deep_fallback = cfg.tiers[ModelTier.DEEP_THINKING.value].fallback_model
+        fast_fallback = cfg.tiers[ModelTier.FAST_EXECUTION.value].fallback_model
 
-        deep_primary = deep_tier_cfg.primary_model if deep_tier_cfg else "gemini-3.1-pro-preview"
-        deep_fallback = deep_tier_cfg.fallback_model if deep_tier_cfg else "openrouter/anthropic/claude-3.5-sonnet"
-        fast_primary = fast_tier_cfg.primary_model if fast_tier_cfg else "gemini-2.5-flash"
-        fast_fallback = fast_tier_cfg.fallback_model if fast_tier_cfg else "openrouter/meta-llama/llama-3.3-70b-instruct"
+        def fallback_route(model: Optional[str], primary: str) -> Tuple[Optional[str], Optional[str], Optional[str]]:
+            """Route a configured fallback to the provider named by its model ID."""
+            if not model or model == primary:
+                return None, None, None
+            if model.startswith("openrouter/"):
+                if openrouter_key:
+                    return "openrouter", openrouter_key, model.removeprefix("openrouter/")
+                return None, None, None
+            return ("gemini", gemini_key, model) if gemini_key else (None, None, None)
 
-        if gemini_key:
-            provider = "gemini"
-            api_key = gemini_key
-            if openrouter_key:
-                fallback_prov = "openrouter"
-                fallback_key = openrouter_key
-                dm_fallback_model = deep_fallback
-                fm_fallback_model = fast_fallback
-            else:
-                fallback_prov = "gemini"
-                fallback_key = gemini_key
-                dm_fallback_model = "gemini-2.5-flash"
-                fm_fallback_model = "gemini-2.5-flash"
-        else:
-            provider = "openrouter"
-            api_key = openrouter_key
-            fallback_prov = None
-            fallback_key = None
-            dm_fallback_model = deep_fallback
-            fm_fallback_model = fast_fallback
+        provider = "gemini" if gemini_key else "openrouter"
+        api_key = gemini_key or openrouter_key
+        deep_route = fallback_route(deep_fallback, deep_primary)
+        fast_route = fallback_route(fast_fallback, fast_primary)
 
         dm = InferenceManager(
             api_key=api_key,
             provider=provider,
             model=deep_primary,
-            fallback=fallback_prov,
-            fallback_api_key=fallback_key,
-            fallback_model=dm_fallback_model,
+            fallback=deep_route[0],
+            fallback_api_key=deep_route[1],
+            fallback_model=deep_route[2],
         )
         fm = InferenceManager(
             api_key=api_key,
             provider=provider,
             model=fast_primary,
-            fallback=None if fm_fallback_model == fast_primary else fallback_prov,
-            fallback_api_key=fallback_key,
-            fallback_model=fm_fallback_model,
+            fallback=fast_route[0],
+            fallback_api_key=fast_route[1],
+            fallback_model=fast_route[2],
         )
         return TieredLLMRunner(deep_manager=dm, fast_manager=fm, used_fallback=False, fallback_reason=None)
     except Exception as exc:
@@ -1629,10 +1620,15 @@ class ServiceClient:
                 used_fallback = False
                 fallback_reason = None
             except Exception as exc:
-                from content_creation.inference.models import ProviderQuotaError
+                from content_creation.inference.models import ProviderQuotaError, ProviderUnavailableError
 
-                if isinstance(exc, ProviderQuotaError) and plugin_id != "gaming_esports":
-                    raise
+                if plugin_id != "gaming_esports":
+                    if isinstance(exc, ProviderQuotaError):
+                        raise
+                    logger.warning("Live generation failed for topic %s: %s", topic_id, exc)
+                    raise ProviderUnavailableError(
+                        "AI providers are busy or returned an unusable response. Your topic is saved. Try again."
+                    ) from exc
                 logger.warning(
                     "Live tiered runner failed for topic %s: %s. Falling back to deterministic generation.",
                     topic_id,

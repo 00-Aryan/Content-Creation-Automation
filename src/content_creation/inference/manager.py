@@ -6,6 +6,8 @@ from typing import Optional
 
 from content_creation.inference.cache import InferenceCache
 from content_creation.inference.health import HealthTracker
+from content_creation.inference.models import ErrorCategory
+from content_creation.inference.models_config import load_models_config
 from content_creation.inference.providers.base import BaseProvider, InferenceResult
 from content_creation.inference.providers.gemini import GeminiProvider
 from content_creation.inference.providers.openrouter import OpenRouterProvider
@@ -19,6 +21,7 @@ _PROVIDER_REGISTRY: dict[str, type[BaseProvider]] = {
 }
 
 _DEFAULT_PROVIDER = "gemini"
+_FAILOVER_CATEGORIES = {ErrorCategory.RATE_LIMIT, ErrorCategory.SERVER_ERROR, ErrorCategory.NETWORK}
 
 
 class InferenceManager:
@@ -64,6 +67,14 @@ class InferenceManager:
             self._fallback = self._build_provider(
                 fallback, fallback_api_key or api_key, fallback_model
             )
+        free_key = resolve_credential("OPENROUTER_API_KEY")
+        used_models = {self._provider.model_name, getattr(self._fallback, "model_name", None)}
+        free_models = load_models_config().defaults.get("openrouter_free_models", []) if free_key else []
+        self._free_providers = [
+            self._build_provider("openrouter", free_key, free_model)
+            for free_model in free_models
+            if free_model not in used_models
+        ]
         self._retry_manager = RetryManager()
         self._health = HealthTracker()
         self._cache = InferenceCache(cache_dir=cache_dir) if enable_cache else None
@@ -115,11 +126,14 @@ class InferenceManager:
                 f"[failover] provider={primary.provider_name} reason=cooldown "
                 f"fallback={self._fallback.provider_name}"
             )
-            return self._execute_with(self._fallback, prompt, task_type)
+            result = self._execute_with(self._fallback, prompt, task_type, retry=not self._free_providers)
+            return self._try_free_models(result, prompt, task_type)
 
         # Normal primary execution
-        # With a fallback ready, waiting on the primary only burns free-tier time.
-        result = self._execute_with(primary, prompt, task_type, retry=self._fallback is None)
+        # With another model ready, waiting on this one only burns free-tier time.
+        result = self._execute_with(
+            primary, prompt, task_type, retry=self._fallback is None and not self._free_providers
+        )
 
         # If primary failed and fallback is configured, attempt single-step failover
         if not result.success and self._fallback:
@@ -127,9 +141,20 @@ class InferenceManager:
                 f"[failover] provider={primary.provider_name} reason=retry_exhausted "
                 f"fallback={self._fallback.provider_name}"
             )
-            return self._execute_with(self._fallback, prompt, task_type)
+            result = self._execute_with(self._fallback, prompt, task_type, retry=not self._free_providers)
 
-        return result
+        return self._try_free_models(result, prompt, task_type)
+
+    def _try_free_models(self, failed: InferenceResult, prompt: str, task_type: str) -> InferenceResult:
+        """Try free models after quota or outage errors, preserving the original error if all fail."""
+        if failed.success or not failed.provider_error or failed.provider_error.category not in _FAILOVER_CATEGORIES:
+            return failed
+        for provider in self._free_providers:
+            logger.warning(f"[failover] provider=openrouter model={provider.model_name}")
+            result = self._execute_with(provider, prompt, task_type, retry=False)
+            if result.success and result.text.strip():
+                return result
+        return failed
 
     def _execute_with(
         self, provider: BaseProvider, prompt: str, task_type: str, retry: bool = True

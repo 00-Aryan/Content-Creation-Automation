@@ -19,7 +19,7 @@ from content_creation.evaluation.script_evaluator import (
     evaluate_deterministic_quality_gate,
     evaluate_script,
 )
-from content_creation.inference.models import ProviderQuotaError
+from content_creation.inference.models import ProviderQuotaError, ProviderUnavailableError
 from content_creation.inference.token_budget import (
     TokenBudgetExceededError,
     TokenBudgetGuard,
@@ -171,6 +171,8 @@ def generate_script(
         )
     except ProviderQuotaError as exc:
         raise HTTPException(status_code=status.HTTP_429_TOO_MANY_REQUESTS, detail=str(exc))
+    except ProviderUnavailableError as exc:
+        raise HTTPException(status_code=status.HTTP_503_SERVICE_UNAVAILABLE, detail=str(exc))
     except (KeyError, ValueError) as exc:
         logger.warning("Script generation validation failed for topic %s: %s", topic_id, exc)
         raise HTTPException(

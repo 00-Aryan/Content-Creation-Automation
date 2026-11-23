@@ -13,6 +13,7 @@ from content_creation.contracts.agency import (
     DomainPluginContract,
     EvaluationWeightsContract,
 )
+from content_creation.inference.models import ProviderUnavailableError
 from content_creation.inference.providers.base import InferenceResult
 from content_creation.models.topic import ScoredTopicItem, TopicCategory, TopicStatus
 from content_creation.tracks.education.models import (
@@ -261,7 +262,7 @@ def test_service_client_execute_creative_chain_offline_fallback(
 def test_service_client_execute_creative_chain_live_failure_fallback(
     service_env: Tuple[ServiceClient, ApplicationContext],
 ):
-    """Live LLM provider failure triggers clean fallback to deterministic chain with safe fallback_reason."""
+    """Live Education failure asks for a retry instead of presenting a template script."""
     client, ctx = service_env
 
     failing_mgr = MagicMock()
@@ -277,20 +278,12 @@ def test_service_client_execute_creative_chain_live_failure_fallback(
 
     runner = build_tiered_llm_runner(deep_manager=failing_mgr, fast_manager=failing_mgr)
 
-    result = client.execute_creative_chain(
-        topic_id="topic-tiered-live",
-        llm_runner=runner,
-        plugin_id="ai_engineering",
-    )
-
-    assert result.used_fallback is True
-    assert result.fallback_reason == "provider_unavailable"
-    assert result.plugin_id == "ai_engineering"
-
-    strat, writer, director = result.result
-    assert isinstance(strat, StrategistOutput)
-    assert isinstance(writer, WriterOutput)
-    assert isinstance(director, DirectorCueSheet)
+    with pytest.raises(ProviderUnavailableError, match="Try again"):
+        client.execute_creative_chain(
+            topic_id="topic-tiered-live",
+            llm_runner=runner,
+            plugin_id="ai_engineering",
+        )
 
 
 # ==============================================================================

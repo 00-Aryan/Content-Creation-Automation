@@ -11,6 +11,7 @@ import yaml  # type: ignore[import-untyped]
 logger = logging.getLogger(__name__)
 
 DEFAULT_CONFIG_PATH = Path("config") / "models.yaml"
+PROJECT_ROOT = Path(__file__).resolve().parents[3]
 
 
 class ModelTier(str, Enum):
@@ -43,69 +44,33 @@ class ModelsConfigFile(BaseModel):
     defaults: Dict[str, Any] = Field(default_factory=dict)
 
 
-def _get_built_in_default_config() -> ModelsConfigFile:
-    """Fallback in-memory configuration if config/models.yaml is absent."""
-    return ModelsConfigFile(
-        version="1.0",
-        tiers={
-            ModelTier.DEEP_THINKING.value: TierConfig(
-                description="Built-in deep thinking tier",
-                primary_model="gemini-2.5-pro",
-                fallback_model="openrouter/anthropic/claude-3.5-sonnet",
-                offline_fallback="mock-deep-thinking",
-                context_window=1048576,
-                max_output_tokens=8192,
-                temperature=0.7,
-                cost_per_1k_prompt_usd=0.00125,
-                cost_per_1k_completion_usd=0.005,
-                allowed_stages=["strategist", "writer", "critic", "synthesis"],
-            ),
-            ModelTier.FAST_EXECUTION.value: TierConfig(
-                description="Built-in fast execution tier",
-                primary_model="gemini-2.5-flash",
-                fallback_model="openrouter/meta-llama/llama-3.3-70b-instruct",
-                offline_fallback="mock-fast-execution",
-                context_window=1048576,
-                max_output_tokens=4096,
-                temperature=0.2,
-                cost_per_1k_prompt_usd=0.0001,
-                cost_per_1k_completion_usd=0.0004,
-                allowed_stages=["query_expansion", "research_extraction", "schema_repair", "formatting", "director"],
-            ),
-        },
-        defaults={"default_tier": "fast_execution", "enable_offline_mock_fallback": True},
-    )
-
-
 def load_models_config(config_path: Optional[Union[Path, str]] = None) -> ModelsConfigFile:
-    """Load tiered models configuration from YAML file with fallback to built-ins.
+    """Load config/models.yaml, the single source of truth for model names.
 
     Args:
         config_path: Optional explicit path to models.yaml.
 
     Returns:
         Validated ModelsConfigFile instance.
+
+    Raises:
+        ValueError: If the file is missing, invalid, or lacks a required tier.
     """
     path = Path(config_path) if config_path else DEFAULT_CONFIG_PATH
     if not path.is_absolute():
-        # Check relative to cwd or repo root if available
-        repo_root = os.environ.get("CONTENT_FACTORY_ROOT")
-        if repo_root:
-            cand = Path(repo_root) / path
-            if cand.exists():
-                path = cand
-
-    if not path.exists():
-        logger.warning("Models config file not found at %s. Using default configuration.", path)
-        return _get_built_in_default_config()
+        roots = [os.environ.get("CONTENT_FACTORY_ROOT"), Path.cwd(), PROJECT_ROOT]
+        path = next((Path(root) / path for root in roots if root and (Path(root) / path).exists()), path)
 
     try:
-        content = path.read_text(encoding="utf-8")
-        raw_data = yaml.safe_load(content) or {}
-        return ModelsConfigFile(**raw_data)
+        raw_data = yaml.safe_load(path.read_text(encoding="utf-8")) or {}
+        config = ModelsConfigFile(**raw_data)
     except Exception as ex:
-        logger.error("Failed to parse models config from %s: %s. Using default configuration.", path, ex)
-        return _get_built_in_default_config()
+        raise ValueError(f"Could not load model configuration from {path}: {ex}") from ex
+
+    missing = {tier.value for tier in ModelTier} - set(config.tiers)
+    if missing:
+        raise ValueError(f"Model configuration {path} is missing tiers: {sorted(missing)}")
+    return config
 
 
 def get_tier_for_stage(stage: str) -> ModelTier:
@@ -140,7 +105,7 @@ def resolve_model(
         config: Optional pre-loaded ModelsConfigFile.
 
     Returns:
-        Exact model string (e.g. 'gemini-2.5-pro', 'mock-deep-thinking').
+        Exact model string from an override or config/models.yaml.
     """
     if override_model and override_model.strip():
         return override_model.strip()
@@ -165,7 +130,7 @@ def resolve_model(
     tier_cfg = cfg.tiers.get(tier_key)
     if not tier_cfg:
         logger.warning("Tier '%s' not found in configuration. Defaulting to fast_execution.", tier_key)
-        tier_cfg = cfg.tiers.get(ModelTier.FAST_EXECUTION.value, _get_built_in_default_config().tiers["fast_execution"])
+        tier_cfg = cfg.tiers[ModelTier.FAST_EXECUTION.value]
 
     if require_live_key:
         return tier_cfg.primary_model
@@ -199,7 +164,7 @@ def estimate_cost_usd(
 
     if not tier_match:
         # Default to fast_execution tier pricing
-        tier_match = cfg.tiers.get(ModelTier.FAST_EXECUTION.value, _get_built_in_default_config().tiers["fast_execution"])
+        tier_match = cfg.tiers[ModelTier.FAST_EXECUTION.value]
 
     prompt_cost = (prompt_tokens / 1000.0) * tier_match.cost_per_1k_prompt_usd
     completion_cost = (completion_tokens / 1000.0) * tier_match.cost_per_1k_completion_usd
