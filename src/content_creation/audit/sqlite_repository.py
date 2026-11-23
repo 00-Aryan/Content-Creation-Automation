@@ -5,12 +5,14 @@ import logging
 import sqlite3
 import threading
 from datetime import datetime, timezone
-from typing import List, Optional
+from pathlib import Path
+from typing import Any, List, Optional, Union
 from uuid import UUID
 
 from content_creation.audit.models import AuditRecord, AuditActorType, AuditSource, AuditSeverity
 from content_creation.audit.repository import AuditRepository
 from content_creation.audit.schema import create_audit_schema
+from content_creation.platform.storage.database import create_connection, get_db_path
 
 logger = logging.getLogger(__name__)
 
@@ -22,24 +24,17 @@ class SQLiteAuditRepository(AuditRepository):
     Schema initialization is idempotent.
     """
 
-    def __init__(self, db_path: str) -> None:
-        self._db_path = db_path
+    def __init__(self, db_path: Optional[Union[str, Path]] = None) -> None:
+        self._db_path = str(db_path) if db_path is not None else str(get_db_path())
         self._local = threading.local()
         self._lock = threading.Lock()
         self._all_conns = []
         self._init_schema()
 
     def _get_conn(self) -> sqlite3.Connection:
-        """Get a thread-local SQLite connection."""
+        """Get a thread-local SQLite connection with canonical pragmas."""
         if not hasattr(self._local, "conn") or self._local.conn is None:
-            conn = sqlite3.connect(
-                self._db_path,
-                check_same_thread=False,
-                timeout=10.0,
-            )
-            conn.row_factory = sqlite3.Row
-            conn.execute("PRAGMA journal_mode=WAL")
-            conn.execute("PRAGMA busy_timeout=5000")
+            conn = create_connection(self._db_path)
             self._local.conn = conn
             with self._lock:
                 self._all_conns.append(conn)
@@ -63,29 +58,80 @@ class SQLiteAuditRepository(AuditRepository):
         if hasattr(self._local, "conn"):
             self._local.conn = None
 
-    def _row_to_record(self, row: sqlite3.Row) -> AuditRecord:
-        """Convert a SQLite row to an AuditRecord."""
+    def _row_to_record(self, row: Any) -> AuditRecord:
+        """Convert a SQLite row or tuple to an AuditRecord."""
+        if isinstance(row, sqlite3.Row) or hasattr(row, "keys"):
+            id_val = row["id"]
+            timestamp = row["timestamp"]
+            actor_type = row["actor_type"]
+            actor_id = row["actor_id"]
+            action_type = row["action_type"]
+            entity_type = row["entity_type"]
+            entity_id = row["entity_id"]
+            event_type = row["event_type"]
+            correlation_id = row["correlation_id"]
+            previous_state = row["previous_state"]
+            new_state = row["new_state"]
+            metadata_json = row["metadata_json"]
+            source = row["source"]
+            severity = row["severity"]
+        elif len(row) == 15:
+            (
+                _seq_id,
+                id_val,
+                timestamp,
+                actor_type,
+                actor_id,
+                action_type,
+                entity_type,
+                entity_id,
+                event_type,
+                correlation_id,
+                previous_state,
+                new_state,
+                metadata_json,
+                source,
+                severity,
+            ) = row
+        else:
+            (
+                id_val,
+                timestamp,
+                actor_type,
+                actor_id,
+                action_type,
+                entity_type,
+                entity_id,
+                event_type,
+                correlation_id,
+                previous_state,
+                new_state,
+                metadata_json,
+                source,
+                severity,
+            ) = row
+
         metadata = {}
         try:
-            metadata = json.loads(row["metadata_json"]) if row["metadata_json"] else {}
+            metadata = json.loads(metadata_json) if metadata_json else {}
         except (json.JSONDecodeError, TypeError):
             pass
 
         return AuditRecord(
-            audit_id=UUID(row["id"]),
-            timestamp=datetime.fromisoformat(row["timestamp"]),
-            actor_type=AuditActorType(row["actor_type"]),
-            actor_id=row["actor_id"],
-            action_type=row["action_type"],
-            entity_type=row["entity_type"],
-            entity_id=row["entity_id"],
-            event_type=row["event_type"],
-            correlation_id=row["correlation_id"],
-            previous_state=row["previous_state"],
-            new_state=row["new_state"],
+            audit_id=UUID(str(id_val)),
+            timestamp=datetime.fromisoformat(timestamp),
+            actor_type=AuditActorType(actor_type),
+            actor_id=actor_id,
+            action_type=action_type,
+            entity_type=entity_type,
+            entity_id=entity_id,
+            event_type=event_type,
+            correlation_id=correlation_id,
+            previous_state=previous_state,
+            new_state=new_state,
             metadata=metadata,
-            source=AuditSource(row["source"]),
-            severity=AuditSeverity(row["severity"]),
+            source=AuditSource(source),
+            severity=AuditSeverity(severity),
         )
 
     def create_record(self, record: AuditRecord) -> None:

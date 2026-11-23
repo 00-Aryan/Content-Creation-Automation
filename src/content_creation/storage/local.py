@@ -18,6 +18,7 @@ from content_creation.models.calendar import WeeklyCalendar
 from content_creation.models.dryrun import DryRunReport
 from content_creation.models.analytics import PostAnalytics
 from content_creation.models.review_history import ReviewHistoryEntry
+from content_creation.contracts.evidence import EvidenceBundleContract
 from content_creation.contracts.review import ReviewHistoryEntryContract
 from content_creation.contracts.score import TopicScoreContract
 from content_creation.models.topic import ScoredTopicItem, TopicItem
@@ -55,6 +56,7 @@ class LocalStorage:
         self.storyboards_dir = base_dir / "data" / "storyboards"
         self.review_history_dir = base_dir / "data" / "review_history"
         self.topic_scores_dir = base_dir / "data" / "topic_scores"
+        self.evidence_bundles_dir = base_dir / "data" / "evidence_bundles"
         self.logs_dir = base_dir / "data" / "logs"
 
         self._backend = LocalBackend(
@@ -65,7 +67,8 @@ class LocalStorage:
                 self.newsletters_dir, self.thumbnails_dir, self.manifests_dir,
                 self.calendars_dir, self.dryruns_dir, self.analytics_dir,
                 self.content_intelligence_dir, self.storyboards_dir,
-                self.review_history_dir, self.topic_scores_dir, self.logs_dir,
+                self.review_history_dir, self.topic_scores_dir,
+                self.evidence_bundles_dir, self.logs_dir,
             ],
         )
 
@@ -439,6 +442,43 @@ class LocalStorage:
         except Exception as e:
             logger.warning(f"Failed to load TopicScoreContract for {topic_id}: {e}")
             return None
+
+    def save_evidence_bundle(self, bundle: EvidenceBundleContract) -> Path:
+        """Save an EvidenceBundleContract to data/evidence_bundles/{topic_id}.json."""
+        file_path = self.evidence_bundles_dir / f"{bundle.topic_id}.json"
+        try:
+            with open(file_path, "w", encoding="utf-8") as f:
+                f.write(bundle.model_dump_json(indent=2))
+            return file_path
+        except Exception as e:
+            logger.error(f"Failed to save EvidenceBundle to {file_path}: {e}")
+            raise
+
+    def get_evidence_bundle(self, topic_id: str) -> Optional[EvidenceBundleContract]:
+        """Load an EvidenceBundleContract by topic ID."""
+        file_path = self.evidence_bundles_dir / f"{topic_id}.json"
+        if not file_path.exists():
+            return None
+        try:
+            data = self._read_json(file_path)
+            if isinstance(data, dict):
+                return EvidenceBundleContract(**data)
+            return None
+        except Exception as e:
+            logger.warning(f"Failed to load EvidenceBundle for {topic_id}: {e}")
+            return None
+
+    def list_evidence_bundles(self) -> List[EvidenceBundleContract]:
+        """List all saved EvidenceBundleContract objects."""
+        bundles = []
+        for file_path in self.evidence_bundles_dir.glob("*.json"):
+            try:
+                data = self._read_json(file_path)
+                if isinstance(data, dict):
+                    bundles.append(EvidenceBundleContract(**data))
+            except Exception as e:
+                logger.warning(f"Failed to load EvidenceBundle {file_path}: {e}")
+        return bundles
 
     def get_effective_review_status(
         self,

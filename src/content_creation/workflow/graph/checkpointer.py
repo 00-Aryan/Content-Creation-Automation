@@ -1,4 +1,9 @@
-"""Durable SqliteSaver checkpointer context and helpers for production LangGraph."""
+"""Durable SqliteSaver checkpointer context and helpers for production LangGraph.
+
+Dedicated checkpoint store: data/langgraph_checkpoints.sqlite.
+Kept strictly separate from the operational store (data/content_factory.db) as required by
+langgraph-checkpoint-sqlite to prevent checkpointer serialization conflicts.
+"""
 
 import sqlite3
 from contextlib import contextmanager
@@ -7,6 +12,7 @@ from typing import Any, Dict, Iterator, Optional, Union
 
 from langgraph.checkpoint.sqlite import SqliteSaver
 
+# Dedicated checkpoint store kept cleanly separate from operational content_factory.db
 DEFAULT_CHECKPOINT_DB = Path("data/langgraph_checkpoints.sqlite")
 
 
@@ -28,6 +34,7 @@ def configure_sqlite_connection(conn: sqlite3.Connection) -> None:
         conn.execute("PRAGMA journal_mode=WAL;")
         conn.execute("PRAGMA synchronous=NORMAL;")
         conn.execute("PRAGMA foreign_keys=ON;")
+        conn.execute("PRAGMA busy_timeout=5000;")
     except Exception:
         pass
 

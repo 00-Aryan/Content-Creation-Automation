@@ -7,6 +7,7 @@ import time
 from typing import List, Optional
 
 from content_creation.application.context import ApplicationContext
+from content_creation.deduplication.deduplicator import SemanticDeduplicator
 from content_creation.generation.brief import generate_brief
 from content_creation.inference.models import ErrorCategory, ProviderError
 from content_creation.models.brief import Brief
@@ -43,6 +44,7 @@ class BriefGenerationService:
         api_key: Optional[str] = None,
         rate_limit_delay: float = 5.0,
         topic_id: Optional[str] = None,
+        deduplicate: bool = True,
     ) -> BriefGenerationResult:
         """Generates briefs for top scored topics that don't have them yet."""
         scored_items = ctx.storage.list_scored()
@@ -59,6 +61,9 @@ class BriefGenerationService:
                 item for item in scored_items if item.status == TopicStatus.SCORED
             ]
             items_to_process.sort(key=lambda x: x.priority_score, reverse=True)
+            if deduplicate:
+                deduplicator = SemanticDeduplicator()
+                items_to_process = deduplicator.deduplicate_scored_items(items_to_process)
             items_to_process = items_to_process[:top_n]
 
         if not items_to_process:
@@ -84,6 +89,19 @@ class BriefGenerationService:
             if brief_file.exists():
                 skipped_count += 1
                 continue
+
+            # If item raw_text is thin (< 100 characters), check for EvidenceBundle enrichment
+            if len(getattr(item, "raw_text", "") or "") < 100:
+                try:
+                    if hasattr(ctx.storage, "get_evidence_bundle"):
+                        bundle = ctx.storage.get_evidence_bundle(item.id)
+                        if bundle:
+                            for snip in bundle.by_angle("primary_source"):
+                                if len(snip.snippet) >= 100:
+                                    item.raw_text = snip.snippet
+                                    break
+                except Exception as e:
+                    logger.debug("Evidence bundle lookup error for thin item %s: %s", item.id, e)
 
             try:
                 brief = generate_brief(item, ctx.prompt_registry, api_key)

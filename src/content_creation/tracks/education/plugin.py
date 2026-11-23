@@ -20,6 +20,7 @@ from content_creation.tracks.education.models import (
     WriterOutput,
     export_to_viral_reel_studio,
 )
+from content_creation.tracks.education.prompt_overlay import compose_overlay_prompt
 
 logger = logging.getLogger(__name__)
 
@@ -101,14 +102,38 @@ class EducationTrackPlugin(TrackPlugin):
 
         logger.info("Executing Education creative chain for topic: '%s'", topic.display_label)
 
+        evidence_bundle = kwargs.get("evidence_bundle")
+        operator_instruction = kwargs.get("operator_instruction")
+        voice_style_path = kwargs.get("voice_style_path")
+
         # 1. Run Role 1: Strategist
-        strategist_output = self._run_strategist(topic, llm_runner)
+        strategist_output = self._run_strategist(
+            topic,
+            llm_runner,
+            evidence_bundle=evidence_bundle,
+            operator_instruction=operator_instruction,
+            voice_style_path=voice_style_path,
+        )
 
         # 2. Run Role 2: Writer
-        writer_output = self._run_writer(topic, strategist_output, llm_runner)
+        writer_output = self._run_writer(
+            topic,
+            strategist_output,
+            llm_runner,
+            evidence_bundle=evidence_bundle,
+            operator_instruction=operator_instruction,
+            voice_style_path=voice_style_path,
+        )
 
         # 3. Run Role 3: Director
-        director_output = self._run_director(topic, writer_output, llm_runner)
+        director_output = self._run_director(
+            topic,
+            writer_output,
+            llm_runner,
+            evidence_bundle=evidence_bundle,
+            operator_instruction=operator_instruction,
+            voice_style_path=voice_style_path,
+        )
 
         return strategist_output, writer_output, director_output
 
@@ -116,6 +141,9 @@ class EducationTrackPlugin(TrackPlugin):
         self,
         topic: ProductionTopic,
         llm_runner: Optional[Callable[[str, str], str]],
+        evidence_bundle: Optional[Any] = None,
+        operator_instruction: Optional[str] = None,
+        voice_style_path: Optional[Any] = None,
     ) -> StrategistOutput:
         """Executes Role 1: Strategist to determine tension, angle, and 3-step hook."""
         prompt_template = self.get_prompt("strategist")
@@ -126,7 +154,14 @@ class EducationTrackPlugin(TrackPlugin):
         )
 
         if llm_runner:
-            raw_response = llm_runner(user_prompt, prompt_template)
+            composed_system = compose_overlay_prompt(
+                base_prompt=prompt_template,
+                voice_style_path=voice_style_path,
+                evidence_bundle=evidence_bundle,
+                operator_instruction=operator_instruction,
+                role="strategist",
+            )
+            raw_response = llm_runner(user_prompt, composed_system)
             parsed_json = self._extract_json(raw_response)
             return StrategistOutput(**parsed_json)
 
@@ -138,6 +173,9 @@ class EducationTrackPlugin(TrackPlugin):
         topic: ProductionTopic,
         strategist: StrategistOutput,
         llm_runner: Optional[Callable[[str, str], str]],
+        evidence_bundle: Optional[Any] = None,
+        operator_instruction: Optional[str] = None,
+        voice_style_path: Optional[Any] = None,
     ) -> WriterOutput:
         """Executes Role 2: Writer to produce the 35-55s spoken script."""
         prompt_template = self.get_prompt("writer")
@@ -147,17 +185,27 @@ class EducationTrackPlugin(TrackPlugin):
         )
 
         if llm_runner:
-            raw_response = llm_runner(user_prompt, prompt_template)
+            composed_system = compose_overlay_prompt(
+                base_prompt=prompt_template,
+                voice_style_path=voice_style_path,
+                evidence_bundle=evidence_bundle,
+                operator_instruction=operator_instruction,
+                role="writer",
+            )
+            raw_response = llm_runner(user_prompt, composed_system)
             parsed_json = self._extract_json(raw_response)
             return WriterOutput(**parsed_json)
 
-        return self._generate_fallback_writer(topic, strategist)
+        return self._generate_fallback_writer(topic, strategist, evidence_bundle=evidence_bundle)
 
     def _run_director(
         self,
         topic: ProductionTopic,
         writer: WriterOutput,
         llm_runner: Optional[Callable[[str, str], str]],
+        evidence_bundle: Optional[Any] = None,
+        operator_instruction: Optional[str] = None,
+        voice_style_path: Optional[Any] = None,
     ) -> DirectorCueSheet:
         """Executes Role 3: Director to produce the Production Cue Sheet."""
         prompt_template = self.get_prompt("director")
@@ -167,7 +215,14 @@ class EducationTrackPlugin(TrackPlugin):
         )
 
         if llm_runner:
-            raw_response = llm_runner(user_prompt, prompt_template)
+            composed_system = compose_overlay_prompt(
+                base_prompt=prompt_template,
+                voice_style_path=voice_style_path,
+                evidence_bundle=evidence_bundle,
+                operator_instruction=operator_instruction,
+                role="director",
+            )
+            raw_response = llm_runner(user_prompt, composed_system)
             parsed_json = self._extract_json(raw_response)
             return DirectorCueSheet(**parsed_json)
 
@@ -206,11 +261,17 @@ class EducationTrackPlugin(TrackPlugin):
         self,
         topic: ProductionTopic,
         strategist: StrategistOutput,
+        evidence_bundle: Optional[Any] = None,
     ) -> WriterOutput:
         """Deterministic fallback writer output for tests and offline execution."""
         hook = strategist.full_hook
+        citation = ""
+        if evidence_bundle and getattr(evidence_bundle, "items", None):
+            first_id = evidence_bundle.items[0].evidence_id
+            citation = f" [{first_id}]"
+
         body = (
-            f"Here is why: {strategist.common_belief} But in production, {strategist.contrarian_reality} "
+            f"Here is why: {strategist.common_belief} But in production{citation}, {strategist.contrarian_reality} "
             f"Think of it like a cache hierarchy in hardware. Instead of recalculating every weight, "
             f"you reuse intermediate activations. That simple shift is how {strategist.proof_hit}."
         )

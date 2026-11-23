@@ -1,0 +1,246 @@
+"""Pydantic request and response schemas for Content Creation Automation API."""
+
+from typing import Any, Dict, List, Optional
+from pydantic import BaseModel, Field
+
+
+class HealthResponse(BaseModel):
+    """Health check response schema."""
+
+    status: str = Field(default="healthy", description="Service health state")
+    service: str = Field(default="content-creation-api", description="Service identifier")
+    version: str = Field(default="0.1.0", description="API version")
+    timestamp: str = Field(description="ISO-8601 UTC timestamp")
+
+
+class WorkflowRunRequest(BaseModel):
+    """Request payload to initiate or advance Stages 3-7 LangGraph."""
+
+    topic_id: str = Field(description="Target topic identifier")
+    thread_id: Optional[str] = Field(default=None, description="Optional custom LangGraph thread_id")
+    active_formats: Optional[List[str]] = Field(
+        default=None,
+        description="Active asset formats to synthesize (defaults to ['short_video'])",
+    )
+    checkpoint_db: Optional[str] = Field(
+        default=None,
+        description="Optional custom SQLite checkpoint database path",
+    )
+
+
+class WorkflowRunResponse(BaseModel):
+    """Response payload following a Stages 3-7 LangGraph execution step."""
+
+    topic_id: str
+    thread_id: str
+    interrupted: bool = Field(description="Whether graph execution paused at an interrupt gate")
+    current_stage: str = Field(description="Current stage or node identifier")
+    pending_interrupt: Optional[Dict[str, Any]] = Field(
+        default=None,
+        description="Payload presented at the interrupt gate (e.g. stage5_approval or stage7_review)",
+    )
+    manifest_ready: bool = Field(default=False, description="Whether all assets and manifest are finalized")
+    generated_assets_count: int = Field(default=0, description="Total synthesized asset count in state")
+    active_formats: List[str] = Field(default_factory=list, description="Active asset formats")
+    elapsed_seconds: float = Field(default=0.0, description="Execution elapsed time in seconds")
+
+
+class WorkflowStateResponse(BaseModel):
+    """Response payload detailing the checkpointed state of a workflow thread."""
+
+    thread_id: str
+    topic_id: Optional[str] = None
+    current_stage: str = Field(description="Current stage or completion status")
+    is_interrupted: bool = Field(description="Whether the thread is currently paused at a gate")
+    pending_interrupt: Optional[Dict[str, Any]] = Field(
+        default=None,
+        description="Active interrupt gate payload if paused",
+    )
+    manifest_ready: bool = Field(default=False, description="Whether manifest preparation is complete")
+    review_verdict: Optional[str] = Field(default=None, description="Stage 7 review verdict if reached")
+    revision_count: int = Field(default=0, description="Number of revisions executed")
+    active_formats: List[str] = Field(default_factory=list)
+    generated_asset_types: List[str] = Field(default_factory=list)
+
+
+class WorkflowResumeRequest(BaseModel):
+    """Request payload to resume an interrupted LangGraph execution gate."""
+
+    topic_id: Optional[str] = Field(default=None, description="Topic ID (or resolved from thread_id)")
+    thread_id: Optional[str] = Field(default=None, description="LangGraph thread_id")
+    decision: Dict[str, Any] = Field(
+        default_factory=lambda: {"action": "approve"},
+        description="Resume payload (e.g. {'approved': True} for stage5 or {'action': 'approve'} for stage7)",
+    )
+    feedback: Optional[str] = Field(default=None, description="Optional revision feedback or instructions")
+    active_formats: Optional[List[str]] = Field(default=None, description="Optional updated active formats")
+    checkpoint_db: Optional[str] = Field(default=None, description="Optional custom checkpoint DB path")
+
+
+class WorkflowResumeResponse(BaseModel):
+    """Response payload after resuming an interrupted LangGraph gate."""
+
+    topic_id: str
+    thread_id: str
+    interrupted: bool
+    current_stage: str
+    pending_interrupt: Optional[Dict[str, Any]] = None
+    manifest_ready: bool = False
+    review_history_count: int = 0
+    elapsed_seconds: float = 0.0
+
+
+class EvidenceSourceItem(BaseModel):
+    """Compact verified evidence source item attached from research/query expansion."""
+
+    evidence_id: str = Field(description="Unique evidence identifier, e.g. ev_arxiv_1")
+    title: Optional[str] = Field(default=None, description="Source paper or article title")
+    url: Optional[str] = Field(default=None, description="Source URL or canonical link")
+    angle_tag: str = Field(default="primary_source", description="Research angle or focus")
+    snippet: str = Field(description="Key verified excerpt or metric")
+
+
+class QualityGateSummary(BaseModel):
+    """Clean plain-language summary of 0-token deterministic quality and safety checks."""
+
+    passed: bool = Field(description="Whether script passed all deterministic checks")
+    cliche_warnings: List[str] = Field(default_factory=list, description="Banned AI clichés detected")
+    invalid_citations: List[str] = Field(default_factory=list, description="Citations not found in evidence bundle")
+    duration_seconds: float = Field(description="Estimated spoken duration in seconds")
+    word_count: int = Field(description="Spoken word count")
+    pacing_status: str = Field(default="Good", description="Pacing status (e.g. Good, Too Fast, Too Slow)")
+    has_forbidden_cta: bool = Field(default=False, description="Whether carousel/swipe CTA was detected")
+    failure_reasons: List[str] = Field(default_factory=list, description="Human-readable check failures if any")
+
+
+class ScriptGenerateRequest(BaseModel):
+    """Request payload to execute video-script creative chain or refine existing draft."""
+
+    topic_id: str = Field(description="Target topic identifier to transform into video script")
+    instruction: Optional[str] = Field(
+        default=None,
+        description="Optional AI refinement prompt, e.g. 'Make the hook punchier'",
+    )
+    current_script: Optional[str] = Field(default=None, description="Current script text to refine")
+    current_hook: Optional[str] = Field(default=None, description="Current hook sentence to refine")
+    current_cta: Optional[str] = Field(default=None, description="Current CTA to refine")
+    current_visual_hook: Optional[str] = Field(default=None, description="Current visual hook to refine")
+
+
+class ScriptGenerateResponse(BaseModel):
+    """Response payload containing generated video script artifacts."""
+
+    topic_id: str
+    hook: str = Field(description="Spoken hook sentence")
+    script_text: str = Field(description="Complete spoken video script")
+    cta: str = Field(description="Video-native Call to Action (no carousel copy)")
+    estimated_duration_sec: int = Field(description="Estimated spoken duration in seconds")
+    opening_visual_hook: str = Field(description="Short 3-5 word opening visual text cue")
+    scenes_count: int = Field(description="Number of director storyboard scenes")
+    word_count: int = Field(description="Spoken body word count")
+    elapsed_seconds: float = 0.0
+    evidence_sources: List[EvidenceSourceItem] = Field(
+        default_factory=list,
+        description="Attached evidence items from research",
+    )
+    quality_gate: Optional[QualityGateSummary] = Field(
+        default=None,
+        description="Deterministic quality gate summary",
+    )
+
+
+class ScriptEvaluateRequest(BaseModel):
+    """Request payload for script quality and groundedness evaluation."""
+
+    topic_id: Optional[str] = Field(
+        default=None,
+        description="Optional topic ID to automatically fetch persisted script, brief, and source context",
+    )
+    script_text: Optional[str] = Field(
+        default=None,
+        description="Optional raw or spoken script text (required if topic_id is omitted)",
+    )
+    source_text: Optional[str] = Field(
+        default=None,
+        description="Grounding context (e.g. paper abstract, notes, or brief summary)",
+    )
+    cta_text: Optional[str] = Field(
+        default=None,
+        description="Call to action text to audit for forbidden carousel copy",
+    )
+    claims: Optional[List[str]] = Field(
+        default=None,
+        description="List of factual claims to verify against source context",
+    )
+    use_llm: bool = Field(
+        default=False,
+        description="Whether to execute on-demand LLM faithfulness check in addition to deterministic rules",
+    )
+
+
+class ScriptEvaluateResponse(BaseModel):
+    """Response payload containing deterministic and on-demand script evaluation metrics."""
+
+    word_count: int
+    estimated_speaking_seconds: float
+    opening_sentence_length_words: int
+    average_sentence_length_words: float
+    has_forbidden_carousel_cta: bool
+    forbidden_cta_matches: List[str] = Field(default_factory=list)
+    overlap_score: float
+    claims_supported_ratio: float
+    groundedness_passed: bool
+    latency_ms: float
+    llm_faithfulness_score: Optional[float] = None
+    llm_faithfulness_rationale: Optional[str] = None
+    has_banned_cliches: bool = False
+    banned_cliches_found: List[str] = Field(default_factory=list)
+    has_invalid_citations: bool = False
+    invalid_evidence_citations: List[str] = Field(default_factory=list)
+    valid_evidence_citations: List[str] = Field(default_factory=list)
+    passed_deterministic_gate: bool = True
+    deterministic_gate_failures: List[str] = Field(default_factory=list)
+    evidence_sources: List[EvidenceSourceItem] = Field(
+        default_factory=list,
+        description="Attached evidence items from research",
+    )
+    quality_gate: Optional[QualityGateSummary] = Field(
+        default=None,
+        description="Deterministic quality gate summary",
+    )
+
+
+class ErrorDetail(BaseModel):
+    """Standardized error response body."""
+
+    detail: str
+    error_type: str
+
+
+class TopicItemSchema(BaseModel):
+    """Normalized topic schema for topic selection screens."""
+
+    id: str
+    title: str
+    source: str = "manual"
+    url: Optional[str] = None
+    category: Optional[str] = None
+    excerpt: Optional[str] = None
+    priority_score: Optional[float] = None
+    status: Optional[str] = None
+
+
+class ManualTopicRequest(BaseModel):
+    """Request payload to manually ingest a candidate topic."""
+
+    title: str = Field(description="Topic title")
+    raw_text: str = Field(description="Raw context, paper excerpt, or technical notes")
+    url: Optional[str] = Field(default=None, description="Source URL or reference link")
+    category: Optional[str] = Field(default="concept", description="Topic category (concept, paper, release, tool)")
+
+
+class SelectTopicRequest(BaseModel):
+    """Request payload for single-topic selection."""
+
+    topic_id: str = Field(description="The unique ID of the single selected topic")
+

@@ -5,12 +5,14 @@ import logging
 import sqlite3
 import threading
 from datetime import datetime, timezone
-from typing import List, Optional
+from pathlib import Path
+from typing import Any, List, Optional, Union
 from uuid import UUID
 
 from content_creation.events.store.models import EventRecord
 from content_creation.events.store.repository import EventRepository
 from content_creation.events.store.schema import create_event_store_schema
+from content_creation.platform.storage.database import create_connection, get_db_path
 
 logger = logging.getLogger(__name__)
 
@@ -22,25 +24,18 @@ class SQLiteEventRepository(EventRepository):
     Schema initialization is idempotent.
     """
 
-    def __init__(self, db_path: str) -> None:
-        self._db_path = db_path
+    def __init__(self, db_path: Optional[Union[str, Path]] = None) -> None:
+        self._db_path = str(db_path) if db_path is not None else str(get_db_path())
         self._local = threading.local()
         self._lock = threading.Lock()
         self._all_conns: List[sqlite3.Connection] = []
         self._init_schema()
 
     def _get_conn(self) -> sqlite3.Connection:
-        """Get a thread-local SQLite connection."""
+        """Get a thread-local SQLite connection with canonical pragmas."""
         conn: Optional[sqlite3.Connection] = getattr(self._local, "conn", None)
         if conn is None:
-            conn = sqlite3.connect(
-                self._db_path,
-                check_same_thread=False,
-                timeout=10.0,
-            )
-            conn.row_factory = sqlite3.Row
-            conn.execute("PRAGMA journal_mode=WAL")
-            conn.execute("PRAGMA busy_timeout=5000")
+            conn = create_connection(self._db_path)
             self._local.conn = conn
             with self._lock:
                 self._all_conns.append(conn)
@@ -64,19 +59,58 @@ class SQLiteEventRepository(EventRepository):
         if hasattr(self._local, "conn"):
             self._local.conn = None
 
-    def _row_to_record(self, row: sqlite3.Row) -> EventRecord:
-        """Convert a SQLite row to an EventRecord."""
+    def _row_to_record(self, row: Any) -> EventRecord:
+        """Convert a SQLite row or tuple to an EventRecord."""
+        if isinstance(row, sqlite3.Row) or hasattr(row, "keys"):
+            id_val = row["id"]
+            event_name = row["event_name"]
+            category = row["category"]
+            source = row["source"]
+            correlation_id = row["correlation_id"]
+            entity_type = row["entity_type"]
+            entity_id = row["entity_id"]
+            payload_json = row["payload_json"]
+            created_at = row["created_at"]
+            version = row["version"]
+        elif len(row) == 11:
+            (
+                _seq_id,
+                id_val,
+                event_name,
+                category,
+                source,
+                correlation_id,
+                entity_type,
+                entity_id,
+                payload_json,
+                created_at,
+                version,
+            ) = row
+        else:
+            (
+                id_val,
+                event_name,
+                category,
+                source,
+                correlation_id,
+                entity_type,
+                entity_id,
+                payload_json,
+                created_at,
+                version,
+            ) = row
+
         return EventRecord(
-            event_id=UUID(row["id"]),
-            event_name=row["event_name"],
-            category=row["category"],
-            source=row["source"],
-            correlation_id=row["correlation_id"],
-            entity_type=row["entity_type"],
-            entity_id=row["entity_id"],
-            payload_json=row["payload_json"],
-            created_at=datetime.fromisoformat(row["created_at"]),
-            version=row["version"],
+            event_id=UUID(str(id_val)),
+            event_name=event_name,
+            category=category,
+            source=source,
+            correlation_id=correlation_id,
+            entity_type=entity_type,
+            entity_id=entity_id,
+            payload_json=payload_json,
+            created_at=datetime.fromisoformat(created_at),
+            version=version,
         )
 
     def save_event(self, record: EventRecord) -> None:

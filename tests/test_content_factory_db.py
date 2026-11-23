@@ -501,3 +501,300 @@ class TestMultiSubsystemIntegrityConstraints:
         finally:
             conn.close()
 
+
+class TestAutoincrementMonotonicSequences:
+    """Verify AUTOINCREMENT sequence IDs guarantee strict monotonic ordering across operational tables."""
+
+    def test_all_operational_tables_have_autoincrement_primary_key(self, tmp_path: Path) -> None:
+        """Verify jobs, locks, events, notifications, metrics, audit have seq_id AUTOINCREMENT."""
+        db_file = tmp_path / "data" / "content_factory.db"
+        init_content_factory_db(db_file)
+
+        conn = create_connection(db_file)
+        try:
+            operational_tables = ["jobs", "locks", "events", "notifications", "metrics", "audit"]
+            for table in operational_tables:
+                sql_row = conn.execute(
+                    "SELECT sql FROM sqlite_master WHERE type='table' AND name = ?;",
+                    (table,),
+                ).fetchone()
+                assert sql_row is not None, f"Table {table} not found in sqlite_master"
+                sql = sql_row[0].upper()
+                assert "SEQ_ID INTEGER PRIMARY KEY AUTOINCREMENT" in sql, (
+                    f"Table {table} does not contain 'seq_id INTEGER PRIMARY KEY AUTOINCREMENT': {sql}"
+                )
+
+                # Verify column order has seq_id at index 0
+                cols = [c[1] for c in conn.execute(f"PRAGMA table_info({table});").fetchall()]
+                assert cols[0] == "seq_id", f"Table {table} does not have seq_id as first column: {cols}"
+        finally:
+            conn.close()
+
+    def test_rapid_operational_writes_produce_strictly_monotonic_seq_ids(self, tmp_path: Path) -> None:
+        """Verify rapid writes with identical timestamp produce strictly increasing seq_id without collisions."""
+        db_file = tmp_path / "data" / "content_factory.db"
+        init_content_factory_db(db_file)
+
+        conn = create_connection(db_file)
+        try:
+            # Fixed wall-clock timestamp simulating Windows 15.6ms clock granularity tie
+            fixed_ts = "2026-11-23T11:00:00.000000+00:00"
+
+            # Insert 5 events with identical timestamp
+            for i in range(5):
+                conn.execute(
+                    """INSERT INTO events (id, event_name, category, source, correlation_id, created_at)
+                       VALUES (?, ?, ?, ?, ?, ?);""",
+                    (str(uuid4()), f"rapid_event_{i}", "workflow", "test", "c-1", fixed_ts),
+                )
+
+            # Insert 5 metrics with identical timestamp
+            for i in range(5):
+                conn.execute(
+                    """INSERT INTO metrics (id, metric_name, metric_type, value, created_at)
+                       VALUES (?, ?, ?, ?, ?);""",
+                    (str(uuid4()), f"rapid_metric_{i}", "counter", float(i), fixed_ts),
+                )
+
+            # Insert 5 audit records with identical timestamp
+            for i in range(5):
+                conn.execute(
+                    """INSERT INTO audit (id, timestamp, actor_type, actor_id, action_type, correlation_id)
+                       VALUES (?, ?, ?, ?, ?, ?);""",
+                    (str(uuid4()), fixed_ts, "system", "worker", f"action_{i}", "c-1"),
+                )
+
+            # Insert 5 jobs with identical timestamp
+            for i in range(5):
+                conn.execute(
+                    """INSERT INTO jobs (job_id, job_type, status, action_id, operator_id, target_type, target_id, payload_json, created_at, correlation_id)
+                       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?);""",
+                    (str(uuid4()), f"job_type_{i}", "QUEUED", f"act_{i}", "op", "topic", "t1", "{}", fixed_ts, "c-1"),
+                )
+            conn.commit()
+
+            # Verify seq_ids are strictly 1, 2, 3, 4, 5
+            for table in ("events", "metrics", "audit", "jobs"):
+                seq_ids = [
+                    row["seq_id"]
+                    for row in conn.execute(f"SELECT seq_id FROM {table} ORDER BY seq_id ASC;").fetchall()
+                ]
+                assert seq_ids == [1, 2, 3, 4, 5], f"Table {table} expected [1, 2, 3, 4, 5], got {seq_ids}"
+
+            # Verify sqlite_sequence tracks the autoincrement counters
+            seq_rows = conn.execute("SELECT name, seq FROM sqlite_sequence;").fetchall()
+            seq_map = {row["name"]: row["seq"] for row in seq_rows}
+            for table in ("events", "metrics", "audit", "jobs"):
+                assert seq_map.get(table) == 5, f"sqlite_sequence for {table} expected 5, got {seq_map.get(table)}"
+        finally:
+            conn.close()
+
+
+class TestConsolidatedOperationalPersistence:
+    """Verify operational writes land in data/content_factory.db and avoid creating legacy .db files."""
+
+    def test_operational_writes_land_in_single_content_factory_db(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """Verify events, metrics, audit, and jobs all write to content_factory.db and zero legacy db files exist."""
+        data_dir = tmp_path / "data"
+        data_dir.mkdir(parents=True, exist_ok=True)
+        cf_db_path = data_dir / "content_factory.db"
+
+        monkeypatch.setenv("CONTENT_FACTORY_DB_PATH", str(cf_db_path))
+        init_content_factory_db(cf_db_path)
+
+        from content_creation.audit.models import AuditActorType, AuditRecord, AuditSeverity, AuditSource
+        from content_creation.audit.sqlite_repository import SQLiteAuditRepository
+        from content_creation.events.store.models import EventRecord
+        from content_creation.events.store.sqlite_repository import SQLiteEventRepository
+        from content_creation.jobs.models import Job, JobStatus
+        from content_creation.jobs.sqlite_repository import SQLiteJobRepository
+        from content_creation.metrics.models import MetricRecord, MetricType
+        from content_creation.metrics.sqlite_repository import SQLiteMetricRepository
+
+        # Instantiate repositories defaulting to canonical DB
+        event_repo = SQLiteEventRepository(cf_db_path)
+        metric_repo = SQLiteMetricRepository(cf_db_path)
+        audit_repo = SQLiteAuditRepository(cf_db_path)
+        job_conn = create_connection(cf_db_path)
+        job_repo = SQLiteJobRepository(job_conn)
+
+        now = datetime.now(timezone.utc)
+        corr_id = f"corr-{uuid4().hex[:8]}"
+
+        try:
+            # 1. Write Event
+            event_id = uuid4()
+            event_repo.save_event(
+                EventRecord(
+                    event_id=event_id,
+                    event_name="topic_scored",
+                    category="workflow",
+                    source="pipeline",
+                    correlation_id=corr_id,
+                    entity_type="topic",
+                    entity_id="t-100",
+                    payload_json="{}",
+                    created_at=now,
+                )
+            )
+
+            # 2. Write Metric
+            metric_id = uuid4()
+            metric_repo.save_metric(
+                MetricRecord(
+                    metric_id=metric_id,
+                    metric_name="score_duration_ms",
+                    metric_type=MetricType.GAUGE,
+                    value=42.0,
+                    timestamp=now,
+                    entity_type="topic",
+                    entity_id="t-100",
+                    dimensions={"source": "test"},
+                )
+            )
+
+            # 3. Write Audit
+            audit_id = uuid4()
+            audit_repo.create_record(
+                AuditRecord(
+                    audit_id=audit_id,
+                    timestamp=now,
+                    actor_type=AuditActorType.SYSTEM,
+                    actor_id="test_runner",
+                    action_type="score_topic",
+                    entity_type="topic",
+                    entity_id="t-100",
+                    event_type="topic_scored",
+                    correlation_id=corr_id,
+                    previous_state="COLLECTED",
+                    new_state="SCORED",
+                    metadata={},
+                    source=AuditSource.WORKFLOW,
+                    severity=AuditSeverity.INFO,
+                )
+            )
+
+            # 4. Write Job
+            job_id = uuid4()
+            job_repo.create_job(
+                Job(
+                    job_id=job_id,
+                    job_type="score_topics",
+                    status=JobStatus.QUEUED,
+                    priority=50,
+                    operator_id="test_runner",
+                    target_type="topic",
+                    target_id="t-100",
+                    payload={},
+                    correlation_id=corr_id,
+                    created_at=now,
+                )
+            )
+
+            # Read back through direct query to content_factory.db
+            verify_conn = create_connection(cf_db_path)
+            try:
+                ev_count = verify_conn.execute("SELECT COUNT(*) FROM events WHERE id = ?;", (str(event_id),)).fetchone()[0]
+                assert ev_count == 1
+
+                met_count = verify_conn.execute("SELECT COUNT(*) FROM metrics WHERE id = ?;", (str(metric_id),)).fetchone()[0]
+                assert met_count == 1
+
+                aud_count = verify_conn.execute("SELECT COUNT(*) FROM audit WHERE id = ?;", (str(audit_id),)).fetchone()[0]
+                assert aud_count == 1
+
+                jb_count = verify_conn.execute("SELECT COUNT(*) FROM jobs WHERE job_id = ?;", (str(job_id),)).fetchone()[0]
+                assert jb_count == 1
+            finally:
+                verify_conn.close()
+
+            # Verify that NO legacy discrete files were created in data_dir
+            legacy_names = ["events.db", "metrics.db", "audit.db", "jobs.db", "notifications.db", "locks.db"]
+            for leg in legacy_names:
+                assert not (data_dir / leg).exists(), f"Legacy file {leg} should not exist in {data_dir}"
+
+        finally:
+            event_repo.close()
+            metric_repo.close()
+            audit_repo.close()
+            job_repo.close()
+            job_conn.close()
+
+    def test_schema_migration_preserves_existing_legacy_table_data(self, tmp_path: Path) -> None:
+        """Verify legacy tables without seq_id are safely migrated to include seq_id without data loss."""
+        db_file = tmp_path / "data" / "legacy_test.db"
+        db_file.parent.mkdir(parents=True, exist_ok=True)
+
+        raw_conn = sqlite3.connect(str(db_file))
+        now_iso = datetime.now(timezone.utc).isoformat()
+        try:
+            # Create old schema table without seq_id
+            raw_conn.execute(
+                """
+                CREATE TABLE events (
+                    id TEXT PRIMARY KEY,
+                    event_name TEXT NOT NULL,
+                    category TEXT NOT NULL,
+                    source TEXT NOT NULL,
+                    correlation_id TEXT NOT NULL DEFAULT '',
+                    entity_type TEXT NOT NULL DEFAULT '',
+                    entity_id TEXT NOT NULL DEFAULT '',
+                    payload_json TEXT NOT NULL DEFAULT '{}',
+                    created_at TEXT NOT NULL,
+                    version INTEGER NOT NULL DEFAULT 1
+                );
+                """
+            )
+            raw_conn.execute(
+                """
+                INSERT INTO events (id, event_name, category, source, correlation_id, created_at)
+                VALUES ('legacy-ev-1', 'topic_created', 'workflow', 'collector', 'c-1', ?);
+                """,
+                (now_iso,),
+            )
+            raw_conn.commit()
+        finally:
+            raw_conn.close()
+
+        # Run init_content_factory_db on the legacy database
+        init_content_factory_db(db_file)
+
+        # Verify seq_id column is present and data was preserved
+        verify_conn = create_connection(db_file)
+        try:
+            cols = [c[1] for c in verify_conn.execute("PRAGMA table_info(events);").fetchall()]
+            assert "seq_id" in cols
+
+            row = verify_conn.execute("SELECT * FROM events WHERE id = 'legacy-ev-1';").fetchone()
+            assert row is not None
+            assert row["event_name"] == "topic_created"
+            assert row["seq_id"] == 1
+        finally:
+            verify_conn.close()
+
+
+class TestCanonicalStorageModuleInterface:
+    """Verify content_creation.storage.sqlite_db provides the canonical module contract."""
+
+    def test_storage_sqlite_db_exports_all_canonical_functions(self) -> None:
+        """Verify storage.sqlite_db exports get_db_path, create_connection, init_content_factory_db."""
+        import content_creation.storage.sqlite_db as s_db
+
+        assert callable(s_db.get_db_path)
+        assert callable(s_db.create_connection)
+        assert callable(s_db.configure_connection)
+        assert callable(s_db.init_content_factory_db)
+        assert hasattr(s_db, "DEFAULT_DB_REL_PATH")
+
+    def test_platform_database_reexports_match_storage_sqlite_db(self) -> None:
+        """Verify platform.storage.database aliases storage.sqlite_db functions directly."""
+        import content_creation.platform.storage.database as p_db
+        import content_creation.storage.sqlite_db as s_db
+
+        assert p_db.get_db_path is s_db.get_db_path
+        assert p_db.create_connection is s_db.create_connection
+        assert p_db.init_content_factory_db is s_db.init_content_factory_db
+        assert p_db.configure_connection is s_db.configure_connection
+

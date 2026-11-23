@@ -7,6 +7,7 @@ and returns structured ActionExecutionResult payloads.
 """
 
 import logging
+from pathlib import Path
 import time
 from enum import Enum
 from typing import Any, Dict, List, Optional
@@ -766,7 +767,8 @@ class WorkflowActionExecutor:
             from content_creation.contracts.score import TopicScoreContract
 
             topic_id = target_artifact_id
-            db_path = payload.get("checkpoint_db") or (ctx.data_dir / "data" / "langgraph_checkpoints.sqlite")
+            base_dir = getattr(ctx, "base_dir", Path("."))
+            db_path = payload.get("checkpoint_db") or (base_dir / "data" / "langgraph_checkpoints.sqlite")
             saver = create_sqlite_saver(db_path)
             graph = build_production_graph(checkpointer=saver)
             cfg = get_thread_config(topic_id)
@@ -788,12 +790,7 @@ class WorkflowActionExecutor:
             
             score_contract = None
             if scored:
-                score_contract = TopicScoreContract(
-                    topic_id=topic_id,
-                    composite_score=scored.priority_score,
-                    decision="scored",
-                    rules_fired=getattr(scored, "scoring_rules_fired", []) or [],
-                )
+                score_contract = TopicScoreContract.from_scored_topic_item(scored)
 
             active_formats = payload.get("active_formats") or ["short_video"]
 
@@ -822,7 +819,8 @@ class WorkflowActionExecutor:
             from content_creation.workflow.graph.checkpointer import get_thread_config, create_sqlite_saver
 
             topic_id = target_artifact_id
-            db_path = payload.get("checkpoint_db") or (ctx.data_dir / "data" / "langgraph_checkpoints.sqlite")
+            base_dir = getattr(ctx, "base_dir", Path("."))
+            db_path = payload.get("checkpoint_db") or (base_dir / "data" / "langgraph_checkpoints.sqlite")
             saver = create_sqlite_saver(db_path)
             graph = build_production_graph(checkpointer=saver)
             cfg = get_thread_config(topic_id)

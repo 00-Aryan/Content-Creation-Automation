@@ -6,6 +6,7 @@ from pydantic import BaseModel, Field
 
 from content_creation.contracts.topic import TopicItemContract
 from content_creation.contracts.score import TopicScoreContract
+from content_creation.contracts.evidence import EvidenceBundleContract
 from content_creation.contracts.brief import BriefContract
 from content_creation.contracts.content_intelligence import ContentIntelligenceContract
 from content_creation.contracts.storyboard import FormatPlan, StoryboardContract
@@ -47,6 +48,7 @@ class ProductionGraphState(TypedDict, total=False):
     topic_id: str
     topic_item: Optional[TopicItemContract]
     topic_score: Optional[TopicScoreContract]
+    evidence_bundle: Optional[EvidenceBundleContract]
 
     # Stage 3 Synthesis & Critic Loop
     brief: Optional[BriefContract]

@@ -28,6 +28,8 @@ LANE_RULES: Dict[str, Dict[str, Set[str]]] = {
             "content_creation.scoring",
             "content_creation.collectors",
             "content_creation.workflow",
+            "content_creation.api",
+            "fastapi",
         },
     },
     "Lane 1: Ingestion": {
@@ -53,6 +55,14 @@ LANE_RULES: Dict[str, Dict[str, Set[str]]] = {
         "forbidden_prefixes": {
             "content_creation.collectors",
             "content_creation.ui",
+        },
+    },
+    "Lane 9: API Layer": {
+        "paths": ["api"],
+        "forbidden_prefixes": {
+            "streamlit",
+            "content_creation.ui.pages",
+            "content_creation.ui.components",
         },
     },
 }

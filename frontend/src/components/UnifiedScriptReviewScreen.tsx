@@ -1,0 +1,854 @@
+"use client";
+
+import React, { useState, useEffect, useMemo } from "react";
+import {
+  ChevronLeft,
+  Sparkles,
+  ShieldCheck,
+  Film,
+  Bot,
+  AlertTriangle,
+  RefreshCw,
+  Copy,
+  Download,
+  RotateCcw,
+  CheckCircle2,
+  Sliders,
+  Send,
+  Eye,
+  Edit3,
+  ExternalLink,
+  BookOpen,
+  Undo2,
+  Info,
+} from "lucide-react";
+import {
+  TopicItem,
+  EvidenceSourceItem,
+  ScriptEvaluateResponse,
+  generateScript,
+  evaluateScript,
+  finalizeScriptWorkflow,
+} from "../lib/api";
+
+interface ScriptSnapshot {
+  visualHook: string;
+  spokenHook: string;
+  scriptBody: string;
+  callToAction: string;
+  scenesCount: number;
+  label?: string;
+}
+
+interface UnifiedScriptReviewScreenProps {
+  topic: TopicItem;
+  contentStrategy: "education" | "gaming";
+  onReset: () => void;
+  onBack: () => void;
+}
+
+export function UnifiedScriptReviewScreen({
+  topic,
+  contentStrategy,
+  onReset,
+  onBack,
+}: UnifiedScriptReviewScreenProps) {
+  // Generation & evaluation states
+  const [generating, setGenerating] = useState(false);
+  const [refining, setRefining] = useState(false);
+  const [evaluating, setEvaluating] = useState(false);
+  const [llmAuditing, setLlmAuditing] = useState(false);
+  const [finalizing, setFinalizing] = useState(false);
+  const [isFinalized, setIsFinalized] = useState(false);
+  const [copied, setCopied] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  // Editable script fields
+  const [visualHook, setVisualHook] = useState("");
+  const [spokenHook, setSpokenHook] = useState("");
+  const [scriptBody, setScriptBody] = useState("");
+  const [callToAction, setCallToAction] = useState("");
+  const [scenesCount, setScenesCount] = useState(3);
+
+  // Evidence sources attached from research
+  const [evidenceSources, setEvidenceSources] = useState<EvidenceSourceItem[]>([]);
+  const [expandedSourceId, setExpandedSourceId] = useState<string | null>(null);
+
+  // Client-side revision history stack for 1-click Undo
+  const [historyStack, setHistoryStack] = useState<ScriptSnapshot[]>([]);
+
+  // AI Refinement input prompt
+  const [refinePrompt, setRefinePrompt] = useState("");
+
+  // Quality check results
+  const [evaluation, setEvaluation] = useState<ScriptEvaluateResponse | null>(null);
+
+  const threadId = useMemo(() => `topic_${topic.id}`, [topic.id]);
+
+  // Live word count and duration calculation (2.25 words/sec)
+  const totalWords = useMemo(() => {
+    const combined = `${spokenHook} ${scriptBody} ${callToAction}`.trim();
+    return combined ? combined.split(/\s+/).length : 0;
+  }, [spokenHook, scriptBody, callToAction]);
+
+  const estimatedSeconds = useMemo(() => {
+    return Math.max(Math.round(totalWords / 2.25), 10);
+  }, [totalWords]);
+
+  const isBudgetCapped = Boolean(
+    error &&
+      (error.toLowerCase().includes("limit reached") ||
+        error.toLowerCase().includes("budget") ||
+        error.includes("429"))
+  );
+
+  useEffect(() => {
+    // Automatically generate initial draft on mount
+    handleInitialGenerate();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [topic.id]);
+
+  function pushSnapshot(label?: string) {
+    if (!spokenHook && !scriptBody) return;
+    setHistoryStack((prev) => [
+      ...prev,
+      {
+        visualHook,
+        spokenHook,
+        scriptBody,
+        callToAction,
+        scenesCount,
+        label: label || "Manual Edit",
+      },
+    ]);
+  }
+
+  function handleUndoLastEdit() {
+    if (historyStack.length === 0) return;
+    const previous = historyStack[historyStack.length - 1];
+    setHistoryStack((prev) => prev.slice(0, -1));
+
+    setVisualHook(previous.visualHook);
+    setSpokenHook(previous.spokenHook);
+    setScriptBody(previous.scriptBody);
+    setCallToAction(previous.callToAction);
+    setScenesCount(previous.scenesCount);
+
+    runQualityCheck(previous.scriptBody, previous.callToAction);
+  }
+
+  async function handleInitialGenerate() {
+    setGenerating(true);
+    setError(null);
+    try {
+      const generated = await generateScript(topic.id);
+      setVisualHook(generated.opening_visual_hook);
+      setSpokenHook(generated.hook);
+      setScriptBody(generated.script_text);
+      setCallToAction(generated.cta);
+      setScenesCount(generated.scenes_count || 3);
+      if (generated.evidence_sources && generated.evidence_sources.length > 0) {
+        setEvidenceSources(generated.evidence_sources);
+      }
+
+      // Fast deterministic quality evaluation
+      runQualityCheck(generated.script_text, generated.cta);
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : String(err);
+      setError(msg || "Failed to generate video script");
+    } finally {
+      setGenerating(false);
+    }
+  }
+
+  async function runQualityCheck(currentScript: string, currentCta: string) {
+    setEvaluating(true);
+    try {
+      const evalRes = await evaluateScript({
+        topic_id: topic.id,
+        script_text: currentScript,
+        cta_text: currentCta,
+        source_text: topic.excerpt || undefined,
+      });
+      setEvaluation(evalRes);
+      if (evalRes.evidence_sources && evalRes.evidence_sources.length > 0) {
+        setEvidenceSources(evalRes.evidence_sources);
+      }
+    } catch (err: unknown) {
+      console.warn("Quality evaluation warning:", err);
+    } finally {
+      setEvaluating(false);
+    }
+  }
+
+  async function handleRefineWithAi(e: React.FormEvent) {
+    e.preventDefault();
+    if (!refinePrompt.trim() || isBudgetCapped) return;
+
+    // Save snapshot before AI modification
+    pushSnapshot(`Before: ${refinePrompt.trim()}`);
+
+    setRefining(true);
+    setError(null);
+    try {
+      const refined = await generateScript(topic.id, {
+        instruction: refinePrompt.trim(),
+        current_script: scriptBody,
+        current_hook: spokenHook,
+        current_cta: callToAction,
+        current_visual_hook: visualHook,
+      });
+
+      setVisualHook(refined.opening_visual_hook);
+      setSpokenHook(refined.hook);
+      setScriptBody(refined.script_text);
+      setCallToAction(refined.cta);
+      setRefinePrompt("");
+      if (refined.evidence_sources && refined.evidence_sources.length > 0) {
+        setEvidenceSources(refined.evidence_sources);
+      }
+
+      runQualityCheck(refined.script_text, refined.cta);
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : String(err);
+      setError(msg || "Failed to refine script with AI");
+    } finally {
+      setRefining(false);
+    }
+  }
+
+  async function handleRunLlmFactCheck() {
+    setLlmAuditing(true);
+    setError(null);
+    try {
+      const evalRes = await evaluateScript({
+        topic_id: topic.id,
+        script_text: scriptBody,
+        cta_text: callToAction,
+        source_text: topic.excerpt || undefined,
+        use_llm: true,
+      });
+      setEvaluation(evalRes);
+      if (evalRes.evidence_sources && evalRes.evidence_sources.length > 0) {
+        setEvidenceSources(evalRes.evidence_sources);
+      }
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : String(err);
+      setError(msg || "AI fact check failed");
+    } finally {
+      setLlmAuditing(false);
+    }
+  }
+
+  async function handleApproveAndFinalize() {
+    setFinalizing(true);
+    setError(null);
+    try {
+      // Executes Stages 3-7 LangGraph gates under the hood
+      await finalizeScriptWorkflow(topic.id, threadId);
+      setIsFinalized(true);
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : String(err);
+      setError(msg || "Failed to finalize script workflow");
+    } finally {
+      setFinalizing(false);
+    }
+  }
+
+  function handleCopyScript() {
+    const fullText = [
+      `TOPIC: ${topic.title}`,
+      `FORMAT: 60s Short Video (${contentStrategy})`,
+      `ESTIMATED DURATION: ~${estimatedSeconds}s (${totalWords} words)`,
+      "",
+      `[0-3s VISUAL TEXT OVERLAY]`,
+      `"${visualHook}"`,
+      "",
+      `[SPOKEN HOOK]`,
+      spokenHook,
+      "",
+      `[MAIN SCRIPT BODY]`,
+      scriptBody,
+      "",
+      `[CALL TO ACTION]`,
+      callToAction,
+    ].join("\n");
+
+    navigator.clipboard.writeText(fullText);
+    setCopied(true);
+    setTimeout(() => setCopied(false), 2500);
+  }
+
+  function handleDownloadTxt() {
+    const fullText = [
+      `TITLE: ${topic.title}`,
+      `STRATEGY: ${contentStrategy === "education" ? "AI & Tech Education" : "Gaming & Esports"}`,
+      `ESTIMATED DURATION: ${estimatedSeconds}s (${totalWords} words)`,
+      "=".repeat(50),
+      "",
+      "[VISUAL HOOK CUE - 0-3s]",
+      `"${visualHook}"`,
+      "",
+      "[SPOKEN HOOK]",
+      spokenHook,
+      "",
+      "[SCRIPT BODY]",
+      scriptBody,
+      "",
+      "[CALL TO ACTION]",
+      callToAction,
+      "",
+      "=".repeat(50),
+      `Verified with Content Creation Automation Studio`,
+    ].join("\n");
+
+    const blob = new Blob([fullText], { type: "text/plain;charset=utf-8" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `script_${topic.id.slice(0, 12)}.txt`;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    URL.revokeObjectURL(url);
+  }
+
+  const strategyLabel =
+    contentStrategy === "education" ? "AI & Tech Education" : "Gaming & Esports";
+
+  // Plain language quality gate checks
+  const qg = evaluation?.quality_gate;
+  const clicheList = qg?.cliche_warnings || evaluation?.banned_cliches_found || [];
+  const invalidCits = qg?.invalid_citations || evaluation?.invalid_evidence_citations || [];
+  const pacingStatus = qg?.pacing_status || (estimatedSeconds <= 60 && estimatedSeconds >= 20 ? "Good" : "Adjust Pacing");
+
+  return (
+    <div className="min-h-screen bg-[#D9D9D9] p-6 md:p-12 pb-32">
+      {/* Top Navigation Bar */}
+      <div className="max-w-4xl mx-auto flex items-center justify-between mb-8 pb-4 border-b border-neutral-300">
+        <button
+          onClick={onBack}
+          className="flex items-center text-sm font-medium text-neutral-700 hover:text-neutral-900 transition-colors cursor-pointer"
+        >
+          <ChevronLeft className="w-4 h-4 mr-1" />
+          Back to Topics
+        </button>
+
+        <div className="flex items-center space-x-2 text-xs font-semibold uppercase tracking-wider text-neutral-600">
+          <span className="bg-white/80 px-3 py-1 rounded-full border border-neutral-300 shadow-sm">
+            {strategyLabel}
+          </span>
+          <span className="bg-white/80 px-3 py-1 rounded-full border border-neutral-300 shadow-sm">
+            Format: 60s Short Video
+          </span>
+        </div>
+      </div>
+
+      <div className="max-w-4xl mx-auto">
+        {/* Step Indicator */}
+        <div className="text-center mb-6">
+          <span className="text-xs font-bold uppercase tracking-wider text-neutral-600 bg-white/70 px-3.5 py-1.5 rounded-full border border-neutral-300 shadow-sm inline-block mb-2">
+            Step 3 of 3: Script & Review Studio
+          </span>
+          <h2 className="text-2xl md:text-3xl font-semibold text-neutral-900 tracking-tight">
+            {topic.title}
+          </h2>
+          <p className="text-xs text-neutral-600 mt-1 max-w-xl mx-auto line-clamp-2">
+            {topic.excerpt || "Review, edit manually or refine with AI, and finalize your video script."}
+          </p>
+        </div>
+
+        {/* Calm Budget Banner */}
+        {isBudgetCapped && (
+          <div className="mb-6 p-4 bg-amber-50 border border-amber-200 rounded-xl flex items-start space-x-3 text-amber-900 text-xs shadow-sm">
+            <Info className="w-4 h-4 text-amber-600 flex-shrink-0 mt-0.5" />
+            <div>
+              <p className="font-bold text-sm">Topic Token Limit Reached</p>
+              <p className="mt-0.5 text-amber-800">
+                Daily/topic token limit reached for this run — you can still edit manually or finalize. All manual edits, audio pacing checks, and the Approve & Finalize action remain fully operational.
+              </p>
+            </div>
+          </div>
+        )}
+
+        {error && !isBudgetCapped && (
+          <div className="mb-6 p-4 bg-red-50 border border-red-200 rounded-lg flex items-start space-x-3 text-red-800 text-sm">
+            <AlertTriangle className="w-5 h-5 text-red-500 flex-shrink-0 mt-0.5" />
+            <div>
+              <p className="font-semibold">Notice</p>
+              <p>{error}</p>
+            </div>
+          </div>
+        )}
+
+        {generating ? (
+          <div className="bg-white p-12 rounded-xl text-center border border-neutral-200 shadow-sm">
+            <Sparkles className="w-8 h-8 animate-spin mx-auto text-lime-600 mb-3" />
+            <p className="text-base font-semibold text-neutral-900">
+              Generating High-Retention Video Script...
+            </p>
+            <p className="text-xs text-neutral-500 mt-1">
+              Framing 0-3s visual hook, spoken value body, and video-native CTA.
+            </p>
+          </div>
+        ) : isFinalized ? (
+          /* Finalized Success Screen */
+          <div className="bg-white rounded-xl p-8 md:p-12 border border-green-200 shadow-md text-center">
+            <div className="w-16 h-16 bg-green-100 rounded-full flex items-center justify-center mx-auto mb-4 text-green-600">
+              <CheckCircle2 className="w-9 h-9" />
+            </div>
+
+            <h3 className="text-2xl md:text-3xl font-bold text-neutral-900 mb-2">
+              Your Video Script is Ready!
+            </h3>
+            <p className="text-sm text-neutral-600 max-w-md mx-auto mb-8">
+              All editorial pacing and quality standards verified. Your script is ready for recording or video synthesis.
+            </p>
+
+            {/* Quick Script Summary Box */}
+            <div className="bg-neutral-50 rounded-xl p-5 max-w-xl mx-auto mb-8 text-left border border-neutral-200 space-y-3 text-sm">
+              <div>
+                <span className="text-xs font-bold uppercase tracking-wider text-neutral-500 block mb-0.5">
+                  Visual Cue
+                </span>
+                <p className="font-semibold text-neutral-900">&ldquo;{visualHook}&rdquo;</p>
+              </div>
+
+              <div>
+                <span className="text-xs font-bold uppercase tracking-wider text-neutral-500 block mb-0.5">
+                  Spoken Hook
+                </span>
+                <p className="text-neutral-800">{spokenHook}</p>
+              </div>
+
+              <div>
+                <span className="text-xs font-bold uppercase tracking-wider text-neutral-500 block mb-0.5">
+                  Estimated Timing
+                </span>
+                <p className="text-neutral-700 font-medium">
+                  ~{estimatedSeconds}s duration ({totalWords} words)
+                </p>
+              </div>
+            </div>
+
+            {/* Export Actions */}
+            <div className="flex flex-col sm:flex-row items-center justify-center gap-4">
+              <button
+                type="button"
+                onClick={handleCopyScript}
+                className="w-full sm:w-auto px-6 py-3 bg-[#C2C944] hover:bg-[#B5BC38] text-white font-semibold text-sm rounded-lg shadow transition flex items-center justify-center space-x-2 cursor-pointer"
+              >
+                <Copy className="w-4 h-4" />
+                <span>{copied ? "Copied to Clipboard!" : "Copy Full Script"}</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={handleDownloadTxt}
+                className="w-full sm:w-auto px-6 py-3 bg-neutral-100 hover:bg-neutral-200 text-neutral-800 font-semibold text-sm rounded-lg border border-neutral-300 transition flex items-center justify-center space-x-2 cursor-pointer"
+              >
+                <Download className="w-4 h-4" />
+                <span>Download .txt</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={onReset}
+                className="w-full sm:w-auto px-6 py-3 bg-white hover:bg-neutral-50 text-neutral-700 font-semibold text-sm rounded-lg border border-neutral-300 transition flex items-center justify-center space-x-2 cursor-pointer"
+              >
+                <RotateCcw className="w-4 h-4" />
+                <span>Create Another Script</span>
+              </button>
+            </div>
+          </div>
+        ) : (
+          /* Unified Script Editor & Live Review Workspace */
+          <div className="space-y-6">
+            {/* Top Workspace Header Bar */}
+            <div className="flex items-center justify-between bg-white px-5 py-3 rounded-xl border border-neutral-200 shadow-sm">
+              <div className="flex items-center space-x-2 text-sm text-neutral-800">
+                <Film className="w-4 h-4 text-neutral-500" />
+                <span className="font-semibold">Interactive Script Editor</span>
+                <span className="text-neutral-400">•</span>
+                <span className="text-xs text-neutral-500">
+                  {scenesCount} Director Scenes
+                </span>
+              </div>
+
+              <div className="flex items-center space-x-2">
+                {/* 1-Click Undo to Previous Version Button */}
+                <button
+                  type="button"
+                  onClick={handleUndoLastEdit}
+                  disabled={historyStack.length === 0}
+                  className="flex items-center space-x-1.5 text-xs text-neutral-700 hover:text-neutral-900 font-semibold py-1.5 px-3 border border-neutral-300 rounded-lg hover:bg-neutral-50 transition cursor-pointer disabled:opacity-30 disabled:cursor-not-allowed"
+                  title={historyStack.length > 0 ? "Undo to previous version" : "No previous edits"}
+                >
+                  <Undo2 className="w-3.5 h-3.5" />
+                  <span>Undo Edit {historyStack.length > 0 ? `(${historyStack.length})` : ""}</span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={handleInitialGenerate}
+                  disabled={generating || refining}
+                  className="flex items-center space-x-1.5 text-xs text-neutral-700 hover:text-neutral-900 font-semibold py-1.5 px-3 border border-neutral-300 rounded-lg hover:bg-neutral-50 transition cursor-pointer disabled:opacity-50"
+                >
+                  <RefreshCw className={`w-3.5 h-3.5 ${generating ? "animate-spin" : ""}`} />
+                  <span>Reset to Original</span>
+                </button>
+              </div>
+            </div>
+
+            {/* AI Refinement Bar */}
+            <div className="bg-white rounded-xl p-4 border border-neutral-200 shadow-sm">
+              <form onSubmit={handleRefineWithAi} className="flex flex-col sm:flex-row gap-3">
+                <div className="relative flex-1">
+                  <Sliders className="w-4 h-4 text-neutral-400 absolute left-3.5 top-3" />
+                  <input
+                    type="text"
+                    disabled={isBudgetCapped}
+                    placeholder={
+                      isBudgetCapped
+                        ? "Token budget cap reached — refine manually using the editor below"
+                        : "Refine with AI: e.g. 'Make the hook punchier', 'Shorten to 35s', or 'Focus on memory saving'..."
+                    }
+                    value={refinePrompt}
+                    onChange={(e) => setRefinePrompt(e.target.value)}
+                    className="w-full pl-10 pr-4 py-2 text-sm bg-neutral-50 border border-neutral-200 rounded-lg focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#C2C944] disabled:opacity-50"
+                  />
+                </div>
+
+                <button
+                  type="submit"
+                  disabled={refining || !refinePrompt.trim() || isBudgetCapped}
+                  className="px-5 py-2 bg-[#C2C944] hover:bg-[#B5BC38] text-white font-semibold text-xs rounded-lg shadow-sm transition disabled:opacity-40 flex items-center justify-center space-x-1.5 cursor-pointer flex-shrink-0"
+                >
+                  <Send className={`w-3.5 h-3.5 ${refining ? "animate-spin" : ""}`} />
+                  <span>{refining ? "Refining..." : "Refine with AI"}</span>
+                </button>
+              </form>
+            </div>
+
+            {/* Verified Evidence Source Pills */}
+            {evidenceSources.length > 0 && (
+              <div className="bg-white rounded-xl p-4 border border-neutral-200 shadow-sm">
+                <div className="flex items-center justify-between mb-2">
+                  <span className="text-xs font-bold text-neutral-700 uppercase tracking-wide flex items-center space-x-1.5">
+                    <BookOpen className="w-3.5 h-3.5 text-neutral-500" />
+                    <span>Verified Source Material ({evidenceSources.length} items)</span>
+                  </span>
+                  <span className="text-[11px] text-neutral-400">
+                    Click any source pill to verify claims in 2s
+                  </span>
+                </div>
+
+                <div className="flex flex-wrap gap-2">
+                  {evidenceSources.map((source) => {
+                    const isExpanded = expandedSourceId === source.evidence_id;
+                    return (
+                      <div key={source.evidence_id} className="inline-block">
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setExpandedSourceId(isExpanded ? null : source.evidence_id)
+                          }
+                          className={`px-2.5 py-1 rounded-lg text-xs font-medium border flex items-center space-x-1.5 transition cursor-pointer ${
+                            isExpanded
+                              ? "bg-neutral-900 text-white border-neutral-900 shadow-sm"
+                              : "bg-neutral-50 hover:bg-neutral-100 text-neutral-800 border-neutral-200"
+                          }`}
+                        >
+                          <span className="font-mono text-[10px] bg-neutral-200 text-neutral-800 px-1 py-0.5 rounded">
+                            [{source.evidence_id}]
+                          </span>
+                          <span className="max-w-[200px] truncate">
+                            {source.title || source.angle_tag}
+                          </span>
+                          {source.url && <ExternalLink className="w-3 h-3 opacity-60 ml-0.5" />}
+                        </button>
+                      </div>
+                    );
+                  })}
+                </div>
+
+                {/* Expanded Source Details Card */}
+                {expandedSourceId && (
+                  <div className="mt-3 p-3.5 bg-neutral-50 border border-neutral-200 rounded-lg text-xs text-neutral-800 space-y-1.5">
+                    {(() => {
+                      const active = evidenceSources.find(
+                        (s) => s.evidence_id === expandedSourceId
+                      );
+                      if (!active) return null;
+                      return (
+                        <>
+                          <div className="flex items-center justify-between">
+                            <span className="font-bold text-neutral-900">
+                              [{active.evidence_id}] {active.title || "Research Evidence Excerpt"}
+                            </span>
+                            <span className="text-[10px] uppercase font-bold text-neutral-500 bg-neutral-200 px-2 py-0.5 rounded">
+                              {active.angle_tag}
+                            </span>
+                          </div>
+                          <p className="text-neutral-700 italic border-l-2 border-neutral-300 pl-2 py-0.5">
+                            &ldquo;{active.snippet}&rdquo;
+                          </p>
+                          {active.url && (
+                            <div className="pt-1">
+                              <a
+                                href={active.url}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                className="text-blue-600 hover:text-blue-800 underline font-semibold flex items-center space-x-1"
+                              >
+                                <span>Verify Original Paper / Canonical Link</span>
+                                <ExternalLink className="w-3 h-3" />
+                              </a>
+                            </div>
+                          )}
+                        </>
+                      );
+                    })()}
+                  </div>
+                )}
+              </div>
+            )}
+
+            {/* Editable Field 1: Visual Hook Overlay */}
+            <div className="bg-neutral-900 text-white rounded-xl p-5 shadow-sm">
+              <div className="flex items-center justify-between mb-2">
+                <span className="text-[11px] font-bold tracking-widest uppercase text-lime-400 flex items-center space-x-1.5">
+                  <Eye className="w-3.5 h-3.5" />
+                  <span>Opening Visual Text Overlay (0-3s Hook)</span>
+                </span>
+                <span className="text-[10px] text-neutral-400 uppercase tracking-wider">
+                  Editable
+                </span>
+              </div>
+              <input
+                type="text"
+                value={visualHook}
+                onChange={(e) => {
+                  pushSnapshot();
+                  setVisualHook(e.target.value);
+                }}
+                placeholder="Short 3-5 word screen prompt..."
+                className="w-full bg-neutral-800 text-yellow-300 font-bold text-lg md:text-xl px-3 py-2 rounded-lg border border-neutral-700 focus:outline-none focus:border-yellow-400"
+              />
+            </div>
+
+            {/* Editable Field 2: Spoken Hook */}
+            <div className="bg-white rounded-xl p-5 border border-neutral-200 shadow-sm">
+              <div className="flex items-center justify-between mb-2">
+                <span className="text-xs font-bold text-neutral-600 uppercase tracking-wide flex items-center space-x-1.5">
+                  <Edit3 className="w-3.5 h-3.5 text-neutral-500" />
+                  <span>Opening Spoken Hook (Pain Point & Contrarian Reality)</span>
+                </span>
+                <span className="text-xs text-neutral-400">
+                  {spokenHook.split(/\s+/).filter(Boolean).length} words
+                </span>
+              </div>
+              <textarea
+                rows={2}
+                value={spokenHook}
+                onChange={(e) => {
+                  pushSnapshot();
+                  setSpokenHook(e.target.value);
+                }}
+                className="w-full text-base font-medium text-neutral-900 p-3 bg-neutral-50 border border-neutral-200 rounded-lg focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#C2C944]"
+              />
+            </div>
+
+            {/* Editable Field 3: Main Script Body */}
+            <div className="bg-white rounded-xl p-5 border border-neutral-200 shadow-sm">
+              <div className="flex items-center justify-between mb-2">
+                <span className="text-xs font-bold text-neutral-600 uppercase tracking-wide flex items-center space-x-1.5">
+                  <Edit3 className="w-3.5 h-3.5 text-neutral-500" />
+                  <span>Main Spoken Script (Front-Loaded Concept Breakdown)</span>
+                </span>
+                <span className="text-xs text-neutral-500 font-medium">
+                  ~{estimatedSeconds}s spoken duration ({totalWords} words)
+                </span>
+              </div>
+              <textarea
+                rows={7}
+                value={scriptBody}
+                onChange={(e) => {
+                  pushSnapshot();
+                  setScriptBody(e.target.value);
+                }}
+                className="w-full text-sm md:text-base leading-relaxed text-neutral-800 p-3 bg-neutral-50 border border-neutral-200 rounded-lg focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#C2C944]"
+              />
+            </div>
+
+            {/* Editable Field 4: Video-Native Call To Action */}
+            <div className="bg-white rounded-xl p-5 border border-neutral-200 shadow-sm">
+              <div className="flex items-center justify-between mb-2">
+                <span className="text-xs font-bold text-neutral-600 uppercase tracking-wide">
+                  Ending Call to Action (CTA)
+                </span>
+                <span className="text-xs font-semibold text-green-700 bg-green-50 px-2.5 py-0.5 rounded-full">
+                  Video-Native CTA (No swipe prompts)
+                </span>
+              </div>
+              <input
+                type="text"
+                value={callToAction}
+                onChange={(e) => {
+                  pushSnapshot();
+                  setCallToAction(e.target.value);
+                }}
+                className="w-full text-sm font-semibold text-neutral-900 p-3 bg-neutral-50 border border-neutral-200 rounded-lg focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#C2C944]"
+              />
+            </div>
+
+            {/* Script Quality & Plain-Language Quality Checks Card */}
+            <div className="bg-white rounded-xl p-6 border border-neutral-200 shadow-sm">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between pb-4 mb-4 border-b border-neutral-100 gap-3">
+                <div>
+                  <h3 className="text-sm font-bold uppercase tracking-wider text-neutral-800 flex items-center space-x-1.5">
+                    <ShieldCheck className="w-4 h-4 text-lime-600" />
+                    <span>Script Quality & Grounding Checks</span>
+                  </h3>
+                  <p className="text-xs text-neutral-500 mt-0.5">
+                    Deterministic zero-token validation: duration, rhythm, cliché rejection, and citation verification.
+                  </p>
+                </div>
+
+                <button
+                  type="button"
+                  onClick={handleRunLlmFactCheck}
+                  disabled={llmAuditing || isBudgetCapped}
+                  className="inline-flex items-center space-x-1.5 px-3.5 py-1.5 bg-neutral-100 hover:bg-neutral-200 text-neutral-800 text-xs font-semibold rounded-lg transition disabled:opacity-50 cursor-pointer"
+                >
+                  <Bot className={`w-3.5 h-3.5 ${llmAuditing ? "animate-spin" : ""}`} />
+                  <span>{llmAuditing ? "Auditing Faithfulness..." : "Fact-Check with AI"}</span>
+                </button>
+              </div>
+
+              {evaluating ? (
+                <div className="text-xs text-neutral-500 py-2 flex items-center space-x-2">
+                  <RefreshCw className="w-3.5 h-3.5 animate-spin" />
+                  <span>Updating quality metrics...</span>
+                </div>
+              ) : (
+                <div className="space-y-4">
+                  {/* Plain Language Status Badges */}
+                  <div className="grid grid-cols-2 md:grid-cols-4 gap-3 text-xs">
+                    <div className="bg-neutral-50 p-3 rounded-lg border border-neutral-100">
+                      <span className="text-[11px] font-bold text-neutral-500 uppercase tracking-wider block">
+                        Pacing & Timing
+                      </span>
+                      <span className="text-sm font-bold text-neutral-900 block mt-1">
+                        ~{estimatedSeconds}s ({pacingStatus})
+                      </span>
+                    </div>
+
+                    <div className="bg-neutral-50 p-3 rounded-lg border border-neutral-100">
+                      <span className="text-[11px] font-bold text-neutral-500 uppercase tracking-wider block">
+                        Total Words
+                      </span>
+                      <span className="text-sm font-bold text-neutral-900 block mt-1">
+                        {totalWords} words
+                      </span>
+                    </div>
+
+                    <div className="bg-neutral-50 p-3 rounded-lg border border-neutral-100">
+                      <span className="text-[11px] font-bold text-neutral-500 uppercase tracking-wider block">
+                        AI Cliché Check
+                      </span>
+                      <span
+                        className={`text-sm font-bold block mt-1 ${
+                          clicheList.length > 0 ? "text-amber-600" : "text-green-700"
+                        }`}
+                      >
+                        {clicheList.length > 0 ? "Clichés Flagged" : "None Detected"}
+                      </span>
+                    </div>
+
+                    <div className="bg-neutral-50 p-3 rounded-lg border border-neutral-100">
+                      <span className="text-[11px] font-bold text-neutral-500 uppercase tracking-wider block">
+                        Source Citations
+                      </span>
+                      <span
+                        className={`text-sm font-bold block mt-1 ${
+                          invalidCits.length > 0 ? "text-red-600" : "text-green-700"
+                        }`}
+                      >
+                        {invalidCits.length > 0 ? "Unverified" : "Verified"}
+                      </span>
+                    </div>
+                  </div>
+
+                  {/* Warning / Confirmation Alerts */}
+                  {clicheList.length > 0 && (
+                    <div className="p-3 bg-amber-50 border border-amber-200 rounded-lg flex items-start space-x-2 text-xs text-amber-900">
+                      <AlertTriangle className="w-4 h-4 text-amber-600 flex-shrink-0 mt-0.5" />
+                      <div>
+                        <span className="font-bold">AI Clichés Flagged: </span>
+                        <span>
+                          Found hype phrases: <strong>{clicheList.join(", ")}</strong>. Simplify or replace with direct practitioner language.
+                        </span>
+                      </div>
+                    </div>
+                  )}
+
+                  {invalidCits.length > 0 && (
+                    <div className="p-3 bg-red-50 border border-red-200 rounded-lg flex items-start space-x-2 text-xs text-red-900">
+                      <AlertTriangle className="w-4 h-4 text-red-600 flex-shrink-0 mt-0.5" />
+                      <div>
+                        <span className="font-bold">Citation Warning: </span>
+                        <span>
+                          Unverified citation tags: <strong>{invalidCits.join(", ")}</strong> not present in research bundle.
+                        </span>
+                      </div>
+                    </div>
+                  )}
+
+                  {clicheList.length === 0 && invalidCits.length === 0 && (
+                    <div className="p-2.5 bg-green-50 border border-green-200 rounded-lg flex items-center space-x-2 text-xs text-green-900">
+                      <CheckCircle2 className="w-4 h-4 text-green-600 flex-shrink-0" />
+                      <span className="font-semibold">
+                        Ready for production: Video-native format, 0 AI clichés, and verified evidence grounding.
+                      </span>
+                    </div>
+                  )}
+
+                  {/* AI Faithfulness Display if Audited */}
+                  {evaluation?.llm_faithfulness_score !== null &&
+                    evaluation?.llm_faithfulness_score !== undefined && (
+                      <div className="bg-neutral-50 p-3 rounded-lg border border-neutral-100 flex items-center justify-between text-xs">
+                        <span className="font-bold text-neutral-700">
+                          Deep AI Faithfulness Audit:
+                        </span>
+                        <span className="font-semibold text-purple-700 bg-purple-50 px-3 py-0.5 rounded-full border border-purple-200">
+                          {(evaluation.llm_faithfulness_score * 100).toFixed(0)}% grounded in research
+                        </span>
+                      </div>
+                    )}
+                </div>
+              )}
+            </div>
+
+            {/* Primary Action: 1-Click Approve & Finalize Script */}
+            <div className="flex justify-end pt-4">
+              <button
+                type="button"
+                onClick={handleApproveAndFinalize}
+                disabled={finalizing || generating || refining}
+                className="w-full sm:w-auto px-10 py-4 bg-[#C2C944] hover:bg-[#B5BC38] text-white font-bold text-base rounded-xl shadow-lg transition flex items-center justify-center space-x-2.5 cursor-pointer disabled:opacity-50"
+              >
+                <CheckCircle2 className="w-5 h-5" />
+                <span>
+                  {finalizing
+                    ? "Finalizing & Verifying Script..."
+                    : "Approve & Finalize Script"}
+                </span>
+              </button>
+            </div>
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}

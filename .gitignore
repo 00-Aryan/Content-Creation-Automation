@@ -156,3 +156,9 @@ token.json
 .codex/settings.local.json
 
 .playwright-mcp/
+
+# Frontend
+node_modules/
+.next/
+frontend/.next/
+frontend/node_modules/

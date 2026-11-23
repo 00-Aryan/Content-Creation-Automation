@@ -1208,7 +1208,8 @@ class ServiceClient:
         from content_creation.workflow.graph.builder import build_production_graph
         from content_creation.workflow.graph.checkpointer import get_thread_config, create_sqlite_saver
 
-        db_path = checkpoint_db or (self.ctx.data_dir / "data" / "langgraph_checkpoints.sqlite")
+        base_dir = getattr(self.ctx, "base_dir", Path("."))
+        db_path = checkpoint_db or (base_dir / "data" / "langgraph_checkpoints.sqlite")
         saver = create_sqlite_saver(db_path)
         graph = build_production_graph(checkpointer=saver)
         cfg = get_thread_config(topic_id)

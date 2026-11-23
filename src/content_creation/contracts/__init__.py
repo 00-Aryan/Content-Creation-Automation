@@ -18,14 +18,25 @@ from content_creation.contracts.content_intelligence import (
     HookContract,
     HookType,
 )
+from content_creation.contracts.deduplication import (
+    DeduplicatedTopicContract,
+    MergedSourceRefContract,
+)
+from content_creation.contracts.evidence import (
+    EvidenceBundle,
+    EvidenceBundleContract,
+    EvidenceItemContract,
+)
 from content_creation.contracts.manifest import ManifestAssetRef, TopicManifestContract
 from content_creation.contracts.planning import ScheduledPostContract, WeeklyCalendarContract
 from content_creation.contracts.ports import (
     AssetGeneratorPort,
+    DeduplicationPort,
     IngestionPort,
     ManifestPort,
     PlanningPort,
     PublishingPort,
+    ResearchPort,
     ScoringPort,
     StoryboardPort,
     SynthesisPort,
@@ -64,7 +75,14 @@ __all__ = [
     "PublishReceiptContract",
     "ReviewDecisionContract",
     "ReviewHistoryEntryContract",
+    "EvidenceItemContract",
+    "EvidenceBundleContract",
+    "EvidenceBundle",
+    "MergedSourceRefContract",
+    "DeduplicatedTopicContract",
     "IngestionPort",
+    "ResearchPort",
+    "DeduplicationPort",
     "ScoringPort",
     "SynthesisPort",
     "StoryboardPort",
