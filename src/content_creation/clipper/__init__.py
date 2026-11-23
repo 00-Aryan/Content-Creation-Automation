@@ -1,6 +1,7 @@
 """Clipper module for Content Creation Automation.
 
-Provides media intake, transcript chunking, moment scoring, and verified EDL generation.
+Provides media intake, transcript chunking, moment scoring, verified EDL generation,
+and local FFmpeg rendering.
 """
 
 from content_creation.clipper.chunker import build_candidate_windows
@@ -13,18 +14,30 @@ from content_creation.clipper.intake import (
     parse_vtt_segments,
 )
 from content_creation.clipper.pipeline import ClipScoringPipeline, ScoredClipResult
+from content_creation.clipper.renderer import (
+    LocalFFmpegRenderer,
+    RenderArtifact,
+    RenderError,
+    escape_ffmpeg_filter_path,
+    generate_ass_subtitles,
+)
 from content_creation.clipper.scorer import MomentScorer, shortlist_candidate_windows
 
 __all__ = [
     "build_candidate_windows",
     "build_verified_clip_edl",
     "ClipScoringPipeline",
+    "escape_ffmpeg_filter_path",
     "extract_youtube_video_id",
+    "generate_ass_subtitles",
     "IntakeError",
+    "LocalFFmpegRenderer",
     "MediaIntakeService",
     "MomentScorer",
     "parse_json3_segments",
     "parse_vtt_segments",
+    "RenderArtifact",
+    "RenderError",
     "ScoredClipResult",
     "shortlist_candidate_windows",
     "verify_and_snap_cuts",

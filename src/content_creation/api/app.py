@@ -1,14 +1,16 @@
 """FastAPI application factory and middleware configuration."""
 
-from datetime import datetime, timezone
 import logging
+from datetime import datetime, timezone
 from typing import Any
+
 from fastapi import FastAPI, Request, status
 from fastapi.exceptions import RequestValidationError
+from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from starlette.exceptions import HTTPException as StarletteHTTPException
-from fastapi.middleware.cors import CORSMiddleware
 
+from content_creation.api.routes.clipper import router as clipper_router
 from content_creation.api.routes.scripts import router as scripts_router
 from content_creation.api.routes.topics import router as topics_router
 from content_creation.api.routes.workflow import router as workflow_router
@@ -59,13 +61,18 @@ def create_app() -> FastAPI:
     application.include_router(topics_router, prefix="/topics", tags=["Topics"])
     application.include_router(workflow_router, prefix="/workflow", tags=["Workflow"])
     application.include_router(scripts_router, prefix="/scripts", tags=["Scripts"])
+    application.include_router(clipper_router, prefix="/clipper", tags=["Clipper"])
 
     # Clean error handlers - never leak unhandled python tracebacks to clients
     @application.exception_handler(StarletteHTTPException)
-    async def http_exception_handler(request: Request, exc: StarletteHTTPException) -> JSONResponse:
+    async def http_exception_handler(
+        request: Request, exc: StarletteHTTPException
+    ) -> JSONResponse:
         return JSONResponse(
             status_code=exc.status_code,
-            content=ErrorDetail(detail=str(exc.detail), error_type="http_error").model_dump(),
+            content=ErrorDetail(
+                detail=str(exc.detail), error_type="http_error"
+            ).model_dump(),
         )
 
     @application.exception_handler(RequestValidationError)
@@ -93,13 +100,19 @@ def create_app() -> FastAPI:
         logger.warning("KeyError on %s %s: %s", request.method, request.url.path, exc)
         return JSONResponse(
             status_code=status.HTTP_404_NOT_FOUND,
-            content=ErrorDetail(detail=f"Resource key not found: {exc}", error_type="not_found").model_dump(),
+            content=ErrorDetail(
+                detail=f"Resource key not found: {exc}", error_type="not_found"
+            ).model_dump(),
         )
 
     @application.exception_handler(Exception)
-    async def generic_exception_handler(request: Request, exc: Exception) -> JSONResponse:
+    async def generic_exception_handler(
+        request: Request, exc: Exception
+    ) -> JSONResponse:
         # Traceback logged safely internally to server logs, but sanitized from client payload
-        logger.exception("Internal server error on %s %s: %s", request.method, request.url.path, exc)
+        logger.exception(
+            "Internal server error on %s %s: %s", request.method, request.url.path, exc
+        )
         return JSONResponse(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             content=ErrorDetail(
