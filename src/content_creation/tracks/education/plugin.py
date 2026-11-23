@@ -25,6 +25,26 @@ from content_creation.tracks.education.prompt_overlay import compose_overlay_pro
 logger = logging.getLogger(__name__)
 
 
+def _invoke_llm_runner(
+    llm_runner: Callable[..., str],
+    user_prompt: str,
+    composed_system: str,
+    role: str,
+) -> str:
+    """Invokes llm_runner, passing role keyword argument if accepted, otherwise 2 positional args."""
+    import inspect
+    try:
+        sig = inspect.signature(llm_runner)
+        accepts_kwargs = any(
+            p.kind == inspect.Parameter.VAR_KEYWORD for p in sig.parameters.values()
+        )
+        if "role" in sig.parameters or accepts_kwargs:
+            return llm_runner(user_prompt, composed_system, role=role)
+    except Exception:
+        pass
+    return llm_runner(user_prompt, composed_system)
+
+
 class EducationTrackPlugin(TrackPlugin):
     """Active Track Plugin for ML/AI Educational Assets."""
 
@@ -105,6 +125,8 @@ class EducationTrackPlugin(TrackPlugin):
         evidence_bundle = kwargs.get("evidence_bundle")
         operator_instruction = kwargs.get("operator_instruction")
         voice_style_path = kwargs.get("voice_style_path")
+        domain_plugin = kwargs.get("domain_plugin")
+        weights = kwargs.get("weights")
 
         # 1. Run Role 1: Strategist
         strategist_output = self._run_strategist(
@@ -113,6 +135,8 @@ class EducationTrackPlugin(TrackPlugin):
             evidence_bundle=evidence_bundle,
             operator_instruction=operator_instruction,
             voice_style_path=voice_style_path,
+            domain_plugin=domain_plugin,
+            weights=weights,
         )
 
         # 2. Run Role 2: Writer
@@ -123,6 +147,8 @@ class EducationTrackPlugin(TrackPlugin):
             evidence_bundle=evidence_bundle,
             operator_instruction=operator_instruction,
             voice_style_path=voice_style_path,
+            domain_plugin=domain_plugin,
+            weights=weights,
         )
 
         # 3. Run Role 3: Director
@@ -133,6 +159,8 @@ class EducationTrackPlugin(TrackPlugin):
             evidence_bundle=evidence_bundle,
             operator_instruction=operator_instruction,
             voice_style_path=voice_style_path,
+            domain_plugin=domain_plugin,
+            weights=weights,
         )
 
         return strategist_output, writer_output, director_output
@@ -144,6 +172,8 @@ class EducationTrackPlugin(TrackPlugin):
         evidence_bundle: Optional[Any] = None,
         operator_instruction: Optional[str] = None,
         voice_style_path: Optional[Any] = None,
+        domain_plugin: Optional[Any] = None,
+        weights: Optional[Any] = None,
     ) -> StrategistOutput:
         """Executes Role 1: Strategist to determine tension, angle, and 3-step hook."""
         prompt_template = self.get_prompt("strategist")
@@ -160,8 +190,12 @@ class EducationTrackPlugin(TrackPlugin):
                 evidence_bundle=evidence_bundle,
                 operator_instruction=operator_instruction,
                 role="strategist",
+                domain_plugin=domain_plugin,
+                weights=weights,
             )
-            raw_response = llm_runner(user_prompt, composed_system)
+            raw_response = _invoke_llm_runner(
+                llm_runner, user_prompt, composed_system, role="strategist"
+            )
             parsed_json = self._extract_json(raw_response)
             return StrategistOutput(**parsed_json)
 
@@ -176,6 +210,8 @@ class EducationTrackPlugin(TrackPlugin):
         evidence_bundle: Optional[Any] = None,
         operator_instruction: Optional[str] = None,
         voice_style_path: Optional[Any] = None,
+        domain_plugin: Optional[Any] = None,
+        weights: Optional[Any] = None,
     ) -> WriterOutput:
         """Executes Role 2: Writer to produce the 35-55s spoken script."""
         prompt_template = self.get_prompt("writer")
@@ -191,8 +227,12 @@ class EducationTrackPlugin(TrackPlugin):
                 evidence_bundle=evidence_bundle,
                 operator_instruction=operator_instruction,
                 role="writer",
+                domain_plugin=domain_plugin,
+                weights=weights,
             )
-            raw_response = llm_runner(user_prompt, composed_system)
+            raw_response = _invoke_llm_runner(
+                llm_runner, user_prompt, composed_system, role="writer"
+            )
             parsed_json = self._extract_json(raw_response)
             return WriterOutput(**parsed_json)
 
@@ -206,6 +246,8 @@ class EducationTrackPlugin(TrackPlugin):
         evidence_bundle: Optional[Any] = None,
         operator_instruction: Optional[str] = None,
         voice_style_path: Optional[Any] = None,
+        domain_plugin: Optional[Any] = None,
+        weights: Optional[Any] = None,
     ) -> DirectorCueSheet:
         """Executes Role 3: Director to produce the Production Cue Sheet."""
         prompt_template = self.get_prompt("director")
@@ -221,8 +263,12 @@ class EducationTrackPlugin(TrackPlugin):
                 evidence_bundle=evidence_bundle,
                 operator_instruction=operator_instruction,
                 role="director",
+                domain_plugin=domain_plugin,
+                weights=weights,
             )
-            raw_response = llm_runner(user_prompt, composed_system)
+            raw_response = _invoke_llm_runner(
+                llm_runner, user_prompt, composed_system, role="director"
+            )
             parsed_json = self._extract_json(raw_response)
             return DirectorCueSheet(**parsed_json)
 

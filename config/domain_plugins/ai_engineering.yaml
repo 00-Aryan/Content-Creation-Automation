@@ -1,0 +1,51 @@
+plugin_id: "ai_engineering"
+domain_name: "AI Engineering"
+
+target_personas:
+  - "CS student / fresher trying to break into AI Engineering without getting stuck in tutorial hell"
+  - "Backend software engineer transitioning into LLM / RAG / MLOps production systems"
+  - "Junior-to-mid ML engineer preparing for AI Engineering interviews and system design rounds"
+
+audience_pain_points:
+  - "Drowning in bloated 6-month roadmaps that never explain what actually ships in production"
+  - "Building toy Jupyter notebooks or basic RAG demos that break under real latency, cost, and hallucination constraints"
+  - "Failing AI engineering interviews because they know buzzwords but not concrete tradeoffs (evals, caching, chunking, serving)"
+
+content_formats:
+  - "roadmap"
+  - "tech_stack_deep_dive"
+  - "interview_question"
+  - "system_design"
+  - "production_postmortem"
+
+default_weights:
+  hook_tension: 0.30
+  info_density: 0.25
+  value_delta: 0.25
+  technical_precision: 0.20
+
+approval_threshold: 7.5
+
+banned_patterns:
+  - "wait, pause for 10 seconds"
+  - "in today's rapidly evolving"
+  - "delve into"
+  - "game-changer"
+  - "from alan turing to chatgpt"
+  - "unlock the power of"
+  - "almost everyone implements"
+
+role_overlays:
+  writer_rules:
+    - "Never open with textbook history or repeat the raw topic title verbatim."
+    - "Lead with a concrete production failure, interview trap, or contrarian engineering reality in the first 3 seconds."
+    - "Structure the body into a save-worthy mental model or numbered checklist (Before vs. After or Naive vs. Production)."
+    - "Use exact engineering terminology (e.g., latency budgets, hybrid retrieval, eval harnesses, quantization, structured outputs) with zero hand-waving."
+  strategist_rules:
+    - "Reject any draft that reads like a generic blog summary or fails to deliver a concrete 'what you were doing wrong' Value-Delta."
+    - "Score strictly against the active EvaluationWeightsContract sliders and return section-level fixes for any score below threshold."
+    - "Verify that every technical claim is either grounded in attached [evidence_id] sources or concrete standard engineering mechanics—penalize hallucinated benchmarks."
+  director_rules:
+    - "Never output a bare 4-word all-caps title as a visual hook."
+    - "Pair every technical beat with a concrete visual_type (architecture_flow, code_diff, terminal_output, benchmark_chart, or diagram) and a specific scene description."
+    - "Keep on-screen text scannable (<= 80 chars) so viewers can pause and save frameworks or roadmaps."

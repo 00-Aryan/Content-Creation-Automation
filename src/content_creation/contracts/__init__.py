@@ -1,5 +1,16 @@
 """Canonical inter-stage contracts for Content Creation Automation."""
 
+from content_creation.contracts.agency import (
+    DirectorStoryboardContract,
+    DirectorVisualCueContract,
+    DomainPluginContract,
+    EvaluationWeightsContract,
+    RoleOverlayContract,
+    SectionRevisionContract,
+    SectionType,
+    StrategistCritiqueContract,
+    VisualCueType,
+)
 from content_creation.contracts.assets import (
     BaseAssetPayload,
     CarouselPayload,
@@ -49,6 +60,15 @@ from content_creation.contracts.topic import TopicItemContract
 
 __all__ = [
     "BaseContract",
+    "EvaluationWeightsContract",
+    "RoleOverlayContract",
+    "DomainPluginContract",
+    "SectionType",
+    "SectionRevisionContract",
+    "StrategistCritiqueContract",
+    "VisualCueType",
+    "DirectorVisualCueContract",
+    "DirectorStoryboardContract",
     "TopicItemContract",
     "RubricBreakdown",
     "TopicScoreContract",

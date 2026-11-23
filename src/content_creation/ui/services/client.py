@@ -41,6 +41,9 @@ class TimedServiceResult:
 
     result: Any
     duration_seconds: float
+    used_fallback: bool = False
+    fallback_reason: Optional[str] = None
+    plugin_id: Optional[str] = None
 
 
 @st.cache_resource
@@ -179,6 +182,156 @@ def sanitize_video_cta(cta: Optional[str]) -> str:
     return text.strip()
 
 
+class TieredLLMRunner:
+    """Tiered LLM Runner routing Strategist/Writer to deep_thinking and Director to fast_execution."""
+
+    def __init__(
+        self,
+        deep_manager: Optional[Any] = None,
+        fast_manager: Optional[Any] = None,
+        used_fallback: bool = False,
+        fallback_reason: Optional[str] = None,
+    ) -> None:
+        self.deep_manager = deep_manager
+        self.fast_manager = fast_manager
+        self.used_fallback = used_fallback
+        self.fallback_reason = fallback_reason
+
+    @property
+    def is_available(self) -> bool:
+        return not self.used_fallback and (self.deep_manager is not None or self.fast_manager is not None)
+
+    def __bool__(self) -> bool:
+        return self.is_available
+
+    def __iter__(self):
+        runner_fn = None if self.used_fallback else self
+        return iter((runner_fn, self.used_fallback, self.fallback_reason))
+
+    def __call__(
+        self,
+        prompt: str,
+        system_instruction: str = "",
+        role: Optional[str] = None,
+        **kwargs: Any,
+    ) -> str:
+        if self.used_fallback:
+            raise RuntimeError(f"Live inference unavailable: {self.fallback_reason}")
+
+        target_role = (role or "").strip().lower()
+        if not target_role:
+            lower_sys = system_instruction.lower()
+            if "creative director" in lower_sys or "director" in lower_sys:
+                target_role = "director"
+            elif "script writer" in lower_sys or "writer" in lower_sys:
+                target_role = "writer"
+            elif "content strategist" in lower_sys or "strategist" in lower_sys:
+                target_role = "strategist"
+            else:
+                target_role = "strategist"
+
+        if target_role == "director":
+            mgr = self.fast_manager
+            task_type = "director_generation"
+        else:
+            mgr = self.deep_manager
+            task_type = f"{target_role}_generation"
+
+        if mgr is None:
+            raise RuntimeError(f"Inference manager for '{target_role}' is not configured")
+
+        full_prompt = (
+            f"System Instructions:\n{system_instruction}\n\nUser Input:\n{prompt}"
+            if system_instruction
+            else prompt
+        )
+        res = mgr.generate(prompt=full_prompt, task_type=task_type)
+        if res.success and res.text:
+            return res.text
+
+        err_msg = res.error or "Empty response received from provider"
+        raise RuntimeError(f"Live LLM generation failed for {target_role}: {err_msg}")
+
+
+def build_tiered_llm_runner(
+    deep_manager: Optional[Any] = None,
+    fast_manager: Optional[Any] = None,
+    config_path: Optional[Union[Path, str]] = None,
+) -> TieredLLMRunner:
+    """Constructs a TieredLLMRunner routing Strategist & Writer to deep_thinking, Director to fast_execution.
+
+    Returns:
+        TieredLLMRunner instance which also unpacks cleanly as:
+        runner_fn, used_fallback, fallback_reason = build_tiered_llm_runner()
+    """
+    if deep_manager is not None or fast_manager is not None:
+        dm = deep_manager or fast_manager
+        fm = fast_manager or deep_manager
+        return TieredLLMRunner(deep_manager=dm, fast_manager=fm, used_fallback=False, fallback_reason=None)
+
+    from content_creation.inference.credentials import resolve_credential
+    gemini_key = resolve_credential("GEMINI_API_KEY")
+    openrouter_key = resolve_credential("OPENROUTER_API_KEY")
+
+    if not (gemini_key or openrouter_key):
+        return TieredLLMRunner(
+            deep_manager=None,
+            fast_manager=None,
+            used_fallback=True,
+            fallback_reason="offline_no_api_key",
+        )
+
+    try:
+        from content_creation.inference.manager import InferenceManager
+        from content_creation.inference.models_config import ModelTier, load_models_config
+
+        cfg = load_models_config(config_path)
+        deep_tier_cfg = cfg.tiers.get(ModelTier.DEEP_THINKING.value) or cfg.tiers.get("deep_thinking")
+        fast_tier_cfg = cfg.tiers.get(ModelTier.FAST_EXECUTION.value) or cfg.tiers.get("fast_execution")
+
+        deep_primary = deep_tier_cfg.primary_model if deep_tier_cfg else "gemini-2.5-pro"
+        deep_fallback = deep_tier_cfg.fallback_model if deep_tier_cfg else "openrouter/anthropic/claude-3.5-sonnet"
+        fast_primary = fast_tier_cfg.primary_model if fast_tier_cfg else "gemini-2.5-flash"
+        fast_fallback = fast_tier_cfg.fallback_model if fast_tier_cfg else "openrouter/meta-llama/llama-3.3-70b-instruct"
+
+        if gemini_key:
+            provider = "gemini"
+            api_key = gemini_key
+            fallback_prov = "openrouter" if openrouter_key else None
+            fallback_key = openrouter_key
+        else:
+            provider = "openrouter"
+            api_key = openrouter_key
+            fallback_prov = None
+            fallback_key = None
+
+        dm = InferenceManager(
+            api_key=api_key,
+            provider=provider,
+            model=deep_primary,
+            fallback=fallback_prov,
+            fallback_api_key=fallback_key,
+            fallback_model=deep_fallback,
+        )
+        fm = InferenceManager(
+            api_key=api_key,
+            provider=provider,
+            model=fast_primary,
+            fallback=fallback_prov,
+            fallback_api_key=fallback_key,
+            fallback_model=fast_fallback,
+        )
+        return TieredLLMRunner(deep_manager=dm, fast_manager=fm, used_fallback=False, fallback_reason=None)
+    except Exception as exc:
+        logger.warning("Failed to initialize tiered InferenceManager: %s", exc)
+        return TieredLLMRunner(
+            deep_manager=None,
+            fast_manager=None,
+            used_fallback=True,
+            fallback_reason="provider_unavailable",
+        )
+
+
 class ServiceClient:
     """Provides UI access to the concrete backend application services."""
 
@@ -215,12 +368,23 @@ class ServiceClient:
         """Resolves StoryboardReviewService."""
         return StoryboardReviewService()
 
-    def _timed(self, fn: Callable[..., Any], *args: Any, **kwargs: Any) -> TimedServiceResult:
+    def _timed(
+        self,
+        fn: Callable[..., Any],
+        *args: Any,
+        used_fallback: bool = False,
+        fallback_reason: Optional[str] = None,
+        plugin_id: Optional[str] = None,
+        **kwargs: Any,
+    ) -> TimedServiceResult:
         started_at = time.perf_counter()
         result = fn(*args, **kwargs)
         return TimedServiceResult(
             result=result,
             duration_seconds=time.perf_counter() - started_at,
+            used_fallback=used_fallback,
+            fallback_reason=fallback_reason,
+            plugin_id=plugin_id,
         )
 
     def run_full_pipeline(
@@ -1219,28 +1383,121 @@ class ServiceClient:
     def execute_creative_chain(
         self,
         topic_id: str,
-        llm_runner: Optional[Callable[[str, str], str]] = None,
+        llm_runner: Optional[Callable[..., str]] = None,
+        plugin_id: Optional[str] = "ai_engineering",
+        weights: Optional[Any] = None,
+        operator_instruction: Optional[str] = None,
+        disable_live_runner: bool = False,
     ) -> TimedServiceResult:
-        """Runs the 3-role creative chain (Strategist -> Writer -> Director) for a pinned topic."""
-        def _run() -> Any:
-            from content_creation.tracks.education.plugin import EducationTrackPlugin
-            from content_creation.tracks.base import ProductionTopic
-            plugin = EducationTrackPlugin()
-            scored = self.ctx.storage.get_scored(topic_id)
-            item = scored or self.ctx.storage.get_staged(topic_id)
-            if not item:
-                raise ValueError(f"Topic {topic_id} not found in storage.")
-            prod_topic = ProductionTopic(
-                id=item.id,
-                title=item.title,
-                raw_context=getattr(item, "raw_text", "") or getattr(item, "excerpt", "") or item.title,
-                track_id="education",
-                source_type=getattr(item, "source", "manual"),
-                status="pinned",
-                tags=getattr(item, "topic_tags", []) or [],
+        """Runs the 3-role creative chain (Strategist -> Writer -> Director) for a pinned topic.
+
+        Args:
+            topic_id: Pinned topic identifier.
+            llm_runner: Optional custom or mock LLM runner callable.
+            plugin_id: Optional domain plugin profile identifier (default: "ai_engineering").
+            weights: Optional dynamic EvaluationWeightsContract slider overrides.
+            operator_instruction: Optional steering instruction for creative roles.
+            disable_live_runner: If True, bypass live LLM runner construction.
+
+        Returns:
+            TimedServiceResult containing (StrategistOutput, WriterOutput, DirectorCueSheet),
+            elapsed duration, used_fallback boolean, fallback_reason, and plugin_id.
+        """
+        from content_creation.contracts.agency import DomainPluginContract, EvaluationWeightsContract
+        from content_creation.tracks.base import ProductionTopic
+        from content_creation.tracks.education.plugin import EducationTrackPlugin
+
+        scored = self.ctx.storage.get_scored(topic_id)
+        item = scored or self.ctx.storage.get_staged(topic_id)
+        if not item:
+            raise ValueError(f"Topic {topic_id} not found in storage.")
+        prod_topic = ProductionTopic(
+            id=item.id,
+            title=item.title,
+            raw_context=getattr(item, "raw_text", "") or getattr(item, "excerpt", "") or item.title,
+            track_id="education",
+            source_type=getattr(item, "source", "manual"),
+            status="pinned",
+            tags=getattr(item, "topic_tags", []) or [],
+        )
+
+        domain_plugin: Optional[DomainPluginContract] = None
+        resolved_weights = weights
+        if plugin_id:
+            from content_creation.tracks.education.domain_plugins import DomainPluginRegistry
+
+            registry = DomainPluginRegistry()
+            domain_plugin = registry.get(plugin_id)
+            resolved_weights = registry.resolve_weights(plugin_id, override_weights=weights)
+
+        evidence_bundle = self.ctx.storage.get_evidence_bundle(topic_id)
+        plugin = EducationTrackPlugin()
+
+        active_runner = llm_runner
+        used_fallback = False
+        fallback_reason: Optional[str] = None
+
+        if active_runner is None:
+            if disable_live_runner:
+                used_fallback = True
+                fallback_reason = "offline_no_api_key"
+            else:
+                tiered = build_tiered_llm_runner()
+                if tiered.used_fallback:
+                    used_fallback = True
+                    fallback_reason = tiered.fallback_reason
+                    active_runner = None
+                else:
+                    active_runner = tiered
+
+        started_at = time.perf_counter()
+
+        if active_runner is not None:
+            try:
+                res = plugin.execute_chain(
+                    prod_topic,
+                    llm_runner=active_runner,
+                    evidence_bundle=evidence_bundle,
+                    operator_instruction=operator_instruction,
+                    domain_plugin=domain_plugin,
+                    weights=resolved_weights,
+                )
+                used_fallback = False
+                fallback_reason = None
+            except Exception as exc:
+                logger.warning(
+                    "Live tiered runner failed for topic %s: %s. Falling back to deterministic generation.",
+                    topic_id,
+                    exc,
+                )
+                used_fallback = True
+                fallback_reason = "provider_unavailable"
+                res = plugin.execute_chain(
+                    prod_topic,
+                    llm_runner=None,
+                    evidence_bundle=evidence_bundle,
+                    operator_instruction=operator_instruction,
+                    domain_plugin=domain_plugin,
+                    weights=resolved_weights,
+                )
+        else:
+            res = plugin.execute_chain(
+                prod_topic,
+                llm_runner=None,
+                evidence_bundle=evidence_bundle,
+                operator_instruction=operator_instruction,
+                domain_plugin=domain_plugin,
+                weights=resolved_weights,
             )
-            return plugin.execute_chain(prod_topic, llm_runner=llm_runner)
-        return self._timed(_run)
+
+        duration = time.perf_counter() - started_at
+        return TimedServiceResult(
+            result=res,
+            duration_seconds=duration,
+            used_fallback=used_fallback,
+            fallback_reason=fallback_reason,
+            plugin_id=plugin_id,
+        )
 
     def evaluate_script(
         self,

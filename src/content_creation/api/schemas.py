@@ -1,7 +1,9 @@
 """Pydantic request and response schemas for Content Creation Automation API."""
 
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List, Optional, Union
 from pydantic import BaseModel, Field
+
+from content_creation.contracts.agency import EvaluationWeightsContract
 
 
 class HealthResponse(BaseModel):
@@ -125,6 +127,14 @@ class ScriptGenerateRequest(BaseModel):
     current_hook: Optional[str] = Field(default=None, description="Current hook sentence to refine")
     current_cta: Optional[str] = Field(default=None, description="Current CTA to refine")
     current_visual_hook: Optional[str] = Field(default=None, description="Current visual hook to refine")
+    plugin_id: Optional[str] = Field(
+        default="ai_engineering",
+        description="Optional domain plugin profile identifier",
+    )
+    weights: Optional[Union[EvaluationWeightsContract, Dict[str, float]]] = Field(
+        default=None,
+        description="Optional dynamic evaluation weights slider overrides",
+    )
 
 
 class ScriptGenerateResponse(BaseModel):
@@ -146,6 +156,18 @@ class ScriptGenerateResponse(BaseModel):
     quality_gate: Optional[QualityGateSummary] = Field(
         default=None,
         description="Deterministic quality gate summary",
+    )
+    used_fallback: bool = Field(
+        default=False,
+        description="Whether fallback was used instead of live LLM",
+    )
+    fallback_reason: Optional[str] = Field(
+        default=None,
+        description="Non-leaking reason for fallback if used",
+    )
+    plugin_id: Optional[str] = Field(
+        default=None,
+        description="Domain plugin identifier used",
     )
 
 

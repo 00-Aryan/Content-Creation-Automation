@@ -13,6 +13,7 @@ from content_creation.api.schemas import (
     ScriptGenerateRequest,
     ScriptGenerateResponse,
 )
+from content_creation.contracts.agency import EvaluationWeightsContract
 from content_creation.evaluation.script_evaluator import (
     evaluate_deterministic_quality_gate,
     evaluate_script,
@@ -90,6 +91,31 @@ def generate_script(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail="topic_id is required",
         )
+
+    plugin_id = req.plugin_id.strip() if req.plugin_id else "ai_engineering"
+    from content_creation.tracks.education.domain_plugins import DomainPluginRegistry
+
+    registry = DomainPluginRegistry()
+    try:
+        registry.get(plugin_id)
+    except KeyError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=f"Invalid plugin_id '{plugin_id}': {exc}",
+        )
+
+    weights_contract = None
+    if req.weights:
+        try:
+            if isinstance(req.weights, EvaluationWeightsContract):
+                weights_contract = req.weights
+            elif isinstance(req.weights, dict):
+                weights_contract = EvaluationWeightsContract(**req.weights)
+        except Exception as exc:
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                detail=f"Invalid weights: {exc}",
+            )
 
     # Check TokenBudgetGuard ceiling before generation/refinement
     guard = TokenBudgetGuard()
@@ -199,10 +225,24 @@ def generate_script(
             elapsed_seconds=0.1,
             evidence_sources=evidence_sources,
             quality_gate=_build_quality_gate_summary(qg_metrics),
+            used_fallback=not refined,
+            fallback_reason=None if refined else "offline_no_api_key",
+            plugin_id=plugin_id,
         )
 
     try:
-        result = client.execute_creative_chain(topic_id=topic_id)
+        result = client.execute_creative_chain(
+            topic_id=topic_id,
+            plugin_id=plugin_id,
+            weights=weights_contract,
+            operator_instruction=req.instruction,
+        )
+    except (KeyError, ValueError) as exc:
+        logger.warning("Script generation validation failed for topic %s: %s", topic_id, exc)
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=f"Script generation failed: {exc}",
+        )
     except Exception as exc:
         logger.warning("Script generation failed for topic %s: %s", topic_id, exc)
         raise HTTPException(
@@ -243,6 +283,9 @@ def generate_script(
         elapsed_seconds=result.duration_seconds,
         evidence_sources=evidence_sources,
         quality_gate=_build_quality_gate_summary(qg_metrics),
+        used_fallback=result.used_fallback,
+        fallback_reason=result.fallback_reason,
+        plugin_id=result.plugin_id,
     )
 
 

@@ -12,6 +12,7 @@ import os
 from pathlib import Path
 from typing import Optional, Union
 
+from content_creation.contracts.agency import DomainPluginContract, EvaluationWeightsContract
 from content_creation.contracts.evidence import EvidenceBundleContract
 
 logger = logging.getLogger(__name__)
@@ -53,21 +54,26 @@ def compose_overlay_prompt(
     evidence_bundle: Optional[EvidenceBundleContract] = None,
     operator_instruction: Optional[str] = None,
     role: Optional[str] = None,
+    domain_plugin: Optional[DomainPluginContract] = None,
+    weights: Optional[EvaluationWeightsContract] = None,
 ) -> str:
     """Compose a multi-layered prompt cleanly without mutating the base template.
 
     Layers:
     1. Base Role Prompt.
     2. Voice and Style Guide constraints (docs/voice-and-style.md).
-    3. Source Evidence Context & citation rules ([evidence_id]).
-    4. Operator Instruction Overlay (highest runtime priority).
+    3. Domain Plugin Profile (personas, pain points, banned patterns, role rules, and active weights).
+    4. Source Evidence Context & citation rules ([evidence_id]).
+    5. Operator Instruction Overlay (highest runtime priority).
 
     Args:
         base_prompt: The base prompt string for the role.
         voice_style_path: Optional path to voice-and-style.md.
         evidence_bundle: Optional EvidenceBundleContract containing ground-truth items.
         operator_instruction: Optional operator guidance or override.
-        role: Optional role name for role-specific framing.
+        role: Optional role name for role-specific framing ('strategist', 'writer', 'director').
+        domain_plugin: Optional DomainPluginContract defining niche profiles and rules.
+        weights: Optional EvaluationWeightsContract for strategist scoring sliders.
 
     Returns:
         Structured composable prompt string ready for LLM synthesis.
@@ -83,7 +89,81 @@ def compose_overlay_prompt(
             f"{style_guide.strip()}"
         )
 
-    # Layer 3: Evidence Bundle & Citation Mandate
+    # Layer 3: Domain Plugin Profile
+    if domain_plugin:
+        plugin_lines = [
+            f"\n\n--- LAYER: DOMAIN PLUGIN PROFILE ({domain_plugin.domain_name}) ---",
+            f"Domain ID: {domain_plugin.plugin_id}",
+        ]
+
+        if domain_plugin.target_personas:
+            plugin_lines.append("\nTARGET AUDIENCE PERSONAS:")
+            for persona in domain_plugin.target_personas:
+                plugin_lines.append(f"- {persona}")
+
+        if domain_plugin.audience_pain_points:
+            plugin_lines.append("\nAUDIENCE PAIN POINTS:")
+            for pain in domain_plugin.audience_pain_points:
+                plugin_lines.append(f"- {pain}")
+
+        if domain_plugin.banned_patterns:
+            plugin_lines.append("\nBANNED PATTERNS & SLOP PHRASES (STRICTLY FORBIDDEN):")
+            for banned in domain_plugin.banned_patterns:
+                plugin_lines.append(f"- \"{banned}\"")
+
+        clean_role = (role or "").lower().strip()
+        overlays = domain_plugin.role_overlays
+        if clean_role == "writer" and overlays.writer_rules:
+            plugin_lines.append("\nROLE RULES (WRITER):")
+            for rule in overlays.writer_rules:
+                plugin_lines.append(f"- {rule}")
+        elif clean_role == "strategist" and overlays.strategist_rules:
+            plugin_lines.append("\nROLE RULES (STRATEGIST):")
+            for rule in overlays.strategist_rules:
+                plugin_lines.append(f"- {rule}")
+        elif clean_role == "director" and overlays.director_rules:
+            plugin_lines.append("\nROLE RULES (DIRECTOR):")
+            for rule in overlays.director_rules:
+                plugin_lines.append(f"- {rule}")
+        elif not clean_role:
+            if overlays.writer_rules:
+                plugin_lines.append("\nROLE RULES (WRITER):")
+                for rule in overlays.writer_rules:
+                    plugin_lines.append(f"- {rule}")
+            if overlays.strategist_rules:
+                plugin_lines.append("\nROLE RULES (STRATEGIST):")
+                for rule in overlays.strategist_rules:
+                    plugin_lines.append(f"- {rule}")
+            if overlays.director_rules:
+                plugin_lines.append("\nROLE RULES (DIRECTOR):")
+                for rule in overlays.director_rules:
+                    plugin_lines.append(f"- {rule}")
+
+        # Active evaluation weights injection for Strategist
+        if clean_role == "strategist" or weights is not None:
+            active_weights = (weights if weights is not None else domain_plugin.default_weights).normalized()
+            plugin_lines.append(
+                "\nACTIVE EVALUATION WEIGHTAGE SLIDERS (Grading Rubric summing to 1.0):\n"
+                f"- Hook Tension (Curiosity / Scroll-Stop Contrarian Premise): {active_weights.hook_tension:.2f}\n"
+                f"- Info Density (Save-worthy actionable frameworks, zero fluff): {active_weights.info_density:.2f}\n"
+                f"- Value Delta (Before-vs-After / 'What I was doing wrong'): {active_weights.value_delta:.2f}\n"
+                f"- Technical Precision (Accurate mechanics and terminology): {active_weights.technical_precision:.2f}\n"
+                f"Approval Threshold: {domain_plugin.approval_threshold:.1f} / 10.0"
+            )
+
+        sections.append("\n".join(plugin_lines))
+    elif weights is not None and (role or "").lower().strip() == "strategist":
+        active_weights = weights.normalized()
+        sections.append(
+            "\n\n--- LAYER: EVALUATION WEIGHTAGE SLIDERS ---\n"
+            "ACTIVE EVALUATION WEIGHTAGE SLIDERS (Grading Rubric summing to 1.0):\n"
+            f"- Hook Tension (Curiosity / Scroll-Stop Contrarian Premise): {active_weights.hook_tension:.2f}\n"
+            f"- Info Density (Save-worthy actionable frameworks, zero fluff): {active_weights.info_density:.2f}\n"
+            f"- Value Delta (Before-vs-After / 'What I was doing wrong'): {active_weights.value_delta:.2f}\n"
+            f"- Technical Precision (Accurate mechanics and terminology): {active_weights.technical_precision:.2f}"
+        )
+
+    # Layer 4: Evidence Bundle & Citation Mandate
     if evidence_bundle and evidence_bundle.items:
         citation_context = evidence_bundle.to_citation_context()
         sections.append(
@@ -96,7 +176,7 @@ def compose_overlay_prompt(
             "Never invent or hallucinate evidence tags not listed in the verified items above."
         )
 
-    # Layer 4: Operator Instruction Overlay
+    # Layer 5: Operator Instruction Overlay
     if operator_instruction and operator_instruction.strip():
         sections.append(
             "\n\n--- LAYER: OPERATOR INSTRUCTION OVERLAY ---\n"

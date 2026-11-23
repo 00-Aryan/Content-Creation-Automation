@@ -1,5 +1,6 @@
 """Education track package."""
 
+from content_creation.tracks.education.domain_plugins import DomainPluginRegistry
 from content_creation.tracks.education.models import (
     DirectorCueSheet,
     DirectorScene,
@@ -11,6 +12,7 @@ from content_creation.tracks.education.models import (
 from content_creation.tracks.education.plugin import EducationTrackPlugin
 
 __all__ = [
+    "DomainPluginRegistry",
     "EducationTrackPlugin",
     "DirectorCueSheet",
     "DirectorScene",

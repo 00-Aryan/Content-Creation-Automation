@@ -3,8 +3,26 @@
 Implements Kallaway's 8 Short-Form Storytelling Principles and the Viral Reel Studio export contract.
 """
 
+import re
 from typing import Any, Dict, List, Optional
 from pydantic import BaseModel, Field, field_validator
+
+
+def sanitize_video_cta(cta: Optional[str]) -> str:
+    """Ensure CTA is video-native and free of carousel swipe/scroll instructions."""
+    if not cta or not str(cta).strip():
+        return "Follow for more breakdowns or drop a comment with your take."
+    text = str(cta).strip()
+    text = re.sub(r"(?i)swipe through the carousel( for [^,.]+)?", "Check the notes or drop a comment", text)
+    text = re.sub(r"(?i)swipe through[^,.]*", "Drop a comment with your take", text)
+    text = re.sub(r"(?i)swipe left[^,.]*", "Save this video for later", text)
+    text = re.sub(r"(?i)swipe to[^,.]*", "Follow for more", text)
+    text = re.sub(r"(?i)swipe for[^,.]*", "Check the notes or follow for more", text)
+    text = re.sub(r"(?i)next slide[^,.]*", "follow for more", text)
+    text = re.sub(r"(?i)\bcarousel\b", "breakdown", text)
+    if "swipe" in text.lower():
+        text = "Drop a comment with your take or save this video for later."
+    return text.strip()
 
 
 class ThreeStepHook(BaseModel):
@@ -69,7 +87,6 @@ class WriterOutput(BaseModel):
     @classmethod
     def validate_cta_format(cls, v: str) -> str:
         """Guards against carousel copy leaking into video voiceover scripts."""
-        from content_creation.domains.storyboard.generator import sanitize_video_cta
         return sanitize_video_cta(v)
 
 

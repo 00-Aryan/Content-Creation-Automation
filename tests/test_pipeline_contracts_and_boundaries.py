@@ -11,12 +11,12 @@ from content_creation.contracts.topic import TopicItemContract
 from content_creation.contracts.score import RubricBreakdown, TopicScoreContract
 from content_creation.contracts.storyboard import FormatPlan, StoryboardContract
 from content_creation.contracts.review import ReviewDecisionContract, ReviewHistoryEntryContract
+from content_creation.storage.local import LocalStorage
 from content_creation.domains.storyboard import Storyboard
 from content_creation.models.topic import ScoredTopicItem, TopicCategory
 from content_creation.scoring.config import ScoringConfig
 from content_creation.scoring.engine import ScoringEngine
 from content_creation.shared.enums import ReviewStatus
-from content_creation.storage.local import LocalStorage
 from scripts.check_lane_boundaries import check_boundaries
 
 
