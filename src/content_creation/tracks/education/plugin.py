@@ -8,7 +8,8 @@ loading track configurations and running the 3-role convergent creative chain
 import json
 import logging
 from pathlib import Path
-from typing import Any, Callable, Dict, Optional, Tuple, cast
+import re
+from typing import Any, Callable, Dict, List, Optional, Sequence, Tuple, cast
 import yaml  # type: ignore[import-untyped]
 
 from content_creation.contracts.agency import (
@@ -16,6 +17,7 @@ from content_creation.contracts.agency import (
     DirectorVisualCueContract,
     DomainPluginContract,
     EvaluationWeightsContract,
+    GamingInputsContract,
     SectionRevisionContract,
     StrategistCritiqueContract,
 )
@@ -144,6 +146,79 @@ def _invoke_llm_runner(
     return llm_runner(user_prompt, composed_system)
 
 
+GAMING_NUMBER_PATTERNS = [
+    re.compile(r"\b\d+(?:\.\d+)?\s*(?:%|s|ms|hp|dmg|cd|sec|seconds|meters|m)\b", re.IGNORECASE),
+    re.compile(r"\b\d+(?:\.\d+)?\s*->\s*\d+(?:\.\d+)?\b", re.IGNORECASE),
+]
+
+BANNED_CLIP_CUE_PHRASES = (
+    "show gameplay",
+    "gameplay footage",
+    "game clip",
+    "b-roll",
+    "random clip",
+)
+
+
+def verify_gaming_numbers(
+    script_text: str,
+    cues: Sequence[DirectorVisualCueContract],
+    source_material: str,
+) -> list[str]:
+    """Extract numeric tokens with units/deltas and return any not present in source_material.
+
+    Pure, deterministic helper for gaming domain verification.
+    """
+    texts_to_scan = [script_text]
+    for cue in cues:
+        if getattr(cue, "spoken_line", None):
+            texts_to_scan.append(cue.spoken_line)
+        if getattr(cue, "on_screen_text", None):
+            texts_to_scan.append(cue.on_screen_text)
+
+    source_clean = re.sub(r"\s+", " ", source_material).strip().lower()
+    source_nospace = re.sub(r"\s+", "", source_material).lower()
+
+    unverified: list[str] = []
+    seen: set[str] = set()
+
+    for text in texts_to_scan:
+        for pattern in GAMING_NUMBER_PATTERNS:
+            for match in pattern.finditer(text):
+                raw_token = match.group(0)
+                norm_token = re.sub(r"\s+", " ", raw_token).strip().lower()
+                token_nospace = re.sub(r"\s+", "", raw_token).lower()
+
+                if norm_token in seen:
+                    continue
+                seen.add(norm_token)
+
+                if norm_token not in source_clean and token_nospace not in source_nospace:
+                    unverified.append(norm_token)
+
+    return unverified
+
+
+def compute_clip_cue_coverage(cues: Sequence[DirectorVisualCueContract]) -> float:
+    """Compute ratio of concrete visual cues to total cues (0.0 to 1.0).
+
+    Pure, deterministic helper. A cue is invalid/generic if len < 15 chars or
+    contains banned vague clip phrases case-insensitively.
+    """
+    if not cues:
+        return 1.0
+    valid_cues = 0
+    for cue in cues:
+        desc = (getattr(cue, "visual_description", "") or "").strip()
+        if len(desc) < 15:
+            continue
+        desc_lower = desc.lower()
+        if any(phrase in desc_lower for phrase in BANNED_CLIP_CUE_PHRASES):
+            continue
+        valid_cues += 1
+    return round(valid_cues / len(cues), 4)
+
+
 class EducationTrackPlugin(TrackPlugin):
     """Active Track Plugin for ML/AI Educational Assets."""
 
@@ -197,6 +272,7 @@ class EducationTrackPlugin(TrackPlugin):
         self,
         topic: ProductionTopic,
         llm_runner: Optional[Callable[[str, str], str]] = None,
+        gaming_inputs: Optional[GamingInputsContract] = None,
         **kwargs: Any,
     ) -> CreativeChainResult:
         """Executes the convergent 3-role creative chain: Strategist -> Writer (with Critique Loop) -> Director.
@@ -208,6 +284,7 @@ class EducationTrackPlugin(TrackPlugin):
         Args:
             topic: The ProductionTopic to synthesize.
             llm_runner: Optional callable (prompt, system_instruction) -> json_str for custom/mock LLM.
+            gaming_inputs: Optional GamingInputsContract for domain-specific grounding.
             **kwargs: Additional parameters including domain_plugin, weights, max_revisions, evidence_bundle.
 
         Returns:
@@ -229,6 +306,13 @@ class EducationTrackPlugin(TrackPlugin):
         domain_plugin = kwargs.get("domain_plugin")
         weights = kwargs.get("weights")
         max_revisions = int(kwargs.get("max_revisions", 2))
+        gaming_inputs = gaming_inputs or kwargs.get("gaming_inputs")
+
+        is_gaming = (
+            domain_plugin is not None
+            and getattr(domain_plugin, "plugin_id", None) == "gaming_esports"
+            and gaming_inputs is not None
+        )
 
         # 1. Run Role 1: Strategist (Angle, Tension & Hook)
         strategist_output = self._run_strategist(
@@ -239,6 +323,7 @@ class EducationTrackPlugin(TrackPlugin):
             voice_style_path=voice_style_path,
             domain_plugin=domain_plugin,
             weights=weights,
+            gaming_inputs=gaming_inputs,
         )
 
         # 2. Iterative Writer -> Strategist Critique -> Writer Loop
@@ -253,7 +338,25 @@ class EducationTrackPlugin(TrackPlugin):
             weights=weights,
             critique=None,
             previous_draft=None,
+            gaming_inputs=gaming_inputs,
         )
+
+        cues: Sequence[DirectorVisualCueContract] = ()
+        director_output = None
+        storyboard_output = None
+        if is_gaming:
+            director_output, storyboard_output = self._run_director(
+                topic,
+                writer_output,
+                llm_runner,
+                evidence_bundle=evidence_bundle,
+                operator_instruction=operator_instruction,
+                voice_style_path=voice_style_path,
+                domain_plugin=domain_plugin,
+                weights=weights,
+                gaming_inputs=gaming_inputs,
+            )
+            cues = storyboard_output.cues
 
         critique = self._run_strategist_critique(
             topic,
@@ -262,11 +365,15 @@ class EducationTrackPlugin(TrackPlugin):
             llm_runner,
             domain_plugin=domain_plugin,
             weights=weights,
+            gaming_inputs=gaming_inputs,
+            cues=cues,
         )
 
         revision_count = 0
         best_writer = writer_output
         best_critique = critique
+        best_director = director_output
+        best_storyboard = storyboard_output
 
         while not critique.approved and revision_count < max_revisions:
             revision_count += 1
@@ -291,8 +398,23 @@ class EducationTrackPlugin(TrackPlugin):
                 weights=weights,
                 critique=critique,
                 previous_draft=writer_output,
+                gaming_inputs=gaming_inputs,
             )
             writer_output = revised_writer
+
+            if is_gaming:
+                director_output, storyboard_output = self._run_director(
+                    topic,
+                    writer_output,
+                    llm_runner,
+                    evidence_bundle=evidence_bundle,
+                    operator_instruction=operator_instruction,
+                    voice_style_path=voice_style_path,
+                    domain_plugin=domain_plugin,
+                    weights=weights,
+                    gaming_inputs=gaming_inputs,
+                )
+                cues = storyboard_output.cues
 
             # Audit revised draft
             critique = self._run_strategist_critique(
@@ -302,11 +424,16 @@ class EducationTrackPlugin(TrackPlugin):
                 llm_runner,
                 domain_plugin=domain_plugin,
                 weights=weights,
+                gaming_inputs=gaming_inputs,
+                cues=cues,
             )
 
             if critique.effective_score > best_critique.effective_score:
                 best_writer = writer_output
                 best_critique = critique
+                if is_gaming:
+                    best_director = director_output
+                    best_storyboard = storyboard_output
 
             if critique.approved:
                 logger.info(
@@ -328,29 +455,35 @@ class EducationTrackPlugin(TrackPlugin):
             )
             final_writer = best_writer
             final_critique = best_critique
+            final_director = best_director
+            final_storyboard = best_storyboard
         else:
             final_writer = writer_output
             final_critique = critique
+            final_director = director_output
+            final_storyboard = storyboard_output
 
         # 3. Run Role 3: Director
-        director_output, storyboard_output = self._run_director(
-            topic,
-            final_writer,
-            llm_runner,
-            evidence_bundle=evidence_bundle,
-            operator_instruction=operator_instruction,
-            voice_style_path=voice_style_path,
-            domain_plugin=domain_plugin,
-            weights=weights,
-        )
+        if not is_gaming or final_director is None or final_storyboard is None:
+            final_director, final_storyboard = self._run_director(
+                topic,
+                final_writer,
+                llm_runner,
+                evidence_bundle=evidence_bundle,
+                operator_instruction=operator_instruction,
+                voice_style_path=voice_style_path,
+                domain_plugin=domain_plugin,
+                weights=weights,
+                gaming_inputs=gaming_inputs,
+            )
 
         return CreativeChainResult(
             strategist=strategist_output,
             writer=final_writer,
-            director=director_output,
+            director=final_director,
             critique=final_critique,
             revision_count=revision_count,
-            storyboard=storyboard_output,
+            storyboard=final_storyboard,
         )
 
     def _run_strategist(
@@ -362,6 +495,7 @@ class EducationTrackPlugin(TrackPlugin):
         voice_style_path: Optional[Any] = None,
         domain_plugin: Optional[Any] = None,
         weights: Optional[Any] = None,
+        gaming_inputs: Optional[GamingInputsContract] = None,
     ) -> StrategistOutput:
         """Executes Role 1: Strategist to determine tension, angle, and 3-step hook."""
         prompt_template = self.get_prompt("strategist")
@@ -380,6 +514,7 @@ class EducationTrackPlugin(TrackPlugin):
                 role="strategist",
                 domain_plugin=domain_plugin,
                 weights=weights,
+                gaming_inputs=gaming_inputs,
             )
             raw_response = _invoke_llm_runner(
                 llm_runner, user_prompt, composed_system, role="strategist"
@@ -398,6 +533,8 @@ class EducationTrackPlugin(TrackPlugin):
         llm_runner: Optional[Callable[..., str]],
         domain_plugin: Optional[DomainPluginContract] = None,
         weights: Optional[EvaluationWeightsContract] = None,
+        gaming_inputs: Optional[GamingInputsContract] = None,
+        cues: Sequence[DirectorVisualCueContract] = (),
     ) -> StrategistCritiqueContract:
         """Executes quantitative audit of writer's draft against active weights and threshold."""
         active_weights = (
@@ -434,6 +571,46 @@ class EducationTrackPlugin(TrackPlugin):
         else:
             pacing_overflow = 0.0
 
+        # Check gaming guardrails
+        unverified_numbers: list[str] = []
+        clip_coverage = 1.0
+        numeric_delta_verified = True
+        is_gaming = (
+            domain_plugin is not None
+            and getattr(domain_plugin, "plugin_id", None) == "gaming_esports"
+            and gaming_inputs is not None
+        )
+        if is_gaming and gaming_inputs is not None:
+            full_script_content = f"{writer.hook_spoken} {writer.body_spoken} {writer.call_to_action} {writer.full_script}"
+            unverified_numbers = verify_gaming_numbers(full_script_content, cues, gaming_inputs.source_material)
+            clip_coverage = compute_clip_cue_coverage(cues)
+            numeric_delta_verified = (len(unverified_numbers) == 0)
+
+        has_gaming_violation = is_gaming and ((len(unverified_numbers) > 0) or (clip_coverage < 0.85))
+
+        gaming_failing: list[SectionRevisionContract] = []
+        gaming_instructions: list[str] = []
+        if unverified_numbers:
+            unv_str = ", ".join(f"'{n}'" for n in unverified_numbers)
+            gaming_failing.append(
+                SectionRevisionContract(
+                    section="proof",
+                    issue=f"Draft contains unverified numeric stats not found in source material: {unv_str}",
+                    concrete_fix=f"Remove or fix unverified numbers not in source: {unv_str}",
+                )
+            )
+            gaming_instructions.append(f"Remove or fix unverified numbers not in source: {unv_str}.")
+
+        if is_gaming and clip_coverage < 0.85:
+            gaming_failing.append(
+                SectionRevisionContract(
+                    section="core_insight",
+                    issue=f"Clip cue coverage {clip_coverage:.2f} is below 0.85 threshold (generic/vague cues detected)",
+                    concrete_fix="Replace generic clip cues with concrete gameplay/UI actions",
+                )
+            )
+            gaming_instructions.append("Replace generic clip cues with concrete gameplay/UI actions.")
+
         if llm_runner:
             prompt_template = self.get_prompt("strategist_critique")
             user_prompt = (
@@ -451,6 +628,7 @@ class EducationTrackPlugin(TrackPlugin):
                 role="strategist",
                 domain_plugin=domain_plugin,
                 weights=active_weights,
+                gaming_inputs=gaming_inputs,
             )
             raw_response = _invoke_llm_runner(
                 llm_runner, user_prompt, composed_system, role="strategist_critique"
@@ -486,8 +664,30 @@ class EducationTrackPlugin(TrackPlugin):
                         + value_score * active_weights.value_delta
                         + tech_score * active_weights.technical_precision
                     )
-                    if round(dot_product, 2) < thresh and not failing_sections and not rev_instr.strip():
-                        rev_instr = "Refine draft to improve hook tension and technical depth."
+
+                    all_failing = list(failing_sections) + gaming_failing
+                    all_instructions = rev_instr
+                    if gaming_instructions:
+                        combined_g = " ".join(gaming_instructions)
+                        all_instructions = f"{rev_instr} {combined_g}".strip() if rev_instr.strip() else combined_g
+
+                    if round(dot_product, 2) < thresh and not all_failing and not all_instructions.strip():
+                        all_instructions = "Refine draft to improve hook tension and technical depth."
+
+                    cliche_pen = round(cliche_count * 1.2, 4)
+                    pacing_pen = round(min(2.5, max(0.0, pacing_overflow) * 0.05), 4)
+                    ungrounded_pen = round(len(unverified_numbers) * 0.8, 4)
+
+                    if has_gaming_violation:
+                        clip_pen = round((0.85 - clip_coverage) * 3.0, 4) if clip_coverage < 0.85 else 0.0
+                        min_needed = max(0.0, (dot_product - thresh) + 0.5)
+                        ungrounded_pen = round(max(len(unverified_numbers) * 1.2 + clip_pen, min_needed), 4)
+
+                    pen_breakdown = {
+                        "cliche_penalty": cliche_pen,
+                        "pacing_penalty": pacing_pen,
+                        "ungrounded_penalty": ungrounded_pen,
+                    }
 
                     return StrategistCritiqueContract.from_scores(
                         hook_tension_score=hook_score,
@@ -497,10 +697,15 @@ class EducationTrackPlugin(TrackPlugin):
                         applied_weights=active_weights,
                         approval_threshold=thresh,
                         sentiment_summary=sentiment,
-                        failing_sections=tuple(failing_sections),
-                        revision_instructions=rev_instr,
+                        failing_sections=tuple(all_failing),
+                        revision_instructions=all_instructions,
                         cliche_count=cliche_count,
                         pacing_overflow_seconds=pacing_overflow,
+                        ungrounded_claims_count=len(unverified_numbers),
+                        penalty_breakdown=pen_breakdown,
+                        numeric_delta_verified=numeric_delta_verified,
+                        unverified_numbers=tuple(unverified_numbers),
+                        clip_cue_coverage=clip_coverage,
                     )
             except Exception as exc:
                 logger.warning(
@@ -508,7 +713,14 @@ class EducationTrackPlugin(TrackPlugin):
                     exc,
                 )
 
-        return self._generate_fallback_critique(topic, writer, domain_plugin=domain_plugin, weights=weights)
+        return self._generate_fallback_critique(
+            topic,
+            writer,
+            domain_plugin=domain_plugin,
+            weights=weights,
+            gaming_inputs=gaming_inputs,
+            cues=cues,
+        )
 
     def _generate_fallback_critique(
         self,
@@ -516,6 +728,8 @@ class EducationTrackPlugin(TrackPlugin):
         writer: WriterOutput,
         domain_plugin: Optional[DomainPluginContract] = None,
         weights: Optional[EvaluationWeightsContract] = None,
+        gaming_inputs: Optional[GamingInputsContract] = None,
+        cues: Sequence[DirectorVisualCueContract] = (),
     ) -> StrategistCritiqueContract:
         """Deterministic baseline critique for offline execution."""
         active_weights = (
@@ -552,6 +766,46 @@ class EducationTrackPlugin(TrackPlugin):
         else:
             pacing_overflow = 0.0
 
+        # Check gaming guardrails
+        unverified_numbers: list[str] = []
+        clip_coverage = 1.0
+        numeric_delta_verified = True
+        is_gaming = (
+            domain_plugin is not None
+            and getattr(domain_plugin, "plugin_id", None) == "gaming_esports"
+            and gaming_inputs is not None
+        )
+        if is_gaming and gaming_inputs is not None:
+            full_script_content = f"{writer.hook_spoken} {writer.body_spoken} {writer.call_to_action} {writer.full_script}"
+            unverified_numbers = verify_gaming_numbers(full_script_content, cues, gaming_inputs.source_material)
+            clip_coverage = compute_clip_cue_coverage(cues)
+            numeric_delta_verified = (len(unverified_numbers) == 0)
+
+        has_gaming_violation = is_gaming and ((len(unverified_numbers) > 0) or (clip_coverage < 0.85))
+
+        gaming_failing: list[SectionRevisionContract] = []
+        gaming_instructions: list[str] = []
+        if unverified_numbers:
+            unv_str = ", ".join(f"'{n}'" for n in unverified_numbers)
+            gaming_failing.append(
+                SectionRevisionContract(
+                    section="proof",
+                    issue=f"Draft contains unverified numeric stats not found in source material: {unv_str}",
+                    concrete_fix=f"Remove or fix unverified numbers not in source: {unv_str}",
+                )
+            )
+            gaming_instructions.append(f"Remove or fix unverified numbers not in source: {unv_str}.")
+
+        if is_gaming and clip_coverage < 0.85:
+            gaming_failing.append(
+                SectionRevisionContract(
+                    section="core_insight",
+                    issue=f"Clip cue coverage {clip_coverage:.2f} is below 0.85 threshold (generic/vague cues detected)",
+                    concrete_fix="Replace generic clip cues with concrete gameplay/UI actions",
+                )
+            )
+            gaming_instructions.append("Replace generic clip cues with concrete gameplay/UI actions.")
+
         hook_score = 8.5
         info_score = 8.0
         value_score = 8.0
@@ -563,8 +817,28 @@ class EducationTrackPlugin(TrackPlugin):
             + value_score * active_weights.value_delta
             + tech_score * active_weights.technical_precision
         )
-        approved = round(dot_product, 2) >= thresh
-        rev_instr = "" if approved else "Elevate hook tension and technical depth to clear the high approval threshold."
+
+        cliche_pen = round(cliche_count * 1.2, 4)
+        pacing_pen = round(min(2.5, max(0.0, pacing_overflow) * 0.05), 4)
+        ungrounded_pen = round(len(unverified_numbers) * 0.8, 4)
+
+        if has_gaming_violation:
+            clip_pen = round((0.85 - clip_coverage) * 3.0, 4) if clip_coverage < 0.85 else 0.0
+            min_needed = max(0.0, (dot_product - thresh) + 0.5)
+            ungrounded_pen = round(max(len(unverified_numbers) * 1.2 + clip_pen, min_needed), 4)
+
+        pen_breakdown = {
+            "cliche_penalty": cliche_pen,
+            "pacing_penalty": pacing_pen,
+            "ungrounded_penalty": ungrounded_pen,
+        }
+
+        all_failing = gaming_failing
+        if has_gaming_violation:
+            rev_instr = " ".join(gaming_instructions)
+        else:
+            approved = round(dot_product, 2) >= thresh
+            rev_instr = "" if approved else "Elevate hook tension and technical depth to clear the high approval threshold."
 
         return StrategistCritiqueContract.from_scores(
             hook_tension_score=hook_score,
@@ -574,10 +848,15 @@ class EducationTrackPlugin(TrackPlugin):
             applied_weights=active_weights,
             approval_threshold=thresh,
             sentiment_summary="Deterministic baseline audit: Hook tension and technical precision meet standards.",
-            failing_sections=(),
+            failing_sections=tuple(all_failing),
             revision_instructions=rev_instr,
             cliche_count=cliche_count,
             pacing_overflow_seconds=pacing_overflow,
+            ungrounded_claims_count=len(unverified_numbers),
+            penalty_breakdown=pen_breakdown,
+            numeric_delta_verified=numeric_delta_verified,
+            unverified_numbers=tuple(unverified_numbers),
+            clip_cue_coverage=clip_coverage,
         )
 
     def _run_writer(
@@ -592,6 +871,7 @@ class EducationTrackPlugin(TrackPlugin):
         weights: Optional[Any] = None,
         critique: Optional[StrategistCritiqueContract] = None,
         previous_draft: Optional[WriterOutput] = None,
+        gaming_inputs: Optional[GamingInputsContract] = None,
     ) -> WriterOutput:
         """Executes Role 2: Writer to produce the 35-55s spoken script."""
         prompt_template = self.get_prompt("writer")
@@ -630,6 +910,7 @@ class EducationTrackPlugin(TrackPlugin):
                 domain_plugin=domain_plugin,
                 weights=weights,
                 critique=critique,
+                gaming_inputs=gaming_inputs,
             )
             raw_response = _invoke_llm_runner(
                 llm_runner, user_prompt, composed_system, role="writer"
@@ -649,6 +930,7 @@ class EducationTrackPlugin(TrackPlugin):
         voice_style_path: Optional[Any] = None,
         domain_plugin: Optional[DomainPluginContract] = None,
         weights: Optional[EvaluationWeightsContract] = None,
+        gaming_inputs: Optional[GamingInputsContract] = None,
     ) -> Tuple[DirectorCueSheet, DirectorStoryboardContract]:
         """Executes Role 3: Director to produce both DirectorCueSheet and validated DirectorStoryboardContract."""
         prompt_template = self.get_prompt("director")
@@ -666,6 +948,7 @@ class EducationTrackPlugin(TrackPlugin):
                 role="director",
                 domain_plugin=domain_plugin,
                 weights=weights,
+                gaming_inputs=gaming_inputs,
             )
             raw_response = _invoke_llm_runner(
                 llm_runner, user_prompt, composed_system, role="director"

@@ -1,0 +1,47 @@
+plugin_id: "gaming_esports"
+domain_name: "Gaming & Esports"
+
+target_personas:
+  - "Casual player who wants fast patch takeaways without reading 3,000-word patch notes"
+  - "Ranked climber looking for immediate meta edges, counters, and micro-decisions"
+  - "Competitive esports viewer who appreciates frame-by-frame clutch breakdowns"
+
+audience_pain_points:
+  - "Creators reading patch notes verbatim without explaining actual ranked impact"
+  - "Generic clip commentary that says 'insane play' instead of breaking down the hidden micro-decision"
+  - "Hallucinated nerf/buff numbers that contradict actual patch notes"
+
+content_formats:
+  - "patch_notes"
+  - "meta_shift"
+  - "clutch_breakdown"
+
+default_weights:
+  hook_tension: 0.35
+  info_density: 0.25
+  value_delta: 0.20
+  technical_precision: 0.20
+
+approval_threshold: 7.5
+
+banned_patterns:
+  - "hey guys"
+  - "in this video"
+  - "patch just dropped"
+  - "show gameplay"
+  - "gameplay footage"
+  - "game clip"
+  - "random clip"
+
+role_overlays:
+  writer_rules:
+    - "Target 135–165 words (50–60s fast cadence) with max 12 words per sentence."
+    - "Never open with 'Hey guys', 'In this video', or 'Patch X just dropped'. Name the specific hero, weapon, or team and the exact stakes within 2.5 seconds."
+    - "Follow the active submode structure: patch_notes (Stat Shock -> Winners/Losers -> Rank Impact), meta_shift (Old Meta -> Trigger -> New Counter), clutch_breakdown (Freeze Mid-Clutch -> Hidden Micro-Decision -> Frame-by-Frame Payoff)."
+    - "Every numeric stat, cooldown, damage delta, or percentage must come verbatim from the provided source_material."
+  strategist_rules:
+    - "Reject any draft with unverified numbers not present in source_material."
+    - "Verify the draft matches the target_rank_tier vocabulary and delivers concrete rank/gameplay impact."
+  director_rules:
+    - "Emit 8–12 fast-paced visual beats (3–5s each) with concrete gameplay/UI actions, pacing_cue, source_clip_ref, and overlay_text (max 5 words)."
+    - "Never output generic phrases like 'show gameplay', 'gameplay footage', or 'random clip'."

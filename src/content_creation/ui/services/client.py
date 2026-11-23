@@ -35,6 +35,9 @@ from content_creation.notifications.service import NotificationService
 from content_creation.notifications.maintenance import NotificationMaintenanceService
 
 
+_GLOBAL_SCRIPT_RUN_CACHE: Dict[str, Dict[str, Any]] = {}
+
+
 @dataclass(frozen=True)
 class TimedServiceResult:
     """UI-facing wrapper for a backend service result and elapsed time."""
@@ -1495,6 +1498,33 @@ class ServiceClient:
         snapshot = graph.get_state(cfg)
         return snapshot.values if snapshot else {}
 
+    def save_script_run(
+        self,
+        topic_id: str,
+        storyboard: Optional[Any],
+        critique: Optional[Any] = None,
+        plugin_id: Optional[str] = None,
+        gaming_inputs: Optional[Any] = None,
+        script_text: str = "",
+        hook: str = "",
+        cta: str = "",
+    ) -> None:
+        """Persist latest generated script/storyboard metadata for export."""
+        _GLOBAL_SCRIPT_RUN_CACHE[topic_id] = {
+            "topic_id": topic_id,
+            "storyboard": storyboard,
+            "critique": critique,
+            "plugin_id": plugin_id,
+            "gaming_inputs": gaming_inputs,
+            "script_text": script_text,
+            "hook": hook,
+            "cta": cta,
+        }
+
+    def get_script_run(self, topic_id: str) -> Optional[Dict[str, Any]]:
+        """Retrieve latest generated script/storyboard metadata."""
+        return _GLOBAL_SCRIPT_RUN_CACHE.get(topic_id)
+
     def execute_creative_chain(
         self,
         topic_id: str,
@@ -1504,6 +1534,7 @@ class ServiceClient:
         operator_instruction: Optional[str] = None,
         disable_live_runner: bool = False,
         max_revisions: int = 2,
+        gaming_inputs: Optional[Any] = None,
     ) -> TimedServiceResult:
         """Runs the 3-role creative chain (Strategist -> Writer -> Director) for a pinned topic.
 
@@ -1584,6 +1615,7 @@ class ServiceClient:
                     domain_plugin=domain_plugin,
                     weights=resolved_weights,
                     max_revisions=max_revisions,
+                    gaming_inputs=gaming_inputs,
                 )
                 used_fallback = False
                 fallback_reason = None
@@ -1603,6 +1635,7 @@ class ServiceClient:
                     domain_plugin=domain_plugin,
                     weights=resolved_weights,
                     max_revisions=max_revisions,
+                    gaming_inputs=gaming_inputs,
                 )
         else:
             res = plugin.execute_chain(
@@ -1613,12 +1646,21 @@ class ServiceClient:
                 domain_plugin=domain_plugin,
                 weights=resolved_weights,
                 max_revisions=max_revisions,
+                gaming_inputs=gaming_inputs,
             )
 
         duration = time.perf_counter() - started_at
         critique = getattr(res, "critique", None)
         revision_count = getattr(res, "revision_count", 0)
         storyboard = getattr(res, "storyboard", None)
+
+        self.save_script_run(
+            topic_id=topic_id,
+            storyboard=storyboard,
+            critique=critique,
+            plugin_id=plugin_id,
+            gaming_inputs=gaming_inputs,
+        )
 
         return TimedServiceResult(
             result=res,

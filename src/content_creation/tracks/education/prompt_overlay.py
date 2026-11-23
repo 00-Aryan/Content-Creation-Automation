@@ -15,6 +15,7 @@ from typing import Optional, Union
 from content_creation.contracts.agency import (
     DomainPluginContract,
     EvaluationWeightsContract,
+    GamingInputsContract,
     StrategistCritiqueContract,
 )
 from content_creation.contracts.evidence import EvidenceBundleContract
@@ -61,6 +62,7 @@ def compose_overlay_prompt(
     domain_plugin: Optional[DomainPluginContract] = None,
     weights: Optional[EvaluationWeightsContract] = None,
     critique: Optional[StrategistCritiqueContract] = None,
+    gaming_inputs: Optional[GamingInputsContract] = None,
 ) -> str:
     """Compose a multi-layered prompt cleanly without mutating the base template.
 
@@ -70,6 +72,8 @@ def compose_overlay_prompt(
     3. Domain Plugin Profile (personas, pain points, banned patterns, role rules, and active weights).
     4. Source Evidence Context & citation rules ([evidence_id]).
     5. Operator Instruction Overlay (highest runtime priority).
+    6. Gaming Context & Ground Truth (when gaming_inputs is provided).
+    7. Quantitative Strategist Critique & Revision Gradient.
 
     Args:
         base_prompt: The base prompt string for the role.
@@ -79,6 +83,8 @@ def compose_overlay_prompt(
         role: Optional role name for role-specific framing ('strategist', 'writer', 'director').
         domain_plugin: Optional DomainPluginContract defining niche profiles and rules.
         weights: Optional EvaluationWeightsContract for strategist scoring sliders.
+        critique: Optional StrategistCritiqueContract for quantitative feedback.
+        gaming_inputs: Optional GamingInputsContract for domain-specific grounding.
 
     Returns:
         Structured composable prompt string ready for LLM synthesis.
@@ -190,6 +196,31 @@ def compose_overlay_prompt(
             f"\"{operator_instruction.strip()}\"\n"
             "You MUST incorporate this direction into your output while adhering to factual accuracy."
         )
+
+    # Layer: Gaming Context Block (when gaming_inputs is provided)
+    if gaming_inputs is not None:
+        submode_arcs = {
+            "patch_notes": "Stat Shock -> Winners/Losers -> Rank Impact",
+            "meta_shift": "Old Meta -> Trigger -> New Counter",
+            "clutch_breakdown": "Freeze Mid-Clutch -> Hidden Micro-Decision -> Frame-by-Frame Payoff",
+        }
+        beat_arc = submode_arcs.get(gaming_inputs.submode, gaming_inputs.submode)
+        gaming_lines = [
+            "\n\n--- LAYER: GAMING CONTEXT & GROUND TRUTH ---",
+            f"Game Title: {gaming_inputs.game_title}",
+            f"Active Submode: {gaming_inputs.submode} (Required Beat Arc: {beat_arc})",
+            f"Target Rank Tier: {gaming_inputs.target_rank_tier}",
+        ]
+        if gaming_inputs.patch_version:
+            gaming_lines.append(f"Patch Version: {gaming_inputs.patch_version}")
+        if gaming_inputs.clip_source_timestamp:
+            gaming_lines.append(f"VOD / Clip Timestamp Window: {gaming_inputs.clip_source_timestamp}")
+        if gaming_inputs.hot_take_angle:
+            gaming_lines.append(f"Hot Take Angle: {gaming_inputs.hot_take_angle}")
+        gaming_lines.append(
+            f"\nVERIFIED SOURCE MATERIAL (Ground Truth):\n{gaming_inputs.source_material.strip()}"
+        )
+        sections.append("\n".join(gaming_lines))
 
     # Layer 6: Quantitative Strategist Critique & Revision Gradient
     if critique is not None:

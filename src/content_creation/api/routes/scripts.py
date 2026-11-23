@@ -1,8 +1,9 @@
 """Script generation and quality evaluation routes."""
 
 import logging
-from typing import Any, List, Optional
-from fastapi import APIRouter, Depends, HTTPException, status
+from typing import Any, List, Literal, Optional
+from fastapi import APIRouter, Depends, HTTPException, Response, status
+from fastapi.responses import JSONResponse
 
 from content_creation.api.dependencies import get_service_client
 from content_creation.api.schemas import (
@@ -13,7 +14,7 @@ from content_creation.api.schemas import (
     ScriptGenerateRequest,
     ScriptGenerateResponse,
 )
-from content_creation.contracts.agency import EvaluationWeightsContract
+from content_creation.contracts.agency import DirectorStoryboardContract, EvaluationWeightsContract
 from content_creation.evaluation.script_evaluator import (
     evaluate_deterministic_quality_gate,
     evaluate_script,
@@ -93,6 +94,12 @@ def generate_script(
         )
 
     plugin_id = req.plugin_id.strip() if req.plugin_id else "ai_engineering"
+    if plugin_id == "gaming_esports" and req.gaming_inputs is None:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail="gaming_inputs is required when plugin_id is 'gaming_esports'",
+        )
+
     from content_creation.tracks.education.domain_plugins import DomainPluginRegistry
 
     registry = DomainPluginRegistry()
@@ -159,6 +166,7 @@ def generate_script(
             plugin_id=plugin_id,
             weights=weights_contract,
             operator_instruction=operator_instruction,
+            gaming_inputs=req.gaming_inputs,
         )
     except (KeyError, ValueError) as exc:
         logger.warning("Script generation validation failed for topic %s: %s", topic_id, exc)
@@ -226,6 +234,17 @@ def generate_script(
             tot_loss = getattr(critique_obj, "total_loss", None)
             eff_score = getattr(critique_obj, "effective_score", None)
             pen_breakdown = getattr(critique_obj, "penalty_breakdown", None)
+
+    client.save_script_run(
+        topic_id=topic_id,
+        storyboard=storyboard,
+        critique=critique_obj,
+        plugin_id=result.plugin_id or plugin_id,
+        gaming_inputs=req.gaming_inputs,
+        script_text=full_script,
+        hook=writer.hook_spoken,
+        cta=cta_text,
+    )
 
     return ScriptGenerateResponse(
         topic_id=topic_id,
@@ -334,3 +353,96 @@ def evaluate_script_route(
         evidence_sources=evidence_sources,
         quality_gate=qg_summary,
     )
+
+
+def format_shot_sheet_markdown(storyboard: Any) -> str:
+    """Formats a DirectorStoryboardContract into a downloadable Markdown Shot Sheet table."""
+    lines = [
+        "| Time | Beat | Spoken Line | Clip Cue | Overlay | Pacing | Source Ref |",
+        "|---|---|---|---|---|---|---|",
+    ]
+    cues = getattr(storyboard, "cues", []) or []
+    for cue in cues:
+        start = getattr(cue, "start_second", 0.0)
+        end = getattr(cue, "end_second", 0.0)
+        time_str = f"{start:.1f}s - {end:.1f}s"
+        beat_idx = str(getattr(cue, "beat_index", ""))
+        spoken = (getattr(cue, "spoken_line", "") or "").replace("|", "\\|").replace("\n", " ")
+        clip_cue = (getattr(cue, "visual_description", "") or "").replace("|", "\\|").replace("\n", " ")
+        overlay = (getattr(cue, "on_screen_text", "") or "-").replace("|", "\\|").replace("\n", " ")
+        pacing = getattr(cue, "pacing_cue", "normal")
+        source_ref = getattr(cue, "source_clip_ref", None) or "-"
+        lines.append(f"| {time_str} | {beat_idx} | {spoken} | {clip_cue} | {overlay} | {pacing} | {source_ref} |")
+    return "\n".join(lines)
+
+
+def format_edl_json(
+    topic_id: str,
+    plugin_id: str,
+    storyboard: Any,
+    critique: Optional[Any] = None,
+) -> dict[str, Any]:
+    """Formats storyboard cues into an EDL JSON structure."""
+    beats = []
+    cues = getattr(storyboard, "cues", []) or []
+    for cue in cues:
+        beats.append({
+            "beat_index": getattr(cue, "beat_index", 0),
+            "start_second": getattr(cue, "start_second", 0.0),
+            "end_second": getattr(cue, "end_second", 0.0),
+            "spoken_line": getattr(cue, "spoken_line", ""),
+            "visual_type": getattr(cue, "visual_type", ""),
+            "visual_description": getattr(cue, "visual_description", ""),
+            "on_screen_text": getattr(cue, "on_screen_text", ""),
+            "pacing_cue": getattr(cue, "pacing_cue", "normal"),
+            "source_clip_ref": getattr(cue, "source_clip_ref", None),
+        })
+
+    critique_summary = None
+    if critique is not None:
+        if hasattr(critique, "model_dump"):
+            critique_summary = critique.model_dump()
+        elif isinstance(critique, dict):
+            critique_summary = critique
+
+    return {
+        "topic_id": topic_id,
+        "plugin_id": plugin_id,
+        "critique": critique_summary,
+        "beats": beats,
+    }
+
+
+@router.get(
+    "/{topic_id}/export",
+    summary="Export generated script beat sheet as Markdown Shot Sheet or EDL JSON",
+)
+def export_script(
+    topic_id: str,
+    format: Literal["shot_sheet_md", "edl_json"] = "shot_sheet_md",
+    client: ServiceClient = Depends(get_service_client),
+):
+    """Export generated script beat sheet as Markdown Shot Sheet table or EDL JSON."""
+    clean_id = topic_id.strip()
+    run_data = client.get_script_run(clean_id)
+    if not run_data or run_data.get("storyboard") is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail=f"No generated storyboard found for topic '{clean_id}'",
+        )
+
+    storyboard = run_data["storyboard"]
+    plugin_id = run_data.get("plugin_id") or "ai_engineering"
+    critique = run_data.get("critique")
+
+    if format == "shot_sheet_md":
+        md_text = format_shot_sheet_markdown(storyboard)
+        return Response(content=md_text, media_type="text/markdown")
+    elif format == "edl_json":
+        payload = format_edl_json(clean_id, plugin_id, storyboard, critique)
+        return JSONResponse(content=payload, media_type="application/json")
+    else:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=f"Unsupported format '{format}'. Supported formats: 'shot_sheet_md', 'edl_json'",
+        )

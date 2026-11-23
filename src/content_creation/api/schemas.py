@@ -6,6 +6,7 @@ from pydantic import BaseModel, Field
 from content_creation.contracts.agency import (
     DirectorStoryboardContract,
     EvaluationWeightsContract,
+    GamingInputsContract,
     StrategistCritiqueContract,
 )
 
@@ -138,6 +139,10 @@ class ScriptGenerateRequest(BaseModel):
     weights: Optional[Union[EvaluationWeightsContract, Dict[str, float]]] = Field(
         default=None,
         description="Optional dynamic evaluation weights slider overrides",
+    )
+    gaming_inputs: Optional[GamingInputsContract] = Field(
+        default=None,
+        description="Optional domain inputs for gaming_esports synthesis",
     )
 
 

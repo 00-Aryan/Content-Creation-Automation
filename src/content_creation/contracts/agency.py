@@ -4,6 +4,42 @@ import math
 from typing import Any, Literal, Optional
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
+GamingSubmode = Literal["patch_notes", "meta_shift", "clutch_breakdown"]
+RankTier = Literal["casual", "ranked_climber", "competitive_esports"]
+PacingCue = Literal[
+    "hard_cut",
+    "zoom_punch",
+    "slow_mo_0.5x",
+    "freeze_frame",
+    "killfeed_pop",
+    "b_roll_diagram",
+    "normal",
+]
+
+
+class GamingInputsContract(BaseModel):
+    """Domain input contract for Gaming & Esports synthesis."""
+
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    game_title: str = Field(..., min_length=2, max_length=60, description="Title of the game")
+    submode: GamingSubmode = Field(..., description="Active gaming submode")
+    patch_version: Optional[str] = Field(default=None, max_length=30, description="Patch version identifier")
+    source_material: str = Field(..., min_length=20, description="Raw patch notes, stat table, or clip play-by-play")
+    clip_source_timestamp: Optional[str] = Field(default=None, description="VOD/clip timestamp window, e.g. '01:14-01:32'")
+    target_rank_tier: RankTier = Field(default="ranked_climber", description="Target audience rank tier")
+    hot_take_angle: Optional[str] = Field(default=None, max_length=160, description="Contrarian hook or hot take angle")
+
+    @model_validator(mode="after")
+    def validate_submode_requirements(self) -> "GamingInputsContract":
+        if self.submode == "clutch_breakdown":
+            if not self.clip_source_timestamp or not self.clip_source_timestamp.strip():
+                raise ValueError("clip_source_timestamp is required for 'clutch_breakdown' submode")
+        if self.submode == "patch_notes":
+            if not self.patch_version or not self.patch_version.strip():
+                raise ValueError("patch_version is required for 'patch_notes' submode")
+        return self
+
 
 class EvaluationWeightsContract(BaseModel):
     """Dynamic weightage sliders for Strategist steering."""
@@ -156,6 +192,9 @@ class StrategistCritiqueContract(BaseModel):
     effective_score: float = Field(default=0.0, ge=0.0, le=10.0, description="Deduction-adjusted score: max(0.0, min(10.0, weighted_score - penalty_total))")
     total_loss: float = Field(default=0.0, ge=0.0, le=10.0, description="Total deterministic loss: 10.0 - effective_score")
     publish_confidence: float = Field(default=0.5, ge=0.0, le=1.0, description="Deterministic sigmoid publish confidence: 1 / (1 + exp(-k * (effective_score - threshold)))")
+    numeric_delta_verified: bool = Field(default=True, description="Whether numeric deltas match source_material")
+    unverified_numbers: tuple[str, ...] = Field(default_factory=tuple, description="Numbers/stats flagged as unverified in source")
+    clip_cue_coverage: float = Field(default=1.0, ge=0.0, le=1.0, description="Proportion of visual beats with concrete clip/source references")
 
     @model_validator(mode="before")
     @classmethod
@@ -256,6 +295,9 @@ class StrategistCritiqueContract(BaseModel):
         ungrounded_claims_count: int = 0,
         sigmoid_steepness: float = 1.5,
         penalty_breakdown: Optional[dict[str, float]] = None,
+        numeric_delta_verified: bool = True,
+        unverified_numbers: tuple[str, ...] = (),
+        clip_cue_coverage: float = 1.0,
     ) -> "StrategistCritiqueContract":
         weights = applied_weights if applied_weights is not None else EvaluationWeightsContract()
         norm_w = weights.normalized()
@@ -351,6 +393,9 @@ class StrategistCritiqueContract(BaseModel):
             effective_score=effective_score,
             total_loss=total_loss,
             publish_confidence=publish_confidence,
+            numeric_delta_verified=numeric_delta_verified,
+            unverified_numbers=unverified_numbers,
+            clip_cue_coverage=clip_cue_coverage,
         )
 
 
@@ -384,6 +429,14 @@ class DirectorVisualCueContract(BaseModel):
         default="",
         max_length=80,
         description="Concise callout text, max 80 chars",
+    )
+    pacing_cue: PacingCue = Field(
+        default="normal",
+        description="Camera / edit pacing cue for high-energy retention",
+    )
+    source_clip_ref: Optional[str] = Field(
+        default=None,
+        description="Optional source clip identifier or timestamp reference",
     )
 
     @model_validator(mode="after")
