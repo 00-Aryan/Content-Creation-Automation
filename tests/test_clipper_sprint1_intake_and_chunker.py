@@ -264,6 +264,32 @@ Real spoken content starts here
         assert segments[0].text == "Real spoken content starts here"
         assert segments[0].segment_index == 0
 
+    def test_parse_vtt_strips_zero_width_spaces(self) -> None:
+        """YouTube rolling-cue VTTs embed \u200b/\u200c/\u200d/\ufeff around words.
+
+        After stripping, the segment text must contain only printable characters
+        and must not start or end with whitespace.
+        """
+        # Mimic the exact format seen in Ra6sNe8s2Hc.en.vtt:
+        # cue text looks like "\u200b\u200b\u200b \u200bWord word word\u200b \u200b\u200b"
+        raw_vtt = (
+            "WEBVTT\n\n"
+            "00:00:00.000 --> 00:00:03.487\n"
+            "\u200b\u200b\u200b \u200bWhatever car Nolan steals in GTA VI\u200b \u200b\u200b \u200b\u200b\n\n"
+            "00:00:03.567 --> 00:00:04.953\n"
+            "\u200b\u200b\u200b \u200bI will buy his father.\u200b \u200b\u200b\n"
+        )
+        segments = parse_vtt_segments(raw_vtt)
+        assert len(segments) == 2
+        for seg in segments:
+            assert "\u200b" not in seg.text
+            assert "\u200c" not in seg.text
+            assert "\u200d" not in seg.text
+            assert "\ufeff" not in seg.text
+            assert seg.text == seg.text.strip()
+        assert segments[0].text == "Whatever car Nolan steals in GTA VI"
+        assert segments[1].text == "I will buy his father."
+
 
 # =====================================================================
 # 3. JSON3 Subtitle Parser Tests

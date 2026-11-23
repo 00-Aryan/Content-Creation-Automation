@@ -529,9 +529,11 @@ class TestFastAPIAsyncAndRagEndpoints:
     def test_fastapi_async_background_job_and_polling(
         self, tmp_path: Path
     ) -> None:
+        # The new background flow derives job_id from the YouTube video ID
+        # (yt_mock1234567) before downloading, then calls intake inside the worker.
         mock_source = VideoSourceContract(
-            job_id="job_bg_001",
-            source_url="https://youtube.com/watch?v=mock123",
+            job_id="yt_mock1234567",
+            source_url="https://youtube.com/watch?v=mock1234567",
             local_video_path="/mock/source.mp4",
             title="Async Video Ingestion",
             duration_seconds=120.0,
@@ -559,18 +561,19 @@ class TestFastAPIAsyncAndRagEndpoints:
 
         client = TestClient(app)
         try:
-            # 1. Trigger background job
+            # 1. Trigger background job — returns 201 immediately with stage='downloading'
             resp = client.post(
                 "/clipper/jobs",
                 json={
-                    "youtube_url": "https://youtube.com/watch?v=mock123",
+                    "youtube_url": "https://youtube.com/watch?v=mock1234567",
                     "background": True,
                 },
             )
             assert resp.status_code == 201
             data = resp.json()
-            assert data["job_id"] == "job_bg_001"
-            # Background task executed by TestClient during request
+            # job_id is now derived from the URL video ID, not from MockIntake
+            assert data["job_id"] == "yt_mock1234567"
+            # TestClient runs background tasks synchronously so status is completed
             assert data["status"] in ("processing", "completed")
 
             # 2. Poll job status

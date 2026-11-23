@@ -65,10 +65,12 @@ def _parse_timestamp(ts_str: str) -> float:
 
 
 def _clean_cue_text(raw_text: str) -> str:
-    """Strip WebVTT tags (<c>, <b>, inline timestamps) and music/sound markers."""
+    """Strip WebVTT tags (<c>, <b>, inline timestamps), music/sound markers, and zero-width characters."""
     cleaned = TAG_REGEX.sub("", raw_text)
     cleaned = MUSIC_REGEX.sub("", cleaned)
     cleaned = html.unescape(cleaned)
+    # Remove zero-width spaces / BOM characters inserted by YouTube auto-caption rolling cues
+    cleaned = re.sub(r"[\u200b\u200c\u200d\ufeff]", "", cleaned)
     return " ".join(cleaned.split()).strip()
 
 

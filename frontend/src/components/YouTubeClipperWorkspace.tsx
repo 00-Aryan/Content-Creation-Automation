@@ -327,16 +327,31 @@ export function YouTubeClipperWorkspace() {
     if (!stage) return "Processing video...";
     const s = stage.toLowerCase();
     if (s === "downloading" || s === "ingesting") {
-      return "Downloading & preparing audio...";
+      return "Downloading video & captions from YouTube...";
     }
-    if (s === "batch_processing" || s.includes("batch") || s === "transcribing") {
+    if (s === "transcribing") {
       if (total > 0) {
-        return `Batch ${Math.min(completed + 1, total)} of ${total} — Transcribing & analyzing reactions...`;
+        return `Batch ${Math.min(completed + 1, total)} of ${total} — Transcribing audio segments...`;
       }
-      return "Transcribing & analyzing reactions...";
+      return "Transcribing audio segments...";
     }
-    if (s === "scoring" || s === "indexing") {
-      return "Indexing & ranking top moments...";
+    if (s === "batch_processing" || s.includes("batch")) {
+      if (total > 0) {
+        return `Batch ${Math.min(completed + 1, total)} of ${total} — Extracting audio & visual signals...`;
+      }
+      return "Extracting audio & visual signals...";
+    }
+    if (s === "chunking") {
+      if (total > 0) {
+        return `Batch ${Math.min(completed + 1, total)} of ${total} — Chunking narrative arcs...`;
+      }
+      return "Chunking narrative arcs...";
+    }
+    if (s === "indexing") {
+      return "Indexing chunks into Video RAG store...";
+    }
+    if (s === "scoring" || s === "ranking") {
+      return "Retrieving & ranking top moments...";
     }
     if (s === "completed") {
       return "Moments ranked & ready!";
@@ -1309,6 +1324,46 @@ export function YouTubeClipperWorkspace() {
         </div>
       )}
 
+      {/* Mode 1: Completed with zero clips — indexing ran but no moments met the thresholds */}
+      {workspaceMode === "clip" && !isJobProcessing && jobResponse && jobResponse.status === "completed" && jobResponse.clips.length === 0 && (
+        <div className="bg-white/95 rounded-2xl border border-amber-200 shadow-sm p-8 text-center">
+          <AlertTriangle className="w-10 h-10 mx-auto mb-3 text-amber-400" />
+          <h3 className="text-lg font-bold text-neutral-900 mb-1">No Clip Moments Found</h3>
+          <p className="text-sm text-neutral-600 max-w-lg mx-auto mb-4">
+            The video was processed but no segments scored above the minimum energy threshold.
+            This can happen with low-energy content, very short or mostly silent videos, or if
+            the RAG store is still empty for this video&apos;s chunks.
+          </p>
+          <div className="text-xs font-mono bg-neutral-50 border border-neutral-200 rounded-lg px-4 py-3 inline-block text-left mb-5">
+            <p className="text-neutral-500 mb-1">Job ID</p>
+            <p className="text-neutral-800 font-semibold">{jobResponse.job_id}</p>
+            <p className="text-neutral-500 mt-2 mb-1">Workspace artifacts</p>
+            <p className="text-neutral-700">%TEMP%\content_creation_clipper\{jobResponse.job_id}\</p>
+          </div>
+          <div className="flex flex-col sm:flex-row items-center justify-center gap-3">
+            <button
+              type="button"
+              onClick={() => {
+                setJobResponse(null);
+                setErrorMessage(null);
+              }}
+              className="px-5 py-2.5 bg-[#C2C944] hover:bg-[#B5BC38] text-white rounded-xl text-sm font-semibold transition flex items-center space-x-2 cursor-pointer shadow-sm"
+            >
+              <Scissors className="w-4 h-4" />
+              <span>Re-run with Different Settings</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => handleWorkspaceModeChange("search")}
+              className="px-5 py-2.5 bg-white border border-neutral-300 hover:bg-neutral-50 text-neutral-800 rounded-xl text-sm font-semibold transition flex items-center space-x-2 cursor-pointer shadow-sm"
+            >
+              <Search className="w-4 h-4" />
+              <span>Search Previously Indexed Videos</span>
+            </button>
+          </div>
+        </div>
+      )}
+
       {/* Mode 1 Results: Ranked Clips from Ingestion */}
       {workspaceMode === "clip" && jobResponse && jobResponse.clips && jobResponse.clips.length > 0 && (
         <div className="space-y-6">
@@ -1333,6 +1388,10 @@ export function YouTubeClipperWorkspace() {
                   {jobResponse.clips.length} Ranked Moments Found
                 </span>
               </div>
+              {/* Rendered output location */}
+              <p className="text-[11px] text-neutral-400 mt-2 font-mono">
+                Rendered MP4s saved to: %TEMP%\content_creation_clipper\{jobResponse.job_id}\
+              </p>
             </div>
           </div>
 
