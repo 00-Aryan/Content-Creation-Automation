@@ -118,7 +118,8 @@ class InferenceManager:
             return self._execute_with(self._fallback, prompt, task_type)
 
         # Normal primary execution
-        result = self._execute_with(primary, prompt, task_type)
+        # With a fallback ready, waiting on the primary only burns free-tier time.
+        result = self._execute_with(primary, prompt, task_type, retry=self._fallback is None)
 
         # If primary failed and fallback is configured, attempt single-step failover
         if not result.success and self._fallback:
@@ -131,7 +132,7 @@ class InferenceManager:
         return result
 
     def _execute_with(
-        self, provider: BaseProvider, prompt: str, task_type: str
+        self, provider: BaseProvider, prompt: str, task_type: str, retry: bool = True
     ) -> InferenceResult:
         """Execute inference with a specific provider through retry infrastructure."""
         logger.info(
@@ -139,9 +140,8 @@ class InferenceManager:
             f"model={provider.model_name}"
         )
 
-        result = self._retry_manager.execute(
-            lambda: provider.generate_once(prompt)
-        )
+        attempt = lambda: provider.generate_once(prompt)
+        result = self._retry_manager.execute(attempt) if retry else attempt()
 
         if result.success:
             self._health.record_success(result.provider)

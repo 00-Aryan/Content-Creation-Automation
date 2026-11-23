@@ -256,6 +256,15 @@ class TieredLLMRunner:
         if res.success and res.text:
             return res.text
 
+        from content_creation.inference.models import (
+            ErrorCategory,
+            ProviderQuotaError,
+            quota_error_message,
+        )
+
+        if res.provider_error and res.provider_error.category == ErrorCategory.RATE_LIMIT:
+            raise ProviderQuotaError(quota_error_message(res.provider_error))
+
         err_msg = res.error or "Empty response received from provider"
         raise RuntimeError(f"Live LLM generation failed for {target_role}: {err_msg}")
 
@@ -334,7 +343,7 @@ def build_tiered_llm_runner(
             api_key=api_key,
             provider=provider,
             model=fast_primary,
-            fallback=fallback_prov,
+            fallback=None if fm_fallback_model == fast_primary else fallback_prov,
             fallback_api_key=fallback_key,
             fallback_model=fm_fallback_model,
         )
@@ -1620,6 +1629,10 @@ class ServiceClient:
                 used_fallback = False
                 fallback_reason = None
             except Exception as exc:
+                from content_creation.inference.models import ProviderQuotaError
+
+                if isinstance(exc, ProviderQuotaError) and plugin_id != "gaming_esports":
+                    raise
                 logger.warning(
                     "Live tiered runner failed for topic %s: %s. Falling back to deterministic generation.",
                     topic_id,

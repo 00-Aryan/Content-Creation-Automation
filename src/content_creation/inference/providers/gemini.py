@@ -17,7 +17,7 @@ def _classify_client_error(e: errors.ClientError) -> ProviderError:
     if code == 429:
         return ProviderError(
             message="Rate limited by Gemini API",
-            retryable=True,
+            retryable="PerDay" not in str(e),  # A daily quota cannot recover during backoff.
             status_code=429,
             category=ErrorCategory.RATE_LIMIT,
             raw_error=str(e),

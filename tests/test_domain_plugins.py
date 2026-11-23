@@ -37,9 +37,9 @@ def test_load_ai_engineering_plugin_via_registry():
     assert "delve into" in plugin.banned_patterns
 
     # Role overlays check
-    assert len(plugin.role_overlays.writer_rules) == 4
-    assert len(plugin.role_overlays.strategist_rules) == 3
-    assert len(plugin.role_overlays.director_rules) == 3
+    assert len(plugin.role_overlays.writer_rules) == 9
+    assert len(plugin.role_overlays.strategist_rules) == 7
+    assert len(plugin.role_overlays.director_rules) == 5
 
     # Default weights check
     assert plugin.default_weights.hook_tension == 0.30

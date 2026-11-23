@@ -2,6 +2,7 @@
 
 from dataclasses import dataclass
 from enum import Enum
+import re
 from typing import Optional
 
 
@@ -29,3 +30,17 @@ class ProviderError:
     status_code: Optional[int] = None
     category: ErrorCategory = ErrorCategory.UNKNOWN
     raw_error: Optional[str] = None
+
+
+class ProviderQuotaError(RuntimeError):
+    """Raised when a provider's rate limit or free-tier quota stops generation."""
+
+
+def quota_error_message(error: ProviderError) -> str:
+    """Build the operator-facing message for a 429 without exposing the raw payload."""
+    raw = error.raw_error or ""
+    if "PerDay" in raw:
+        return "Gemini daily free quota limit reached (429). Try again after it resets."
+    wait = re.search(r"retryDelay['\"]?\s*:\s*['\"]?(\d+)", raw)
+    timing = f"Try again in about {wait.group(1)} seconds." if wait else "Wait a minute and try again."
+    return f"Gemini rate limit reached (429). {timing}"

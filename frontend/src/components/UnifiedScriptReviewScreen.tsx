@@ -516,10 +516,17 @@ export function UnifiedScriptReviewScreen({
           <div className="mb-6 p-4 bg-amber-50 border border-amber-200 rounded-xl flex items-start space-x-3 text-amber-900 text-xs shadow-sm">
             <Info className="w-4 h-4 text-amber-600 flex-shrink-0 mt-0.5" />
             <div>
-              <p className="font-bold text-sm">Topic Token Limit Reached</p>
-              <p className="mt-0.5 text-amber-800">
-                Daily/topic token limit reached for this run — you can still edit manually or finalize. All manual edits, audio pacing checks, and the Approve & Finalize action remain fully operational.
-              </p>
+              <p className="font-bold text-sm">AI Limit Reached</p>
+              <p className="mt-0.5 text-amber-800">{error}</p>
+              {!generating && (
+                <button
+                  type="button"
+                  onClick={scriptBody.trim() ? () => setError(null) : handleInitialGenerate}
+                  className="mt-2 px-3 py-1.5 bg-white border border-amber-300 rounded-lg font-semibold text-amber-900 hover:bg-amber-100 cursor-pointer"
+                >
+                  {scriptBody.trim() ? "Dismiss" : "Try Again"}
+                </button>
+              )}
             </div>
           </div>
         )}
@@ -574,7 +581,9 @@ export function UnifiedScriptReviewScreen({
               Your Video Script is Ready!
             </h3>
             <p className="text-sm text-neutral-600 max-w-md mx-auto mb-8">
-              All editorial pacing and quality standards verified. Your script is ready for recording or video synthesis.
+              {critique?.approved && !usedFallback
+                ? "The Strategist approved this script. It is ready for recording or video synthesis."
+                : "You finalized this draft without Strategist approval. Review its facts before recording."}
             </p>
 
             {/* Quick Script Summary Box */}
@@ -1073,7 +1082,7 @@ export function UnifiedScriptReviewScreen({
                     disabled={isBudgetCapped}
                     placeholder={
                       isBudgetCapped
-                        ? "Token budget cap reached — refine manually using the editor below"
+                        ? "AI limit reached — edit manually below, or dismiss the notice when it resets"
                         : "Refine with AI: e.g. 'Make the hook punchier', 'Shorten to 35s', or 'Focus on memory saving'..."
                     }
                     value={refinePrompt}
@@ -1388,7 +1397,7 @@ export function UnifiedScriptReviewScreen({
                     </div>
                   )}
 
-                  {clicheList.length === 0 && invalidCits.length === 0 && (
+                  {clicheList.length === 0 && invalidCits.length === 0 && !usedFallback && critique?.approved && (
                     <div className="p-2.5 bg-green-50 border border-green-200 rounded-lg flex items-center space-x-2 text-xs text-green-900">
                       <CheckCircle2 className="w-4 h-4 text-green-600 flex-shrink-0" />
                       <span className="font-semibold">
@@ -1562,7 +1571,7 @@ export function UnifiedScriptReviewScreen({
               <button
                 type="button"
                 onClick={handleApproveAndFinalize}
-                disabled={finalizing || generating || refining}
+                disabled={finalizing || generating || refining || !scriptBody.trim()}
                 className="w-full sm:w-auto px-10 py-4 bg-[#C2C944] hover:bg-[#B5BC38] text-white font-bold text-base rounded-xl shadow-lg transition flex items-center justify-center space-x-2.5 cursor-pointer disabled:opacity-50"
               >
                 <CheckCircle2 className="w-5 h-5" />
