@@ -12,7 +12,7 @@ import subprocess
 import sys
 import uuid
 from pathlib import Path
-from typing import Any, Callable, Literal
+from typing import Any, Callable, Literal, Sequence
 
 from content_creation.contracts.clipper import (
     TranscriptSegmentContract,
@@ -280,9 +280,22 @@ class MediaIntakeService:
             Callable[[list[str]], subprocess.CompletedProcess[Any]] | None
         ) = None,
         yt_dlp_bin: str | None = None,
+        transcriber: (
+            Callable[[Path], Sequence[TranscriptSegmentContract]] | None
+        ) = None,
+        enable_whisper_fallback: bool = True,
     ) -> None:
         self._runner = subprocess_runner
         self._yt_dlp_bin = yt_dlp_bin
+        self._enable_whisper_fallback = enable_whisper_fallback
+        if transcriber is None and enable_whisper_fallback:
+            from content_creation.clipper.transcriber import LocalWhisperTranscriber
+
+            self._transcriber: (
+                Callable[[Path], Sequence[TranscriptSegmentContract]] | None
+            ) = LocalWhisperTranscriber()
+        else:
+            self._transcriber = transcriber
 
     def ingest_youtube_url(
         self,
@@ -380,6 +393,34 @@ class MediaIntakeService:
             str(mp4_files[0]) if mp4_files else str(job_dir / f"{video_id}.mp4")
         )
 
+        # 4. Fallback to local Whisper if no subtitles were found or parsed segments are empty
+        if not segments:
+            if self._enable_whisper_fallback and self._transcriber is not None:
+                video_file = Path(local_video_path)
+                if not video_file.exists():
+                    raise IntakeError(
+                        f"Video file not found for local Whisper fallback: {local_video_path}"
+                    )
+                try:
+                    transcribed = self._transcriber(video_file)
+                    segments = tuple(transcribed)
+                    transcript_source = "local_whisper"
+                except Exception as exc:
+                    if isinstance(exc, IntakeError):
+                        raise
+                    raise IntakeError(
+                        f"Local Whisper transcription failed for {video_id}: {exc}"
+                    ) from exc
+            else:
+                raise IntakeError(
+                    f"No subtitles found for YouTube video {video_id} and local Whisper fallback is disabled"
+                )
+
+        if not segments:
+            raise IntakeError(
+                f"No transcript segments produced for YouTube video {video_id}"
+            )
+
         if duration_seconds <= 0.0:
             if segments:
                 duration_seconds = max(s.end_second for s in segments)
@@ -426,6 +467,27 @@ class MediaIntakeService:
             else:
                 segments = parse_vtt_segments(raw)
             transcript_source = "sidecar_vtt"
+        else:
+            if self._enable_whisper_fallback and self._transcriber is not None:
+                try:
+                    transcribed = self._transcriber(video_path)
+                    segments = tuple(transcribed)
+                    transcript_source = "local_whisper"
+                except Exception as exc:
+                    if isinstance(exc, IntakeError):
+                        raise
+                    raise IntakeError(
+                        f"Local Whisper transcription failed for '{video_path.name}': {exc}"
+                    ) from exc
+            else:
+                raise IntakeError(
+                    f"No subtitle sidecar provided for local video '{video_path.name}' and local Whisper fallback is disabled"
+                )
+
+        if not segments:
+            raise IntakeError(
+                f"No transcript segments produced for local video '{video_path.name}'"
+            )
 
         duration_seconds = 0.0
         if segments:
@@ -444,3 +506,19 @@ class MediaIntakeService:
             transcript_source=transcript_source,
             segments=segments,
         )
+
+
+def extract_youtube_heatmap_from_job(
+    job_dir: Path,
+) -> tuple[tuple[float, float, float], ...]:
+    """Surface YouTube viewer retention heatmap metadata from yt-dlp info.json if available."""
+    info_files = list(job_dir.glob("*.info.json"))
+    if not info_files:
+        return ()
+    try:
+        data = json.loads(info_files[0].read_text(encoding="utf-8"))
+        from content_creation.clipper.signals import parse_youtube_heatmap
+
+        return parse_youtube_heatmap(data)
+    except Exception:
+        return ()

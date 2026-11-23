@@ -80,9 +80,35 @@ from content_creation.contracts.storyboard import (
     VisualStyle,
 )
 from content_creation.contracts.topic import TopicItemContract
+from content_creation.contracts.video_rag import (
+    AudioReactionMetrics,
+    BatchCheckpointContract,
+    BatchOutputContract,
+    BatchRawSignalsContract,
+    LexicalDiscourseMetrics,
+    OverlayGuardrailReport,
+    RagTrackLabel,
+    ReactionMetadata,
+    RetrievalQueryContract,
+    RetrievedArcCandidate,
+    VideoChunkContract,
+    VisualPacingMetrics,
+)
 
 __all__ = [
+    "AudioReactionMetrics",
     "BaseContract",
+    "BatchCheckpointContract",
+    "BatchOutputContract",
+    "BatchRawSignalsContract",
+    "LexicalDiscourseMetrics",
+    "OverlayGuardrailReport",
+    "RagTrackLabel",
+    "ReactionMetadata",
+    "RetrievalQueryContract",
+    "RetrievedArcCandidate",
+    "VideoChunkContract",
+    "VisualPacingMetrics",
     "EvaluationWeightsContract",
     "RoleOverlayContract",
     "DomainPluginContract",

@@ -4,11 +4,17 @@ Provides media intake, transcript chunking, moment scoring, verified EDL generat
 and local FFmpeg rendering.
 """
 
+from content_creation.clipper.batch_intake import (
+    BatchIntakeWorkflow,
+    compute_batch_windows,
+    create_sqlite_checkpointer,
+)
 from content_creation.clipper.chunker import build_candidate_windows
 from content_creation.clipper.edl import build_verified_clip_edl, verify_and_snap_cuts
 from content_creation.clipper.intake import (
     IntakeError,
     MediaIntakeService,
+    extract_youtube_heatmap_from_job,
     extract_youtube_video_id,
     parse_json3_segments,
     parse_vtt_segments,
@@ -22,23 +28,47 @@ from content_creation.clipper.renderer import (
     generate_ass_subtitles,
 )
 from content_creation.clipper.scorer import MomentScorer, shortlist_candidate_windows
+from content_creation.clipper.signals import (
+    VideoSignalExtractor,
+    compute_pcm_zcr_variance,
+    parse_astats_rms_output,
+    parse_scene_timestamps_output,
+    parse_silencedetect_output,
+    parse_youtube_heatmap,
+)
+from content_creation.clipper.transcriber import (
+    LocalWhisperTranscriber,
+    TranscriptionError,
+)
 
 __all__ = [
+    "BatchIntakeWorkflow",
     "build_candidate_windows",
     "build_verified_clip_edl",
     "ClipScoringPipeline",
+    "compute_batch_windows",
+    "compute_pcm_zcr_variance",
+    "create_sqlite_checkpointer",
     "escape_ffmpeg_filter_path",
+    "extract_youtube_heatmap_from_job",
     "extract_youtube_video_id",
     "generate_ass_subtitles",
     "IntakeError",
     "LocalFFmpegRenderer",
+    "LocalWhisperTranscriber",
     "MediaIntakeService",
     "MomentScorer",
+    "parse_astats_rms_output",
     "parse_json3_segments",
+    "parse_scene_timestamps_output",
+    "parse_silencedetect_output",
     "parse_vtt_segments",
+    "parse_youtube_heatmap",
     "RenderArtifact",
     "RenderError",
     "ScoredClipResult",
     "shortlist_candidate_windows",
+    "TranscriptionError",
+    "VideoSignalExtractor",
     "verify_and_snap_cuts",
 ]

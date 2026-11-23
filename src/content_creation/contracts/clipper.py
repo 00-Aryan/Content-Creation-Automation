@@ -11,6 +11,7 @@ from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 ClipLayoutPreset = Literal["center_9_16", "split_30_70_gaming", "smoothed_speaker_lock"]
 FacecamCorner = Literal["top_left", "top_right", "bottom_left", "bottom_right"]
+PacingCue = Literal["rapid", "normal", "slow"]
 
 
 class TranscriptSegmentContract(BaseModel):
@@ -109,6 +110,13 @@ class ClipCutRangeContract(BaseModel):
     )
     overlay_text: str = Field(
         default="", max_length=45, description="Short on-screen overlay text or hook"
+    )
+    beat_role: (
+        Literal["hook", "setup", "proof_or_breakdown", "payoff", "cta"] | None
+    ) = Field(default=None, description="Narrative beat role")
+    pacing_cue: PacingCue = Field(default="normal", description="Pacing dynamic cue")
+    source_clip_ref: str | None = Field(
+        default=None, description="Source clip reference identifier"
     )
 
     @model_validator(mode="after")
