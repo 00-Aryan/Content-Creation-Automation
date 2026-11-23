@@ -14,9 +14,7 @@ import {
   ChevronRight,
   PenTool,
   Rss,
-  Sparkles,
   Gamepad2,
-  Scissors,
 } from "lucide-react";
 import {
   TopicItem,
@@ -32,7 +30,6 @@ import {
 
 interface TopicSelectionScreenProps {
   contentStrategy: "education" | "gaming" | "clipper";
-  onStrategyChange?: (strategy: "education" | "clipper") => void;
   onProceed: (selectedTopic: TopicItem, gamingInputs?: GamingInputs) => void;
   onBack: () => void;
 }
@@ -41,7 +38,6 @@ const ITEMS_PER_PAGE = 10;
 
 export function TopicSelectionScreen({
   contentStrategy,
-  onStrategyChange,
   onProceed,
   onBack,
 }: TopicSelectionScreenProps) {
@@ -305,39 +301,6 @@ export function TopicSelectionScreen({
           <p className="text-neutral-700 text-sm md:text-base mt-2">
             Select 1 topic to create your video script.
           </p>
-        </div>
-
-        {/* Clean Segmented Track Switcher */}
-        <div className="flex justify-center mb-8">
-          <div className="bg-white/95 p-1.5 rounded-xl border border-neutral-300 shadow-sm flex items-center space-x-2">
-            <button
-              type="button"
-              data-testid="track-switcher-education"
-              onClick={() => onStrategyChange && onStrategyChange("education")}
-              className={`flex items-center space-x-2 px-5 py-2.5 rounded-lg text-sm font-semibold transition cursor-pointer ${
-                contentStrategy === "education"
-                  ? "bg-[#C2C944] text-white shadow-sm"
-                  : "text-neutral-700 hover:text-neutral-900 hover:bg-neutral-100"
-              }`}
-            >
-              <Sparkles className="w-4 h-4" />
-              <span>AI & Tech Education</span>
-            </button>
-
-            <button
-              type="button"
-              data-testid="track-switcher-clipper"
-              onClick={() => onStrategyChange && onStrategyChange("clipper")}
-              className={`flex items-center space-x-2 px-5 py-2.5 rounded-lg text-sm font-semibold transition cursor-pointer ${
-                contentStrategy === "clipper"
-                  ? "bg-[#C2C944] text-white shadow-sm"
-                  : "text-neutral-700 hover:text-neutral-900 hover:bg-neutral-100"
-              }`}
-            >
-              <Scissors className="w-4 h-4" />
-              <span>YouTube Clipper</span>
-            </button>
-          </div>
         </div>
 
         {error && (

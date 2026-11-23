@@ -64,7 +64,7 @@ export function ContentStrategyScreen({
             <div>
               <div className="flex items-center justify-between mb-4">
                 <span className="bg-white/20 text-white text-xs font-semibold px-3 py-1 rounded-full uppercase tracking-wider">
-                  Video Ingestion & EDL
+                  Auto-Clip Long Videos
                 </span>
                 <Scissors className="w-6 h-6 text-white/90" />
               </div>
@@ -72,7 +72,7 @@ export function ContentStrategyScreen({
                 YouTube Clipper
               </h2>
               <p className="text-white/90 text-sm md:text-base leading-relaxed">
-                Ingest long-form YouTube videos or local footage, rank viral moments with AI agency rubrics, and render 9:16 Shorts with ASS subtitles.
+                Ingest long-form YouTube videos or local footage, rank viral moments with AI agency rubrics, and export vertical 9:16 Shorts with burned-in captions.
               </p>
             </div>
 

@@ -70,11 +70,14 @@ export function YouTubeClipperWorkspace() {
     e.preventDefault();
     setErrorMessage(null);
 
+    const cleanLocalVideo = localVideoPath.trim().replace(/^["']|["']$/g, "").trim();
+    const cleanSubtitle = subtitlePath.trim().replace(/^["']|["']$/g, "").trim();
+
     if (sourceMode === "youtube" && !youtubeUrl.trim()) {
       setErrorMessage("Please enter a valid YouTube video URL.");
       return;
     }
-    if (sourceMode === "local" && !localVideoPath.trim()) {
+    if (sourceMode === "local" && !cleanLocalVideo) {
       setErrorMessage("Please provide a local video file path.");
       return;
     }
@@ -83,8 +86,8 @@ export function YouTubeClipperWorkspace() {
     try {
       const payload: ClipperJobCreateRequest = {
         youtube_url: sourceMode === "youtube" ? youtubeUrl.trim() : null,
-        local_video_path: sourceMode === "local" ? localVideoPath.trim() : null,
-        subtitle_path: sourceMode === "local" && subtitlePath.trim() ? subtitlePath.trim() : null,
+        local_video_path: sourceMode === "local" ? cleanLocalVideo : null,
+        subtitle_path: sourceMode === "local" && cleanSubtitle ? cleanSubtitle : null,
         layout_preset: layoutPreset,
         facecam_corner: facecamCorner,
         top_k: topK,
@@ -181,7 +184,7 @@ export function YouTubeClipperWorkspace() {
         </h1>
         <p className="text-neutral-700 text-sm md:text-base mt-2 max-w-2xl mx-auto">
           Ingest long-form YouTube videos or local OBS recordings, extract peak viral retention moments,
-          and render studio-grade 9:16 vertical Shorts with ASS animated captions.
+          and render studio-grade 9:16 vertical Shorts with burned-in animated captions.
         </p>
       </div>
 
@@ -196,7 +199,10 @@ export function YouTubeClipperWorkspace() {
             <div className="grid grid-cols-2 gap-3 max-w-md">
               <button
                 type="button"
-                onClick={() => setSourceMode("youtube")}
+                onClick={() => {
+                  setSourceMode("youtube");
+                  setErrorMessage(null);
+                }}
                 className={`flex items-center justify-center space-x-2 py-2.5 px-4 rounded-xl border text-sm font-semibold transition cursor-pointer ${
                   sourceMode === "youtube"
                     ? "bg-[#C2C944] text-white border-[#B5BC38] shadow-sm"
@@ -209,7 +215,10 @@ export function YouTubeClipperWorkspace() {
 
               <button
                 type="button"
-                onClick={() => setSourceMode("local")}
+                onClick={() => {
+                  setSourceMode("local");
+                  setErrorMessage(null);
+                }}
                 className={`flex items-center justify-center space-x-2 py-2.5 px-4 rounded-xl border text-sm font-semibold transition cursor-pointer ${
                   sourceMode === "local"
                     ? "bg-[#C2C944] text-white border-[#B5BC38] shadow-sm"
@@ -232,11 +241,14 @@ export function YouTubeClipperWorkspace() {
                 type="text"
                 placeholder="https://www.youtube.com/watch?v=..."
                 value={youtubeUrl}
-                onChange={(e) => setYoutubeUrl(e.target.value)}
+                onChange={(e) => {
+                  setYoutubeUrl(e.target.value);
+                  setErrorMessage(null);
+                }}
                 className="w-full px-4 py-2.5 bg-neutral-50 border border-neutral-300 rounded-xl text-sm focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#C2C944]"
               />
               <p className="text-xs text-neutral-500 mt-1">
-                Fast metadata, WebVTT subtitle stream, and video intake via yt-dlp.
+                Pulls video & captions automatically from YouTube.
               </p>
             </div>
           ) : (
@@ -244,15 +256,21 @@ export function YouTubeClipperWorkspace() {
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
               <div>
                 <label className="block text-xs font-semibold text-neutral-700 mb-1.5">
-                  Local Video File Path (.mp4, .mov, .mkv)
+                  Local Video File Path (.mp4 / .mkv)
                 </label>
                 <input
                   type="text"
                   placeholder="C:\Recordings\OBS\2026-11-23.mp4"
                   value={localVideoPath}
-                  onChange={(e) => setLocalVideoPath(e.target.value)}
+                  onChange={(e) => {
+                    setLocalVideoPath(e.target.value);
+                    setErrorMessage(null);
+                  }}
                   className="w-full px-4 py-2.5 bg-neutral-50 border border-neutral-300 rounded-xl text-sm focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#C2C944]"
                 />
+                <p className="text-xs text-neutral-500 mt-1">
+                  Tip: In Windows File Explorer, hold Shift + Right-Click your video and choose &lsquo;Copy as path&rsquo; (quotes are stripped automatically).
+                </p>
               </div>
 
               <div>
@@ -263,15 +281,21 @@ export function YouTubeClipperWorkspace() {
                   type="text"
                   placeholder="C:\Recordings\OBS\2026-11-23.vtt"
                   value={subtitlePath}
-                  onChange={(e) => setSubtitlePath(e.target.value)}
+                  onChange={(e) => {
+                    setSubtitlePath(e.target.value);
+                    setErrorMessage(null);
+                  }}
                   className="w-full px-4 py-2.5 bg-neutral-50 border border-neutral-300 rounded-xl text-sm focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#C2C944]"
                 />
+                <p className="text-xs text-neutral-500 mt-1">
+                  Optional sidecar transcript file if captions are not embedded in the video.
+                </p>
               </div>
             </div>
           )}
 
           {/* Configuration Grid */}
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-4 pt-2">
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 pt-2">
             {/* Layout Preset */}
             <div>
               <label className="block text-xs font-semibold text-neutral-700 mb-1.5">
@@ -279,12 +303,15 @@ export function YouTubeClipperWorkspace() {
               </label>
               <select
                 value={layoutPreset}
-                onChange={(e) => setLayoutPreset(e.target.value as ClipLayoutPreset)}
+                onChange={(e) => {
+                  setLayoutPreset(e.target.value as ClipLayoutPreset);
+                  setErrorMessage(null);
+                }}
                 className="w-full px-3.5 py-2.5 bg-neutral-50 border border-neutral-300 rounded-xl text-sm focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#C2C944]"
               >
-                <option value="center_9_16">Center Crop 9:16 (Standard)</option>
-                <option value="split_30_70_gaming">30/70 Gaming Split (Facecam + Play)</option>
-                <option value="smoothed_speaker_lock">Smoothed Speaker Lock (Blurred Pad)</option>
+                <option value="center_9_16">Center 9:16</option>
+                <option value="split_30_70_gaming">30/70 Gaming Split</option>
+                <option value="smoothed_speaker_lock">Speaker Lock (Blurred Pad)</option>
               </select>
             </div>
 
@@ -309,7 +336,7 @@ export function YouTubeClipperWorkspace() {
             {/* Top K */}
             <div>
               <label className="block text-xs font-semibold text-neutral-700 mb-1.5">
-                Clips to Shortlist (Top K)
+                Max Clips to Generate
               </label>
               <select
                 value={topK}
@@ -336,12 +363,15 @@ export function YouTubeClipperWorkspace() {
             </button>
 
             {showWeights && (
-              <div className="grid grid-cols-2 md:grid-cols-4 gap-4 mt-4 p-4 bg-neutral-50 rounded-xl border border-neutral-200">
+              <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-4 mt-4 p-4 bg-neutral-50 rounded-xl border border-neutral-200">
                 <div>
-                  <div className="flex justify-between text-xs text-neutral-700 mb-1">
-                    <span>Hook Tension</span>
+                  <div className="flex justify-between text-xs text-neutral-700 mb-0.5">
+                    <span className="font-semibold">Hook Tension</span>
                     <span className="font-mono">{Math.round(weights.hook_tension * 100)}%</span>
                   </div>
+                  <span className="text-[11px] text-neutral-400 block mb-1">
+                    Strength of the opening 3 seconds
+                  </span>
                   <input
                     type="range"
                     min="0"
@@ -356,10 +386,13 @@ export function YouTubeClipperWorkspace() {
                 </div>
 
                 <div>
-                  <div className="flex justify-between text-xs text-neutral-700 mb-1">
-                    <span>Info Density</span>
+                  <div className="flex justify-between text-xs text-neutral-700 mb-0.5">
+                    <span className="font-semibold">Info Density</span>
                     <span className="font-mono">{Math.round(weights.info_density * 100)}%</span>
                   </div>
+                  <span className="text-[11px] text-neutral-400 block mb-1">
+                    Facts and insights per second
+                  </span>
                   <input
                     type="range"
                     min="0"
@@ -374,10 +407,13 @@ export function YouTubeClipperWorkspace() {
                 </div>
 
                 <div>
-                  <div className="flex justify-between text-xs text-neutral-700 mb-1">
-                    <span>Value Delta</span>
+                  <div className="flex justify-between text-xs text-neutral-700 mb-0.5">
+                    <span className="font-semibold">Value Delta</span>
                     <span className="font-mono">{Math.round(weights.value_delta * 100)}%</span>
                   </div>
+                  <span className="text-[11px] text-neutral-400 block mb-1">
+                    Actionable takeaway for the viewer
+                  </span>
                   <input
                     type="range"
                     min="0"
@@ -392,10 +428,13 @@ export function YouTubeClipperWorkspace() {
                 </div>
 
                 <div>
-                  <div className="flex justify-between text-xs text-neutral-700 mb-1">
-                    <span>Technical Precision</span>
+                  <div className="flex justify-between text-xs text-neutral-700 mb-0.5">
+                    <span className="font-semibold">Technical Precision</span>
                     <span className="font-mono">{Math.round(weights.technical_precision * 100)}%</span>
                   </div>
+                  <span className="text-[11px] text-neutral-400 block mb-1">
+                    Accuracy of claims and numbers
+                  </span>
                   <input
                     type="range"
                     min="0"
@@ -432,7 +471,7 @@ export function YouTubeClipperWorkspace() {
             {isSubmitting ? (
               <>
                 <Loader2 className="w-5 h-5 animate-spin" />
-                <span>Downloading, Chunking & Scoring Moments...</span>
+                <span>Analyzing transcript & ranking best moments (typically 10–25s)...</span>
               </>
             ) : (
               <>
@@ -505,18 +544,26 @@ export function YouTubeClipperWorkspace() {
                             clip.publish_confidence
                           )}`}
                         >
-                          {Math.round(clip.publish_confidence * 100)}% Viral Confidence
+                          {Math.round(clip.publish_confidence * 100)}% Hook Score
                         </span>
                         {clip.used_fallback && (
-                          <span className="text-[11px] font-semibold bg-neutral-100 border border-neutral-300 text-neutral-600 px-2 py-0.5 rounded-full">
-                            Offline Heuristic
+                          <span
+                            className="text-[11px] font-semibold bg-neutral-100 border border-neutral-300 text-neutral-600 px-2 py-0.5 rounded-full cursor-help"
+                            title="Scored locally with heuristics without cloud LLM calls"
+                          >
+                            Fast Local Scoring
                           </span>
                         )}
                       </div>
                       <h3 className="text-xl font-bold text-neutral-900 pt-1">{clip.title}</h3>
                       {clip.hook_reason && (
                         <p className="text-xs text-neutral-600 italic">
-                          Hook Hook: &ldquo;{clip.hook_reason}&rdquo;
+                          Hook: &ldquo;{clip.hook_reason}&rdquo;
+                        </p>
+                      )}
+                      {clip.publish_confidence < 0.4 && (
+                        <p className="text-[11px] text-neutral-500 italic">
+                          Calm/conversational segment &mdash; still renders cleanly if you want this clip.
                         </p>
                       )}
                     </div>
@@ -527,10 +574,10 @@ export function YouTubeClipperWorkspace() {
                         type="button"
                         onClick={() => handleDownload(clipId, "edl_json")}
                         className="flex items-center space-x-1.5 px-3 py-1.5 rounded-lg border border-neutral-300 bg-white hover:bg-neutral-50 text-neutral-700 text-xs font-medium transition cursor-pointer shadow-sm"
-                        title="Download structured EDL JSON definition"
+                        title="Timestamped edit decision list for external editors"
                       >
                         <FileJson className="w-4 h-4 text-neutral-500" />
-                        <span>EDL JSON</span>
+                        <span>Download Cut List (.json)</span>
                       </button>
                     </div>
                   </div>
@@ -599,9 +646,9 @@ export function YouTubeClipperWorkspace() {
                             }
                             className="w-full px-3 py-1.5 bg-neutral-50 border border-neutral-300 rounded-lg text-xs"
                           >
-                            <option value="center_9_16">Center Crop 9:16</option>
+                            <option value="center_9_16">Center 9:16</option>
                             <option value="split_30_70_gaming">30/70 Gaming Split</option>
-                            <option value="smoothed_speaker_lock">Smoothed Speaker Lock</option>
+                            <option value="smoothed_speaker_lock">Speaker Lock (Blurred Pad)</option>
                           </select>
                         </div>
 
@@ -645,7 +692,7 @@ export function YouTubeClipperWorkspace() {
                           htmlFor={`burn_${clipId}`}
                           className="text-xs font-semibold text-neutral-700 cursor-pointer"
                         >
-                          Burn Animated ASS Subtitles (Continuous Timeline)
+                          Burn Animated Captions
                         </label>
                       </div>
 
@@ -666,7 +713,7 @@ export function YouTubeClipperWorkspace() {
                           {isRendering ? (
                             <>
                               <Loader2 className="w-4 h-4 animate-spin" />
-                              <span>Rendering 9:16 MP4...</span>
+                              <span>Cropping to 9:16 & burning captions (typically 5–15s)...</span>
                             </>
                           ) : (
                             <>

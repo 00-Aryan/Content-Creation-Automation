@@ -743,7 +743,7 @@ export function UnifiedScriptReviewScreen({
                         className="w-full accent-[#C2C944] cursor-pointer"
                       />
                       <span className="text-[11px] text-neutral-400 block">
-                        Curiosity / Scroll-Stop Contrarian Premise (0-3s)
+                        Strength of the opening 3 seconds
                       </span>
                     </div>
 
@@ -767,7 +767,7 @@ export function UnifiedScriptReviewScreen({
                         className="w-full accent-[#C2C944] cursor-pointer"
                       />
                       <span className="text-[11px] text-neutral-400 block">
-                        Save-worthy actionable frameworks, zero fluff
+                        Facts and insights per second
                       </span>
                     </div>
 
@@ -791,7 +791,7 @@ export function UnifiedScriptReviewScreen({
                         className="w-full accent-[#C2C944] cursor-pointer"
                       />
                       <span className="text-[11px] text-neutral-400 block">
-                        Before-vs-After / &ldquo;What I was doing wrong&rdquo;
+                        Actionable takeaway for the viewer
                       </span>
                     </div>
 
@@ -815,7 +815,7 @@ export function UnifiedScriptReviewScreen({
                         className="w-full accent-[#C2C944] cursor-pointer"
                       />
                       <span className="text-[11px] text-neutral-400 block">
-                        Accurate terminology, mechanics, and citations
+                        Accuracy of claims and numbers
                       </span>
                     </div>
                   </div>
