@@ -24,7 +24,6 @@ import {
   Zap,
   Copy,
   Check,
-  Radio,
   Archive,
 } from "lucide-react";
 import {
