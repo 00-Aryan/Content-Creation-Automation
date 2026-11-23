@@ -12,7 +12,11 @@ import os
 from pathlib import Path
 from typing import Optional, Union
 
-from content_creation.contracts.agency import DomainPluginContract, EvaluationWeightsContract
+from content_creation.contracts.agency import (
+    DomainPluginContract,
+    EvaluationWeightsContract,
+    StrategistCritiqueContract,
+)
 from content_creation.contracts.evidence import EvidenceBundleContract
 
 logger = logging.getLogger(__name__)
@@ -56,6 +60,7 @@ def compose_overlay_prompt(
     role: Optional[str] = None,
     domain_plugin: Optional[DomainPluginContract] = None,
     weights: Optional[EvaluationWeightsContract] = None,
+    critique: Optional[StrategistCritiqueContract] = None,
 ) -> str:
     """Compose a multi-layered prompt cleanly without mutating the base template.
 
@@ -185,5 +190,29 @@ def compose_overlay_prompt(
             f"\"{operator_instruction.strip()}\"\n"
             "You MUST incorporate this direction into your output while adhering to factual accuracy."
         )
+
+    # Layer 6: Quantitative Strategist Critique & Revision Gradient
+    if critique is not None:
+        critique_lines = [
+            "\n\n--- LAYER: QUANTITATIVE STRATEGIST CRITIQUE & REVISION GRADIENT ---",
+            f"The previous draft scored {critique.weighted_score:.2f} / 10.0 against approval threshold {critique.approval_threshold:.1f} (Approved: {critique.approved}).",
+            "Dimension Scores (Graded by Content Strategist):",
+            f"- Hook Tension: {critique.hook_tension_score:.1f}/10",
+            f"- Info Density: {critique.info_density_score:.1f}/10",
+            f"- Value Delta: {critique.value_delta_score:.1f}/10",
+            f"- Technical Precision: {critique.technical_precision_score:.1f}/10",
+        ]
+        if critique.revision_instructions:
+            critique_lines.append(f"\nTop-Level Revision Instructions:\n{critique.revision_instructions}")
+        if critique.failing_sections:
+            critique_lines.append("\nFailing Sections to Fix:")
+            for item in critique.failing_sections:
+                critique_lines.append(f"- [{item.section.upper()}] Issue: {item.issue} -> Fix: {item.concrete_fix}")
+        critique_lines.append(
+            "\nREVISION MANDATE:\n"
+            "Target your revisions strictly to address the failing sections and low-scoring dimensions above. "
+            "Do NOT blindly rewrite sections that are already working."
+        )
+        sections.append("\n".join(critique_lines))
 
     return "\n".join(sections)

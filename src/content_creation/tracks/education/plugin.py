@@ -11,6 +11,12 @@ from pathlib import Path
 from typing import Any, Callable, Dict, Optional, Tuple, cast
 import yaml  # type: ignore[import-untyped]
 
+from content_creation.contracts.agency import (
+    DomainPluginContract,
+    EvaluationWeightsContract,
+    SectionRevisionContract,
+    StrategistCritiqueContract,
+)
 from content_creation.tracks.base import ProductionTopic, TrackMetadata, TrackPlugin
 from content_creation.tracks.education.models import (
     DirectorCueSheet,
@@ -23,6 +29,37 @@ from content_creation.tracks.education.models import (
 from content_creation.tracks.education.prompt_overlay import compose_overlay_prompt
 
 logger = logging.getLogger(__name__)
+
+
+class CreativeChainResult(tuple):
+    """Result of EducationTrackPlugin.execute_chain.
+
+    Subclasses a 3-tuple (strategist, writer, director) to ensure 100% backward
+    compatibility with existing code unpacking 3 items, while exposing critique
+    and revision_count as named attributes.
+    """
+
+    def __new__(
+        cls,
+        strategist: StrategistOutput,
+        writer: WriterOutput,
+        director: DirectorCueSheet,
+        critique: Optional[StrategistCritiqueContract] = None,
+        revision_count: int = 0,
+    ) -> "CreativeChainResult":
+        instance = super().__new__(cls, (strategist, writer, director))
+        instance.strategist = strategist
+        instance.writer = writer
+        instance.director = director
+        instance.critique = critique
+        instance.revision_count = revision_count
+        return instance
+
+    def __repr__(self) -> str:
+        return (
+            f"CreativeChainResult(strategist={self.strategist!r}, writer={self.writer!r}, "
+            f"director={self.director!r}, critique={self.critique!r}, revision_count={self.revision_count!r})"
+        )
 
 
 def _invoke_llm_runner(
@@ -99,8 +136,8 @@ class EducationTrackPlugin(TrackPlugin):
         topic: ProductionTopic,
         llm_runner: Optional[Callable[[str, str], str]] = None,
         **kwargs: Any,
-    ) -> Tuple[StrategistOutput, WriterOutput, DirectorCueSheet]:
-        """Executes the convergent 3-role creative chain: Strategist -> Writer -> Director.
+    ) -> CreativeChainResult:
+        """Executes the convergent 3-role creative chain: Strategist -> Writer (with Critique Loop) -> Director.
 
         Precondition:
             The topic MUST have status == 'pinned'. Unpinned topics are strictly rejected
@@ -109,9 +146,11 @@ class EducationTrackPlugin(TrackPlugin):
         Args:
             topic: The ProductionTopic to synthesize.
             llm_runner: Optional callable (prompt, system_instruction) -> json_str for custom/mock LLM.
+            **kwargs: Additional parameters including domain_plugin, weights, max_revisions, evidence_bundle.
 
         Returns:
-            A tuple of (StrategistOutput, WriterOutput, DirectorCueSheet).
+            A CreativeChainResult (subclass of 3-tuple) containing:
+            (strategist_output, writer_output, director_output), with .critique and .revision_count.
         """
         # Strict Gate Check: Item 2 Requirement
         if not topic.is_pinned:
@@ -127,8 +166,9 @@ class EducationTrackPlugin(TrackPlugin):
         voice_style_path = kwargs.get("voice_style_path")
         domain_plugin = kwargs.get("domain_plugin")
         weights = kwargs.get("weights")
+        max_revisions = int(kwargs.get("max_revisions", 2))
 
-        # 1. Run Role 1: Strategist
+        # 1. Run Role 1: Strategist (Angle, Tension & Hook)
         strategist_output = self._run_strategist(
             topic,
             llm_runner,
@@ -139,7 +179,7 @@ class EducationTrackPlugin(TrackPlugin):
             weights=weights,
         )
 
-        # 2. Run Role 2: Writer
+        # 2. Iterative Writer -> Strategist Critique -> Writer Loop
         writer_output = self._run_writer(
             topic,
             strategist_output,
@@ -149,12 +189,88 @@ class EducationTrackPlugin(TrackPlugin):
             voice_style_path=voice_style_path,
             domain_plugin=domain_plugin,
             weights=weights,
+            critique=None,
+            previous_draft=None,
         )
+
+        critique = self._run_strategist_critique(
+            topic,
+            strategist_output,
+            writer_output,
+            llm_runner,
+            domain_plugin=domain_plugin,
+            weights=weights,
+        )
+
+        revision_count = 0
+        best_writer = writer_output
+        best_critique = critique
+
+        while not critique.approved and revision_count < max_revisions:
+            revision_count += 1
+            logger.info(
+                "Writer draft rejected (score=%.2f < threshold=%.1f). Starting revision %d/%d.",
+                critique.weighted_score,
+                critique.approval_threshold,
+                revision_count,
+                max_revisions,
+            )
+
+            # Writer revision pass with gradient
+            revised_writer = self._run_writer(
+                topic,
+                strategist_output,
+                llm_runner,
+                evidence_bundle=evidence_bundle,
+                operator_instruction=operator_instruction,
+                voice_style_path=voice_style_path,
+                domain_plugin=domain_plugin,
+                weights=weights,
+                critique=critique,
+                previous_draft=writer_output,
+            )
+            writer_output = revised_writer
+
+            # Audit revised draft
+            critique = self._run_strategist_critique(
+                topic,
+                strategist_output,
+                writer_output,
+                llm_runner,
+                domain_plugin=domain_plugin,
+                weights=weights,
+            )
+
+            if critique.weighted_score > best_critique.weighted_score:
+                best_writer = writer_output
+                best_critique = critique
+
+            if critique.approved:
+                logger.info(
+                    "Writer draft approved on revision %d (score=%.2f >= threshold=%.1f).",
+                    revision_count,
+                    critique.weighted_score,
+                    critique.approval_threshold,
+                )
+                break
+
+        if not critique.approved:
+            logger.warning(
+                "Critique loop terminated at max_revisions=%d without approval. "
+                "Using best scoring draft (score=%.2f).",
+                max_revisions,
+                best_critique.weighted_score,
+            )
+            final_writer = best_writer
+            final_critique = best_critique
+        else:
+            final_writer = writer_output
+            final_critique = critique
 
         # 3. Run Role 3: Director
         director_output = self._run_director(
             topic,
-            writer_output,
+            final_writer,
             llm_runner,
             evidence_bundle=evidence_bundle,
             operator_instruction=operator_instruction,
@@ -163,7 +279,13 @@ class EducationTrackPlugin(TrackPlugin):
             weights=weights,
         )
 
-        return strategist_output, writer_output, director_output
+        return CreativeChainResult(
+            strategist=strategist_output,
+            writer=final_writer,
+            director=director_output,
+            critique=final_critique,
+            revision_count=revision_count,
+        )
 
     def _run_strategist(
         self,
@@ -202,6 +324,138 @@ class EducationTrackPlugin(TrackPlugin):
         # Deterministic fallback when running offline or without an injected LLM runner
         return self._generate_fallback_strategist(topic)
 
+    def _run_strategist_critique(
+        self,
+        topic: ProductionTopic,
+        strategist: StrategistOutput,
+        writer: WriterOutput,
+        llm_runner: Optional[Callable[..., str]],
+        domain_plugin: Optional[DomainPluginContract] = None,
+        weights: Optional[EvaluationWeightsContract] = None,
+    ) -> StrategistCritiqueContract:
+        """Executes quantitative audit of writer's draft against active weights and threshold."""
+        active_weights = (
+            weights
+            if weights is not None
+            else (domain_plugin.default_weights if domain_plugin else EvaluationWeightsContract())
+        ).normalized()
+        thresh = domain_plugin.approval_threshold if domain_plugin else 7.5
+
+        if llm_runner:
+            prompt_template = self.get_prompt("strategist_critique")
+            user_prompt = (
+                f"Topic Title: {topic.title}\n"
+                f"Strategist Strategic Tension & Hook:\n{strategist.model_dump_json(indent=2)}\n\n"
+                f"Writer Spoken Script Draft:\n"
+                f"Hook: {writer.hook_spoken}\n"
+                f"Body: {writer.body_spoken}\n"
+                f"Call to Action: {writer.call_to_action}\n"
+                f"Full Script: {writer.full_script}\n"
+                f"Word Count: {writer.word_count} words\n"
+            )
+            composed_system = compose_overlay_prompt(
+                base_prompt=prompt_template,
+                role="strategist",
+                domain_plugin=domain_plugin,
+                weights=active_weights,
+            )
+            raw_response = _invoke_llm_runner(
+                llm_runner, user_prompt, composed_system, role="strategist_critique"
+            )
+            try:
+                parsed_json = self._extract_json(raw_response)
+                if any(k in parsed_json for k in ("hook_tension_score", "hook_tension")):
+                    hook_score = float(parsed_json.get("hook_tension_score", parsed_json.get("hook_tension", 7.5)))
+                    info_score = float(parsed_json.get("info_density_score", parsed_json.get("info_density", 7.5)))
+                    value_score = float(parsed_json.get("value_delta_score", parsed_json.get("value_delta", 7.5)))
+                    tech_score = float(parsed_json.get("technical_precision_score", parsed_json.get("technical_precision", 7.5)))
+
+                    failing_raw = parsed_json.get("failing_sections", [])
+                    failing_sections = []
+                    for item in failing_raw:
+                        if isinstance(item, dict) and "section" in item and "issue" in item and "concrete_fix" in item:
+                            failing_sections.append(
+                                SectionRevisionContract(
+                                    section=item["section"],
+                                    issue=item["issue"],
+                                    concrete_fix=item["concrete_fix"],
+                                )
+                            )
+                        elif isinstance(item, SectionRevisionContract):
+                            failing_sections.append(item)
+
+                    rev_instr = parsed_json.get("revision_instructions", "")
+                    sentiment = parsed_json.get("sentiment_summary", "")
+
+                    dot_product = (
+                        hook_score * active_weights.hook_tension
+                        + info_score * active_weights.info_density
+                        + value_score * active_weights.value_delta
+                        + tech_score * active_weights.technical_precision
+                    )
+                    if round(dot_product, 2) < thresh and not failing_sections and not rev_instr.strip():
+                        rev_instr = "Refine draft to improve hook tension and technical depth."
+
+                    return StrategistCritiqueContract.from_scores(
+                        hook_tension_score=hook_score,
+                        info_density_score=info_score,
+                        value_delta_score=value_score,
+                        technical_precision_score=tech_score,
+                        applied_weights=active_weights,
+                        approval_threshold=thresh,
+                        sentiment_summary=sentiment,
+                        failing_sections=tuple(failing_sections),
+                        revision_instructions=rev_instr,
+                    )
+            except Exception as exc:
+                logger.warning(
+                    "Failed to parse Strategist critique response from LLM: %s. Falling back to deterministic critique.",
+                    exc,
+                )
+
+        return self._generate_fallback_critique(topic, writer, domain_plugin=domain_plugin, weights=weights)
+
+    def _generate_fallback_critique(
+        self,
+        topic: ProductionTopic,
+        writer: WriterOutput,
+        domain_plugin: Optional[DomainPluginContract] = None,
+        weights: Optional[EvaluationWeightsContract] = None,
+    ) -> StrategistCritiqueContract:
+        """Deterministic baseline critique for offline execution."""
+        active_weights = (
+            weights
+            if weights is not None
+            else (domain_plugin.default_weights if domain_plugin else EvaluationWeightsContract())
+        ).normalized()
+        thresh = domain_plugin.approval_threshold if domain_plugin else 7.5
+
+        hook_score = 8.5
+        info_score = 8.0
+        value_score = 8.0
+        tech_score = 8.5
+
+        dot_product = (
+            hook_score * active_weights.hook_tension
+            + info_score * active_weights.info_density
+            + value_score * active_weights.value_delta
+            + tech_score * active_weights.technical_precision
+        )
+        approved = round(dot_product, 2) >= thresh
+        rev_instr = "" if approved else "Elevate hook tension and technical depth to clear the high approval threshold."
+
+        return StrategistCritiqueContract.from_scores(
+            hook_tension_score=hook_score,
+            info_density_score=info_score,
+            value_delta_score=value_score,
+            technical_precision_score=tech_score,
+            applied_weights=active_weights,
+            approval_threshold=thresh,
+            sentiment_summary="Deterministic baseline audit: Hook tension and technical precision meet standards.",
+            failing_sections=(),
+            revision_instructions=rev_instr,
+        )
+
     def _run_writer(
         self,
         topic: ProductionTopic,
@@ -212,6 +466,8 @@ class EducationTrackPlugin(TrackPlugin):
         voice_style_path: Optional[Any] = None,
         domain_plugin: Optional[Any] = None,
         weights: Optional[Any] = None,
+        critique: Optional[StrategistCritiqueContract] = None,
+        previous_draft: Optional[WriterOutput] = None,
     ) -> WriterOutput:
         """Executes Role 2: Writer to produce the 35-55s spoken script."""
         prompt_template = self.get_prompt("writer")
@@ -219,6 +475,26 @@ class EducationTrackPlugin(TrackPlugin):
             f"Topic Title: {topic.title}\n"
             f"Strategist Tension & Hook:\n{strategist.model_dump_json(indent=2)}\n"
         )
+
+        if critique is not None and previous_draft is not None:
+            failing_str = "\n".join(
+                f"- Section [{f.section.upper()}]: Issue: {f.issue} -> Fix: {f.concrete_fix}"
+                for f in critique.failing_sections
+            ) or "- Address low-scoring dimensions"
+            user_prompt += (
+                f"\n\n--- PREVIOUS WRITER DRAFT (Score: {critique.weighted_score:.2f}/10.0, FAILED APPROVAL) ---\n"
+                f"Hook: {previous_draft.hook_spoken}\n"
+                f"Body: {previous_draft.body_spoken}\n"
+                f"Call to Action: {previous_draft.call_to_action}\n"
+                f"Full Script: {previous_draft.full_script}\n\n"
+                f"--- STRATEGIST CRITIQUE & GRADIENT ---\n"
+                f"Weighted Score: {critique.weighted_score:.2f} / Threshold: {critique.approval_threshold:.1f}\n"
+                f"Dimension Scores: Hook={critique.hook_tension_score:.1f}, Info={critique.info_density_score:.1f}, "
+                f"Value={critique.value_delta_score:.1f}, Tech={critique.technical_precision_score:.1f}\n"
+                f"Revision Instructions: {critique.revision_instructions}\n"
+                f"Failing Sections:\n{failing_str}\n\n"
+                "TARGETED REWRITE DIRECTIVE: Fix only the failing sections and instructions above while preserving the rest."
+            )
 
         if llm_runner:
             composed_system = compose_overlay_prompt(
@@ -229,6 +505,7 @@ class EducationTrackPlugin(TrackPlugin):
                 role="writer",
                 domain_plugin=domain_plugin,
                 weights=weights,
+                critique=critique,
             )
             raw_response = _invoke_llm_runner(
                 llm_runner, user_prompt, composed_system, role="writer"

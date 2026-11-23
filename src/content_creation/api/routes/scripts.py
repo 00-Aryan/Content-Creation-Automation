@@ -133,8 +133,12 @@ def generate_script(
             detail="Daily/topic token limit reached for this run — you can still edit manually or finalize.",
         )
 
-    # Load attached research evidence bundle if available
-    bundle = client.ctx.storage.get_evidence_bundle(topic_id)
+    # Load attached research evidence bundle if available or auto-bind
+    bundle, research_status = client.ensure_evidence_bundle(
+        topic_id=topic_id,
+        plugin_id=plugin_id,
+        max_sources=3,
+    )
     evidence_sources = _extract_evidence_sources(bundle)
 
     if req.instruction and (req.current_script or req.current_hook):
@@ -228,6 +232,9 @@ def generate_script(
             used_fallback=not refined,
             fallback_reason=None if refined else "offline_no_api_key",
             plugin_id=plugin_id,
+            research_status=research_status,
+            critique=None,
+            revision_count=1 if refined else 0,
         )
 
     try:
@@ -263,6 +270,13 @@ def generate_script(
         getattr(director, "opening_visual_hook", ""),
     )
 
+    chain_research_status = getattr(result, "research_status", research_status)
+    if not evidence_sources:
+        bundle = client.ctx.storage.get_evidence_bundle(topic_id)
+        if bundle and bundle.items:
+            evidence_sources = _extract_evidence_sources(bundle)
+            chain_research_status = "attached"
+
     full_script = getattr(writer, "full_script", "")
     cta_text = getattr(writer, "call_to_action", "")
     qg_metrics = evaluate_deterministic_quality_gate(
@@ -286,6 +300,9 @@ def generate_script(
         used_fallback=result.used_fallback,
         fallback_reason=result.fallback_reason,
         plugin_id=result.plugin_id,
+        research_status=chain_research_status,
+        critique=getattr(result, "critique", None),
+        revision_count=getattr(result, "revision_count", 0),
     )
 
 

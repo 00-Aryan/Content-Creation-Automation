@@ -13,7 +13,7 @@ from pathlib import Path
 import re
 import sqlite3
 import time
-from typing import Any, Callable, Dict, List, Optional, Union
+from typing import Any, Callable, Dict, List, Optional, Tuple, Union
 import streamlit as st
 
 logger = logging.getLogger(__name__)
@@ -44,6 +44,9 @@ class TimedServiceResult:
     used_fallback: bool = False
     fallback_reason: Optional[str] = None
     plugin_id: Optional[str] = None
+    research_status: str = "offline_skipped"
+    critique: Optional[Any] = None
+    revision_count: int = 0
 
 
 @st.cache_resource
@@ -368,6 +371,12 @@ class ServiceClient:
         """Resolves StoryboardReviewService."""
         return StoryboardReviewService()
 
+    @property
+    def research(self) -> Any:
+        """Resolves ResearchService."""
+        from content_creation.application.research_service import ResearchService
+        return ResearchService()
+
     def _timed(
         self,
         fn: Callable[..., Any],
@@ -375,6 +384,7 @@ class ServiceClient:
         used_fallback: bool = False,
         fallback_reason: Optional[str] = None,
         plugin_id: Optional[str] = None,
+        research_status: str = "offline_skipped",
         **kwargs: Any,
     ) -> TimedServiceResult:
         started_at = time.perf_counter()
@@ -385,7 +395,101 @@ class ServiceClient:
             used_fallback=used_fallback,
             fallback_reason=fallback_reason,
             plugin_id=plugin_id,
+            research_status=research_status,
         )
+
+    def ensure_evidence_bundle(
+        self,
+        topic_id: str,
+        plugin_id: Optional[str] = "ai_engineering",
+        domain_plugin: Optional[Any] = None,
+        max_sources: int = 3,
+        research_service: Optional[Any] = None,
+    ) -> Tuple[Optional[Any], str]:
+        """Ensures an EvidenceBundleContract is attached to topic_id, running auto-research if absent.
+
+        Returns:
+            Tuple of (evidence_bundle, research_status), where research_status is 'attached' or 'offline_skipped'.
+        """
+        from content_creation.contracts.evidence import EvidenceBundleContract
+
+        # 1. Check if already attached in storage
+        existing_bundle = self.ctx.storage.get_evidence_bundle(topic_id)
+        if existing_bundle is not None and getattr(existing_bundle, "items", None):
+            return existing_bundle, "attached"
+
+        # 2. Check topic in storage
+        scored = self.ctx.storage.get_scored(topic_id)
+        item = scored or self.ctx.storage.get_staged(topic_id)
+        if not item:
+            empty_bundle = EvidenceBundleContract(
+                topic_id=topic_id,
+                canonical_url=f"https://local/{topic_id}",
+                items=[],
+                is_enriched=False,
+                enrichment_notes="offline_skipped",
+            )
+            return empty_bundle, "offline_skipped"
+
+        # 3. Resolve DomainPluginContract if needed
+        resolved_plugin = domain_plugin
+        if resolved_plugin is None and plugin_id:
+            try:
+                from content_creation.tracks.education.domain_plugins import DomainPluginRegistry
+                resolved_plugin = DomainPluginRegistry().get(plugin_id)
+            except Exception:
+                resolved_plugin = None
+
+        # 4. Build canonical TopicItemContract
+        from content_creation.contracts.topic import TopicItemContract
+        from content_creation.shared.enums import TopicCategory
+
+        raw_txt = getattr(item, "raw_text", "") or getattr(item, "excerpt", "") or item.title
+        topic_contract = TopicItemContract(
+            id=item.id,
+            title=item.title,
+            url=getattr(item, "url", "") or f"https://local/{item.id}",
+            source=getattr(item, "source", "manual") or "manual",
+            published_at=getattr(item, "published_at", "unknown") or "unknown",
+            author=getattr(item, "author", "unknown") or "unknown",
+            raw_text=raw_txt,
+            excerpt=getattr(item, "excerpt", "") or item.title,
+            category=getattr(item, "category", TopicCategory.UNKNOWN) or TopicCategory.UNKNOWN,
+            topic_tags=list(getattr(item, "topic_tags", []) or []),
+            source_type=getattr(item, "source_type", "manual") or "manual",
+        )
+
+        # 5. Run ResearchService
+        from content_creation.application.research_service import ResearchService
+
+        svc = research_service or ResearchService()
+        try:
+            bundle = svc.enrich_topic(
+                topic=topic_contract,
+                ctx=self.ctx,
+                max_sources=max_sources,
+                domain_plugin=resolved_plugin,
+            )
+            if bundle and bundle.items and bundle.is_enriched:
+                return bundle, "attached"
+            empty_bundle = EvidenceBundleContract(
+                topic_id=topic_id,
+                canonical_url=getattr(item, "url", f"https://local/{topic_id}"),
+                items=[],
+                is_enriched=False,
+                enrichment_notes="offline_skipped",
+            )
+            return empty_bundle, "offline_skipped"
+        except Exception as exc:
+            logger.warning("Auto-research enrichment failed for topic %s: %s", topic_id, exc)
+            empty_bundle = EvidenceBundleContract(
+                topic_id=topic_id,
+                canonical_url=getattr(item, "url", f"https://local/{topic_id}"),
+                items=[],
+                is_enriched=False,
+                enrichment_notes="offline_skipped",
+            )
+            return empty_bundle, "offline_skipped"
 
     def run_full_pipeline(
         self,
@@ -1388,6 +1492,7 @@ class ServiceClient:
         weights: Optional[Any] = None,
         operator_instruction: Optional[str] = None,
         disable_live_runner: bool = False,
+        max_revisions: int = 2,
     ) -> TimedServiceResult:
         """Runs the 3-role creative chain (Strategist -> Writer -> Director) for a pinned topic.
 
@@ -1430,7 +1535,13 @@ class ServiceClient:
             domain_plugin = registry.get(plugin_id)
             resolved_weights = registry.resolve_weights(plugin_id, override_weights=weights)
 
-        evidence_bundle = self.ctx.storage.get_evidence_bundle(topic_id)
+        # Auto-research binding: check if evidence bundle exists or auto-bind
+        evidence_bundle, research_status = self.ensure_evidence_bundle(
+            topic_id=topic_id,
+            plugin_id=plugin_id,
+            domain_plugin=domain_plugin,
+            max_sources=3,
+        )
         plugin = EducationTrackPlugin()
 
         active_runner = llm_runner
@@ -1461,6 +1572,7 @@ class ServiceClient:
                     operator_instruction=operator_instruction,
                     domain_plugin=domain_plugin,
                     weights=resolved_weights,
+                    max_revisions=max_revisions,
                 )
                 used_fallback = False
                 fallback_reason = None
@@ -1479,6 +1591,7 @@ class ServiceClient:
                     operator_instruction=operator_instruction,
                     domain_plugin=domain_plugin,
                     weights=resolved_weights,
+                    max_revisions=max_revisions,
                 )
         else:
             res = plugin.execute_chain(
@@ -1488,15 +1601,22 @@ class ServiceClient:
                 operator_instruction=operator_instruction,
                 domain_plugin=domain_plugin,
                 weights=resolved_weights,
+                max_revisions=max_revisions,
             )
 
         duration = time.perf_counter() - started_at
+        critique = getattr(res, "critique", None)
+        revision_count = getattr(res, "revision_count", 0)
+
         return TimedServiceResult(
             result=res,
             duration_seconds=duration,
             used_fallback=used_fallback,
             fallback_reason=fallback_reason,
             plugin_id=plugin_id,
+            research_status=research_status,
+            critique=critique,
+            revision_count=revision_count,
         )
 
     def evaluate_script(

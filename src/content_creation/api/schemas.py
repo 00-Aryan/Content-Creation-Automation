@@ -3,7 +3,7 @@
 from typing import Any, Dict, List, Optional, Union
 from pydantic import BaseModel, Field
 
-from content_creation.contracts.agency import EvaluationWeightsContract
+from content_creation.contracts.agency import EvaluationWeightsContract, StrategistCritiqueContract
 
 
 class HealthResponse(BaseModel):
@@ -168,6 +168,18 @@ class ScriptGenerateResponse(BaseModel):
     plugin_id: Optional[str] = Field(
         default=None,
         description="Domain plugin identifier used",
+    )
+    research_status: str = Field(
+        default="offline_skipped",
+        description="Evidence research attachment state: 'attached' or 'offline_skipped'",
+    )
+    critique: Optional[Union[StrategistCritiqueContract, Dict[str, Any]]] = Field(
+        default=None,
+        description="Quantitative Strategist critique audit and scoring payload",
+    )
+    revision_count: int = Field(
+        default=0,
+        description="Number of critique revision cycles performed",
     )
 
 
