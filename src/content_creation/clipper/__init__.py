@@ -1,7 +1,8 @@
 """Clipper module for Content Creation Automation.
 
 Provides media intake, transcript chunking, moment scoring, verified EDL generation,
-local FFmpeg rendering, and Video RAG batch intake, stitching, and parent-child chunking.
+local FFmpeg rendering, and Video RAG batch intake, stitching, parent-child chunking,
+hybrid FTS5/ChromaDB indexing, RRF retrieval, and numeric guardrails.
 """
 
 from content_creation.clipper.batch_intake import (
@@ -17,6 +18,7 @@ from content_creation.clipper.embeddings import (
     HashBagEmbeddingProvider,
     cosine_similarity,
 )
+from content_creation.clipper.guardrails import verify_overlay_numbers
 from content_creation.clipper.intake import (
     IntakeError,
     MediaIntakeService,
@@ -30,12 +32,26 @@ from content_creation.clipper.rag_chunker import (
     ChunkingResult,
     ParentChildVideoChunker,
 )
+from content_creation.clipper.rag_pipeline import (
+    RagScoredClipResult,
+    VideoRagClipPipeline,
+)
+from content_creation.clipper.rag_store import (
+    ChromaVectorIndex,
+    InMemoryVectorIndex,
+    VectorIndexProtocol,
+    VideoRAGStore,
+)
 from content_creation.clipper.renderer import (
     LocalFFmpegRenderer,
     RenderArtifact,
     RenderError,
     escape_ffmpeg_filter_path,
     generate_ass_subtitles,
+)
+from content_creation.clipper.retriever import (
+    VideoRAGRetriever,
+    temporal_iou,
 )
 from content_creation.clipper.scorer import MomentScorer, shortlist_candidate_windows
 from content_creation.clipper.seam_stitcher import (
@@ -59,6 +75,7 @@ __all__ = [
     "BatchIntakeWorkflow",
     "build_candidate_windows",
     "build_verified_clip_edl",
+    "ChromaVectorIndex",
     "ChunkingResult",
     "ClipScoringPipeline",
     "compute_batch_windows",
@@ -72,6 +89,7 @@ __all__ = [
     "FastEmbedProvider",
     "generate_ass_subtitles",
     "HashBagEmbeddingProvider",
+    "InMemoryVectorIndex",
     "IntakeError",
     "LocalFFmpegRenderer",
     "LocalWhisperTranscriber",
@@ -84,13 +102,20 @@ __all__ = [
     "parse_silencedetect_output",
     "parse_vtt_segments",
     "parse_youtube_heatmap",
+    "RagScoredClipResult",
     "RenderArtifact",
     "RenderError",
     "ScoredClipResult",
     "shortlist_candidate_windows",
     "StitchedVodData",
     "stitch_batch_outputs",
+    "temporal_iou",
     "TranscriptionError",
-    "VideoSignalExtractor",
+    "VectorIndexProtocol",
     "verify_and_snap_cuts",
+    "verify_overlay_numbers",
+    "VideoRAGRetriever",
+    "VideoRAGStore",
+    "VideoRagClipPipeline",
+    "VideoSignalExtractor",
 ]

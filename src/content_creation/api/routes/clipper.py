@@ -1,17 +1,24 @@
 """FastAPI router for Clipper Foundation endpoints (Lane 9 / API).
 
-Provides intake, scoring, ranking, rendering, and download capabilities for
-short-form video clipping, backed by an in-memory job registry.
+Provides intake, scoring, ranking, rendering, download, RAG search, and background
+processing capabilities for short-form video clipping, backed by an in-memory job registry.
 """
 
-import json
-import tempfile
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import Any, Callable, Dict, List, Literal, Optional
+import tempfile
+from typing import Any, Callable, Dict, List, Literal, Optional, Union
 
-from fastapi import APIRouter, Depends, HTTPException, Query, status
+from fastapi import (
+    APIRouter,
+    BackgroundTasks,
+    Depends,
+    HTTPException,
+    Query,
+    Response,
+    status,
+)
 from fastapi.responses import FileResponse, JSONResponse
 
 from content_creation.api.schemas import (
@@ -21,15 +28,22 @@ from content_creation.api.schemas import (
     ClipperJobResponse,
     ClipperRenderRequest,
     ClipperRenderResponse,
+    ClipperSearchRequest,
 )
 from content_creation.clipper import (
     ClipScoringPipeline,
+    HashBagEmbeddingProvider,
+    InMemoryVectorIndex,
     IntakeError,
     LocalFFmpegRenderer,
     MediaIntakeService,
+    RagScoredClipResult,
     RenderArtifact,
     RenderError,
     ScoredClipResult,
+    VideoRAGRetriever,
+    VideoRAGStore,
+    VideoRagClipPipeline,
 )
 from content_creation.contracts.agency import EvaluationWeightsContract
 from content_creation.contracts.clipper import (
@@ -37,6 +51,7 @@ from content_creation.contracts.clipper import (
     FacecamCorner,
     VideoSourceContract,
 )
+from content_creation.contracts.video_rag import RetrievalQueryContract
 
 router = APIRouter()
 
@@ -51,12 +66,18 @@ class ClipperJobState:
     job_id: str
     status: str
     source: VideoSourceContract
-    clips: List[ScoredClipResult]
+    clips: List[Union[ScoredClipResult, RagScoredClipResult]]
     renders: Dict[str, RenderArtifact] = field(default_factory=dict)
     created_at: str = field(
         default_factory=lambda: datetime.now(timezone.utc).isoformat()
     )
-    error: Optional[str] = None
+    stage: str = "completed"
+    completed_batches: int = 0
+    total_batches: int = 0
+    clip_mode: str = "legacy_window"
+    error_message: Optional[str] = None
+    reaction_summaries: Dict[str, dict] = field(default_factory=dict)
+    overlay_guardrails: Dict[str, dict] = field(default_factory=dict)
 
 
 # Global in-memory job registry
@@ -76,6 +97,21 @@ def get_scoring_pipeline() -> ClipScoringPipeline:
 def get_renderer() -> LocalFFmpegRenderer:
     """Dependency provider for LocalFFmpegRenderer."""
     return LocalFFmpegRenderer()
+
+
+def get_rag_pipeline() -> VideoRagClipPipeline:
+    """Dependency provider for VideoRagClipPipeline."""
+    db_path = WORKSPACE_ROOT / "video_rag.db"
+    chroma_dir = WORKSPACE_ROOT / "chroma"
+    emb = HashBagEmbeddingProvider()
+    store = VideoRAGStore(
+        db_path=db_path,
+        chroma_dir=chroma_dir,
+        embedding_provider=emb,
+        vector_backend=InMemoryVectorIndex(),
+    )
+    retriever = VideoRAGRetriever(store=store, embedding_provider=emb)
+    return VideoRagClipPipeline(store=store, retriever=retriever)
 
 
 def _format_job_response(job: ClipperJobState) -> ClipperJobResponse:
@@ -101,6 +137,30 @@ def _format_job_response(job: ClipperJobState) -> ClipperJobResponse:
             for c in sc.edl.cuts
         ]
 
+        reaction_summary: Optional[Dict[str, Optional[Union[float, int]]]] = None
+        overlay_guardrail: Optional[Dict[str, Any]] = None
+        vid_id: Optional[str] = None
+
+        if isinstance(sc, RagScoredClipResult):
+            arc = sc.arc.parent_chunk
+            vid_id = arc.video_id
+            reaction_summary = {
+                "rms_zscore": arc.reaction.audio.rms_zscore,
+                "silence_ratio": arc.reaction.audio.silence_ratio,
+                "scene_cuts_per_min": arc.reaction.visual.scene_cuts_per_min,
+                "youtube_heatmap_peak": arc.reaction.visual.youtube_heatmap_peak,
+                "composite_energy_score": arc.reaction.composite_energy_score,
+                "rrf_score": sc.arc.rrf_score,
+            }
+            overlay_guardrail = {
+                "numeric_delta_verified": sc.overlay_guardrail.numeric_delta_verified,
+                "unverified_numbers": list(sc.overlay_guardrail.unverified_numbers),
+                "passed": sc.overlay_guardrail.passed,
+            }
+        elif cid in job.reaction_summaries:
+            reaction_summary = job.reaction_summaries[cid]
+            overlay_guardrail = job.overlay_guardrails.get(cid)
+
         clip_items.append(
             ClipperClipItemResponse(
                 clip_id=cid,
@@ -115,17 +175,86 @@ def _format_job_response(job: ClipperJobState) -> ClipperJobResponse:
                 used_fallback=sc.used_fallback,
                 render_status=render_status,
                 download_url=download_url,
+                reaction_summary=reaction_summary,
+                overlay_guardrail=overlay_guardrail,
+                video_id=vid_id,
             )
         )
 
     return ClipperJobResponse(
         job_id=job.job_id,
         status=job.status,
+        stage=job.stage,
+        completed_batches=job.completed_batches,
+        total_batches=job.total_batches,
+        error_message=job.error_message,
+        clip_mode=job.clip_mode,
         source_title=job.source.title,
         source_duration_seconds=job.source.duration_seconds,
         clips=clip_items,
         created_at=job.created_at,
     )
+
+
+def _execute_background_scoring(
+    job_id: str,
+    source: VideoSourceContract,
+    payload: ClipperJobCreateRequest,
+    pipeline: ClipScoringPipeline,
+    rag_pipeline: VideoRagClipPipeline,
+) -> None:
+    """Worker task executed in background thread."""
+    job_state = CLIPPER_JOBS.get(job_id)
+    if not job_state:
+        return
+
+    try:
+        job_state.stage = "scoring"
+        weights: Optional[EvaluationWeightsContract] = None
+        if payload.weights is not None:
+            if isinstance(payload.weights, dict):
+                weights = EvaluationWeightsContract(**payload.weights)
+            else:
+                weights = payload.weights
+
+        if payload.clip_mode == "rag_hybrid":
+            query = RetrievalQueryContract(
+                mode="intra_vod_highlights",
+                query_text=payload.query_text,
+                video_id=job_id,
+                track=payload.track,
+                top_k=payload.top_k,
+                min_duration_sec=20.0,
+                max_duration_sec=65.0,
+            )
+            clips: list[Union[ScoredClipResult, RagScoredClipResult]] = list(
+                rag_pipeline.search_library(
+                    query=query,
+                    weights=weights,
+                    layout_preset=payload.layout_preset,
+                    facecam_corner=payload.facecam_corner,
+                )
+            )
+        else:
+            clips = list(
+                pipeline.generate_ranked_clips(
+                    source=source,
+                    top_k=payload.top_k,
+                    weights=weights,
+                    layout_preset=payload.layout_preset,
+                    facecam_corner=payload.facecam_corner,
+                )
+            )
+
+        job_state.clips = clips
+        job_state.completed_batches = job_state.total_batches
+        job_state.stage = "completed"
+        job_state.status = "completed"
+    except Exception as e:
+        job_state.status = "failed"
+        job_state.stage = "failed"
+        # Sanitize error message to prevent leaking raw tracebacks
+        job_state.error_message = str(e).splitlines()[-1] if str(e) else "Internal error"
 
 
 @router.post(
@@ -136,8 +265,10 @@ def _format_job_response(job: ClipperJobState) -> ClipperJobResponse:
 )
 def create_clipper_job(
     payload: ClipperJobCreateRequest,
+    background_tasks: BackgroundTasks,
     intake_service: MediaIntakeService = Depends(get_intake_service),
     pipeline: ClipScoringPipeline = Depends(get_scoring_pipeline),
+    rag_pipeline: VideoRagClipPipeline = Depends(get_rag_pipeline),
 ) -> ClipperJobResponse:
     """Ingest a YouTube URL or local video, score candidate moments, and return ranked clips."""
     if not payload.youtube_url and not payload.local_video_path:
@@ -145,13 +276,6 @@ def create_clipper_job(
             status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
             detail="Either 'youtube_url' or 'local_video_path' must be provided.",
         )
-
-    weights: Optional[EvaluationWeightsContract] = None
-    if payload.weights is not None:
-        if isinstance(payload.weights, dict):
-            weights = EvaluationWeightsContract(**payload.weights)
-        else:
-            weights = payload.weights
 
     try:
         if payload.youtube_url:
@@ -173,18 +297,80 @@ def create_clipper_job(
             detail=f"Video intake failed: {e}",
         ) from e
 
-    # Run scoring pipeline
-    clips = pipeline.generate_ranked_clips(
-        source=source,
-        top_k=payload.top_k,
-        weights=weights,
-        layout_preset=payload.layout_preset,
-        facecam_corner=payload.facecam_corner,
-    )
+    weights: Optional[EvaluationWeightsContract] = None
+    if payload.weights is not None:
+        if isinstance(payload.weights, dict):
+            weights = EvaluationWeightsContract(**payload.weights)
+        else:
+            weights = payload.weights
+
+    # Asynchronous background execution mode
+    if payload.background:
+        job_state = ClipperJobState(
+            job_id=source.job_id,
+            status="processing",
+            stage="intake",
+            completed_batches=0,
+            total_batches=1,
+            clip_mode=payload.clip_mode,
+            source=source,
+            clips=[],
+        )
+        CLIPPER_JOBS[source.job_id] = job_state
+        background_tasks.add_task(
+            _execute_background_scoring,
+            source.job_id,
+            source,
+            payload,
+            pipeline,
+            rag_pipeline,
+        )
+        return _format_job_response(job_state)
+
+    # Synchronous execution mode
+    try:
+        if payload.clip_mode == "rag_hybrid":
+            query = RetrievalQueryContract(
+                mode="intra_vod_highlights",
+                query_text=payload.query_text,
+                video_id=source.job_id,
+                track=payload.track,
+                top_k=payload.top_k,
+                min_duration_sec=20.0,
+                max_duration_sec=65.0,
+            )
+            clips: list[Union[ScoredClipResult, RagScoredClipResult]] = list(
+                rag_pipeline.search_library(
+                    query=query,
+                    weights=weights,
+                    layout_preset=payload.layout_preset,
+                    facecam_corner=payload.facecam_corner,
+                )
+            )
+        else:
+            clips = list(
+                pipeline.generate_ranked_clips(
+                    source=source,
+                    top_k=payload.top_k,
+                    weights=weights,
+                    layout_preset=payload.layout_preset,
+                    facecam_corner=payload.facecam_corner,
+                )
+            )
+    except Exception as e:
+        clean_err = str(e).splitlines()[-1] if str(e) else "Internal scoring error"
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail=f"Scoring failed: {clean_err}",
+        ) from e
 
     job_state = ClipperJobState(
         job_id=source.job_id,
         status="completed",
+        stage="completed",
+        completed_batches=1,
+        total_batches=1,
+        clip_mode=payload.clip_mode,
         source=source,
         clips=clips,
     )
@@ -207,6 +393,85 @@ def get_clipper_job(job_id: str) -> ClipperJobResponse:
             detail=f"Clipper job '{job_id}' not found.",
         )
     return _format_job_response(job)
+
+
+@router.post(
+    "/search",
+    response_model=List[ClipperClipItemResponse],
+    status_code=status.HTTP_200_OK,
+    summary="Search across indexed Video RAG library",
+)
+def search_clipper_library(
+    payload: ClipperSearchRequest,
+    rag_pipeline: VideoRagClipPipeline = Depends(get_rag_pipeline),
+) -> List[ClipperClipItemResponse]:
+    """Search cross-VOD or intra-VOD highlights across indexed library and return scored clips."""
+    try:
+        query = RetrievalQueryContract(
+            mode=payload.mode,
+            query_text=payload.query_text,
+            video_id=payload.video_id,
+            track=payload.track,
+            min_rms_zscore=payload.min_rms_zscore,
+            max_silence_ratio=payload.max_silence_ratio,
+            min_duration_sec=payload.min_duration_sec,
+            max_duration_sec=payload.max_duration_sec,
+            required_entities=payload.required_entities,
+            top_k=payload.top_k,
+        )
+        scored_clips = rag_pipeline.search_library(query)
+    except Exception as e:
+        clean_err = str(e).splitlines()[-1] if str(e) else "Search failed"
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail=f"RAG search error: {clean_err}",
+        ) from e
+
+    items: List[ClipperClipItemResponse] = []
+    for sc in scored_clips:
+        cuts_response = [
+            ClipCutRangeResponse(
+                start_second=c.start_second,
+                end_second=c.end_second,
+                spoken_text=c.spoken_text,
+                overlay_text=c.overlay_text,
+            )
+            for c in sc.edl.cuts
+        ]
+        arc = sc.arc.parent_chunk
+        reaction_summary = {
+            "rms_zscore": arc.reaction.audio.rms_zscore,
+            "silence_ratio": arc.reaction.audio.silence_ratio,
+            "scene_cuts_per_min": arc.reaction.visual.scene_cuts_per_min,
+            "youtube_heatmap_peak": arc.reaction.visual.youtube_heatmap_peak,
+            "composite_energy_score": arc.reaction.composite_energy_score,
+            "rrf_score": sc.arc.rrf_score,
+        }
+        overlay_guardrail = {
+            "numeric_delta_verified": sc.overlay_guardrail.numeric_delta_verified,
+            "unverified_numbers": list(sc.overlay_guardrail.unverified_numbers),
+            "passed": sc.overlay_guardrail.passed,
+        }
+        items.append(
+            ClipperClipItemResponse(
+                clip_id=sc.edl.clip_id,
+                title=sc.edl.title,
+                publish_confidence=sc.edl.publish_confidence,
+                total_duration_seconds=sc.edl.total_duration_seconds,
+                layout_preset=sc.edl.layout_preset,
+                facecam_corner=sc.edl.facecam_corner,
+                hook_reason=sc.edl.hook_reason,
+                cuts=cuts_response,
+                critique=sc.critique,
+                used_fallback=sc.used_fallback,
+                render_status="not_rendered",
+                download_url=None,
+                reaction_summary=reaction_summary,
+                overlay_guardrail=overlay_guardrail,
+                video_id=arc.video_id,
+            )
+        )
+    return items
 
 
 @router.post(
@@ -281,10 +546,10 @@ def download_clip(
     job_id: str,
     clip_id: str,
     format: Literal["mp4", "edl_json"] = Query(
-        default="mp4", description="Output format"
+        default="mp4", description="Output format: 'mp4' (default) or 'edl_json'"
     ),
 ) -> Any:
-    """Download a rendered clip MP4 file or retrieve its raw EDL JSON definition."""
+    """Download a rendered clip MP4 or retrieve its raw EDL JSON."""
     job = CLIPPER_JOBS.get(job_id)
     if not job:
         raise HTTPException(
@@ -301,32 +566,19 @@ def download_clip(
 
     if format == "edl_json":
         return JSONResponse(
-            status_code=status.HTTP_200_OK,
-            content={
-                "clip_id": clip_id,
-                "job_id": job_id,
-                "edl": target_clip.edl.model_dump(),
-                "critique": target_clip.critique.model_dump(),
-                "window": target_clip.window.model_dump(),
-            },
+            content={"edl": target_clip.edl.model_dump(mode="json")}
         )
 
     # format == "mp4"
     artifact = job.renders.get(clip_id)
-    if not artifact:
+    if not artifact or not artifact.output_path.exists():
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
-            detail=f"Clip '{clip_id}' has not been rendered yet. Call POST /clipper/jobs/{job_id}/clips/{clip_id}/render first.",
-        )
-
-    if not artifact.output_path.exists():
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail="Rendered video file not found on disk.",
+            detail=f"Rendered clip MP4 not found for clip '{clip_id}'. Run POST render first.",
         )
 
     return FileResponse(
-        path=str(artifact.output_path),
+        path=artifact.output_path,
         media_type="video/mp4",
         filename=f"{clip_id}.mp4",
     )

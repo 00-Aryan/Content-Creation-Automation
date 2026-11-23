@@ -1,6 +1,6 @@
 """Pydantic request and response schemas for Content Creation Automation API."""
 
-from typing import Any, Dict, List, Optional, Union
+from typing import Any, Dict, List, Literal, Optional, Union
 
 from pydantic import BaseModel, Field
 
@@ -11,6 +11,7 @@ from content_creation.contracts.agency import (
     StrategistCritiqueContract,
 )
 from content_creation.contracts.clipper import ClipLayoutPreset, FacecamCorner
+from content_creation.contracts.video_rag import RagTrackLabel
 
 
 class HealthResponse(BaseModel):
@@ -395,6 +396,18 @@ class ClipperJobCreateRequest(BaseModel):
     weights: Optional[Union[EvaluationWeightsContract, Dict[str, float]]] = Field(
         default=None, description="Custom evaluation weights"
     )
+    clip_mode: Literal["rag_hybrid", "legacy_window"] = Field(
+        default="legacy_window", description="Clipping pipeline mode"
+    )
+    track: RagTrackLabel = Field(
+        default="general", description="Content domain track label"
+    )
+    query_text: Optional[str] = Field(
+        default=None, description="Optional query for targeted highlight search"
+    )
+    background: bool = Field(
+        default=False, description="Run batch ingestion and scoring asynchronously in background"
+    )
 
 
 class ClipCutRangeResponse(BaseModel):
@@ -423,17 +436,63 @@ class ClipperClipItemResponse(BaseModel):
         default="not_rendered", description="'not_rendered' | 'ready' | 'failed'"
     )
     download_url: Optional[str] = None
+    reaction_summary: Optional[Dict[str, Optional[Union[float, int]]]] = None
+    overlay_guardrail: Optional[Dict[str, Any]] = None
+    video_id: Optional[str] = None
 
 
 class ClipperJobResponse(BaseModel):
     """Full status and results of a clipper job."""
 
     job_id: str
-    status: str = Field(description="'pending' | 'processing' | 'completed' | 'failed'")
+    status: str = Field(
+        default="completed",
+        description="'pending' | 'processing' | 'completed' | 'failed'",
+    )
+    stage: str = Field(default="completed", description="Active pipeline stage")
+    completed_batches: int = Field(default=0, ge=0)
+    total_batches: int = Field(default=0, ge=0)
+    error_message: Optional[str] = None
+    clip_mode: str = Field(default="legacy_window")
     source_title: str
     source_duration_seconds: float
     clips: List[ClipperClipItemResponse]
     created_at: str
+
+
+class ClipperSearchRequest(BaseModel):
+    """Request payload for searching cross-VOD video RAG library."""
+
+    query_text: Optional[str] = Field(
+        default=None, description="Natural language semantic search query"
+    )
+    mode: Literal["cross_vod_search", "intra_vod_highlights"] = Field(
+        default="cross_vod_search", description="Search mode"
+    )
+    video_id: Optional[str] = Field(
+        default=None, description="Optional target video ID filter"
+    )
+    track: Optional[RagTrackLabel] = Field(
+        default=None, description="Domain track filter"
+    )
+    min_rms_zscore: Optional[float] = Field(
+        default=None, description="Minimum RMS energy z-score"
+    )
+    max_silence_ratio: float = Field(
+        default=0.35, ge=0.0, le=1.0, description="Max tolerated silence"
+    )
+    min_duration_sec: float = Field(
+        default=20.0, ge=0.0, description="Min clip duration"
+    )
+    max_duration_sec: float = Field(
+        default=65.0, gt=0.0, description="Max clip duration"
+    )
+    required_entities: tuple[str, ...] = Field(
+        default=(), description="Required keyword entities"
+    )
+    top_k: int = Field(
+        default=8, ge=1, le=30, description="Maximum ranked results to return"
+    )
 
 
 class ClipperRenderRequest(BaseModel):

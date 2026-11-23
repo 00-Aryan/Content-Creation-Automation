@@ -30,6 +30,8 @@ def api_test_env(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Generator[T
     (tmp_path / "data").mkdir(parents=True, exist_ok=True)
     monkeypatch.setenv("CONTENT_FACTORY_ROOT", str(tmp_path))
     monkeypatch.setenv("CONTENT_FACTORY_DB_PATH", str(tmp_path / "data" / "content_factory.db"))
+    monkeypatch.delenv("GEMINI_API_KEY", raising=False)
+    monkeypatch.delenv("OPENROUTER_API_KEY", raising=False)
     ctx = ApplicationContext.create(base_dir=tmp_path)
 
     # Seed an educational topic in storage
@@ -47,6 +49,23 @@ def api_test_env(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Generator[T
         priority_score=88.0,
     )
     ctx.storage.save_scored(topic_item)
+
+    from content_creation.contracts.evidence import EvidenceBundleContract, EvidenceItemContract
+
+    bundle = EvidenceBundleContract(
+        topic_id="api_ml_pipeline",
+        canonical_url="https://arxiv.org/abs/2611.12345",
+        items=[
+            EvidenceItemContract(
+                evidence_id="ev_api_1",
+                source_type="arxiv_abstract",
+                title="Decoupled ML Systems",
+                snippet="Decoupled caching reduces inference latency by 50%.",
+                angle_tag="primary_source",
+            ),
+        ],
+    )
+    ctx.storage.save_evidence_bundle(bundle)
 
     client = ServiceClient(ctx=ctx)
     app = create_app()
