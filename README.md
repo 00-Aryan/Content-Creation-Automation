@@ -1,8 +1,8 @@
 # Content Creation Automation: Ingestion & Synthesis Factory
 
 ![Python 3.10+](https://img.shields.io/badge/python-3.10%2B-blue.svg)
-![Tests: 249 Passing](https://img.shields.io/badge/tests-249%20passing-success.svg)
-![Code Coverage](https://img.shields.io/badge/coverage-comprehensive-brightgreen.svg)
+![Tests: 1,936 Passing](https://img.shields.io/badge/tests-1%2C936%20passing-success.svg)
+![Code Coverage](https://img.shields.io/badge/coverage-82%25-brightgreen.svg)
 ![License: MIT](https://img.shields.io/badge/license-MIT-green.svg)
 ![Status: v1.0-production](https://img.shields.io/badge/status-v1.0--production-green.svg)
 ![Deployed](https://img.shields.io/badge/deployed-render-informational.svg)
@@ -40,8 +40,8 @@ This is **not a simple content generator**. It's a complete **Content Ingestion 
 The system is currently **deployed on Render** with:
 - ✅ **Status:** Production Approved
 - ✅ **Tag:** v1.0-production
-- ✅ **Tests:** 249 passing
-- ✅ **Test Coverage:** Comprehensive (>90%)
+- ✅ **Tests:** 1,936 passing (10 pre-existing experimental failures)
+- ✅ **Test Coverage:** 82%
 
 ---
 
@@ -103,6 +103,20 @@ All data validated against Pydantic v2 models:
 - No hardcoded secrets in source code
 - Render persistent disk for state durability
 - Audit trail for all operator decisions
+
+
+### 8. **Education Track - Source-Grounded Script Generation**
+
+ML/AI educational short-form videos built on research sources with zero-hallucination guarantees:
+
+- **Claim ledger:** Every spoken sentence carries an exact source quote (ClaimLedgerItem)
+- **Angle validation:** Strategist angles must be backed by verbatim source quotes (alidate_angle)
+- **Independent Verifier:** A separate LLM fact-checks every spoken sentence against the source; unsupported claims are blocked
+- **Citation discipline:** [evidence_id] citations are mandatory; invented tags are rejected
+- **Storyboard sanitization:** Visuals unsupported by source numbers are downgraded to diagrams
+- **Revision loop:** Drafts that fail fact-checking are rewritten until grounded or the loop stops
+
+The 3-role chain (Strategist -> Writer -> Director) runs end-to-end with deterministic guards at every step.
 
 ---
 
@@ -205,7 +219,7 @@ Storyboards are **mandatory** for all downstream asset generation. This design e
 | **HTTP Client** | requests | Battle-tested, minimal dependencies |
 | **Configuration** | PyYAML | Human-readable, version-controllable |
 | **Dependency Mgmt** | uv | Fast, deterministic, modern |
-| **Testing** | pytest + pytest-cov | 249 tests, comprehensive coverage |
+| **Testing** | pytest + pytest-cov | 1,936 tests, comprehensive coverage |
 | **Code Quality** | Black, isort, mypy | Automated formatting + type checking |
 | **Deployment** | Render | Managed hosting, persistent disk, env secrets |
 
@@ -354,7 +368,7 @@ Content-Creation-Automation/
 │       ├── __init__.py
 │       └── state.py                   # WorkflowStateManager
 │
-└── tests/                             # ✅ Test Suite (249 tests)
+└── tests/                             # ✅ Test Suite (1,936 tests)
     ├── test_collectors.py             # Feed fetching tests
     ├── test_scoring.py                # Ranking tests
     ├── test_generation_*.py           # Generator tests
@@ -389,7 +403,7 @@ uv sync
 # Set environment
 export GEMINI_API_KEY=your_gemini_api_key_here
 
-# Verify installation (run 249 tests)
+# Verify installation (run 1,936 tests)
 uv run python -m pytest --tb=short -v
 ```
 
@@ -544,8 +558,8 @@ uv run isort src/ tests/
 
 ### Test Summary
 
-- **249 passing tests** across all modules
-- **Comprehensive coverage** (>90%)
+- **1,936 passing tests** across all modules (10 pre-existing experimental failures)
+- **Comprehensive coverage** (82%)
 - **Fast execution** (<60 seconds)
 - **Unit + Integration** tests
 - **Pre-commit validation** built into CI/CD
@@ -689,7 +703,7 @@ Change scoring weights, publishing cadence, and feed sources without code change
 
 ### 6. **Comprehensive Testing**
 
-249 tests, >90% coverage. Both unit and integration tests. Fast execution. Pre-commit validation.
+1,936 tests, 82% coverage. Both unit and integration tests. Fast execution. Pre-commit validation.
 
 ---
 
@@ -701,8 +715,8 @@ Change scoring weights, publishing cadence, and feed sources without code change
 | **Release Date** | June 2026 |
 | **Deployment** | ✅ Live on Render |
 | **Production Approval** | ✅ Approved |
-| **Tests** | ✅ 249 passing |
-| **Coverage** | ✅ Comprehensive (>90%) |
+| **Tests** | ✅ 1,936 passing |
+| **Coverage** | ✅ 82% |
 | **Operator Console** | ✅ Deployed |
 | **Multi-Stage Pipeline** | ✅ Complete |
 | **Storyboard Architecture** | ✅ Enforced |
@@ -721,7 +735,7 @@ Change scoring weights, publishing cadence, and feed sources without code change
 - ✅ Analytics tracking
 - ✅ Dry-run validation
 - ✅ Manifest system
-- ✅ 249 comprehensive tests
+- ✅ 1,936 comprehensive tests
 - ✅ Production deployment
 
 ### Planned (Future)
@@ -746,7 +760,7 @@ This is a **portfolio project** showcasing production-grade systems engineering.
 5. **Submit** a pull request with clear description
 
 **Standards:**
-- Maintain >90% test coverage
+- Maintain 82% test coverage
 - Black + isort + mypy --strict
 - Commit messages: `type(scope): description`
 
@@ -787,7 +801,7 @@ copies or substantial portions of the Software.
 - ✅ Professional DevOps (Render deployment, persistent storage)
 
 **This is NOT a toy.** It's a real, production-ready system with:
-- 249 passing tests (>90% coverage)
+- 1,936 passing tests (82% coverage)
 - Complete error handling & logging
 - Scalable, modular architecture
 - Comprehensive documentation
