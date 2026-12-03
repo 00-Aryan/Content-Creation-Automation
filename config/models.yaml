@@ -1,0 +1,40 @@
+# config/models.yaml - Tiered Model Routing Configuration
+version: "1.0"
+
+tiers:
+  deep_thinking:
+    description: "High-reasoning tier for core synthesis (Strategist, Writer, and final-script Critic evaluation)"
+    primary_model: "gemini-3.1-pro-preview"
+    fallback_model: "openrouter/anthropic/claude-3.5-sonnet"
+    offline_fallback: "mock-deep-thinking"
+    context_window: 1048576
+    max_output_tokens: 8192
+    temperature: 0.7
+    cost_per_1k_prompt_usd: 0.00125
+    cost_per_1k_completion_usd: 0.005
+    allowed_stages:
+      - "strategist"
+      - "writer"
+      - "critic"
+      - "synthesis"
+
+  fast_execution:
+    description: "Low-latency, lightweight tier for query expansion, structured formatting, and extraction"
+    primary_model: "gemini-2.5-flash"
+    fallback_model: "openrouter/meta-llama/llama-3.3-70b-instruct"
+    offline_fallback: "mock-fast-execution"
+    context_window: 1048576
+    max_output_tokens: 4096
+    temperature: 0.2
+    cost_per_1k_prompt_usd: 0.0001
+    cost_per_1k_completion_usd: 0.0004
+    allowed_stages:
+      - "query_expansion"
+      - "research_extraction"
+      - "schema_repair"
+      - "formatting"
+      - "director"
+
+defaults:
+  default_tier: "fast_execution"
+  enable_offline_mock_fallback: true

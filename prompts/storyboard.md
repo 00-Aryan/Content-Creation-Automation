@@ -11,7 +11,7 @@ Claims:
 
 # Rules
 1. thumbnail_hook: compress the primary hook to 6 words or fewer. Communicate the core insight, not the topic name.
-2. script_cta: a specific, low-friction call-to-action for the video that references another planned format (e.g. "swipe through the carousel for the visual breakdown").
+2. script_cta: a specific, low-friction call-to-action for the video. Keep CTAs strictly aligned to video/short-form delivery (e.g. "Drop a comment with your take" or "Save this video for your next project"). Never include carousel swipe or scroll actions.
 3. carousel_cta: a specific CTA for the carousel referencing another format or a follow action.
 4. newsletter_cta: a specific CTA for the newsletter referencing another format or a follow action.
 5. CTAs must only reference formats listed in Formats Planned. If a format is not planned, reference an external action (e.g. "follow for more", "check the source link").

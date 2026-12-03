@@ -1,0 +1,22 @@
+track_id: "education"
+name: "Education"
+version: "1.0.0"
+target_audience: "Machine Learning & AI Students, Engineers, and Researchers"
+reading_level: "6th Grade"
+duration:
+  target_seconds: 45
+  min_seconds: 35
+  max_seconds: 55
+target_word_count:
+  min: 90
+  max: 140
+prompt_files:
+  strategist: "prompts/strategist.md"
+  writer: "prompts/writer.md"
+  director: "prompts/director.md"
+principles:
+  speed_to_value: true
+  high_value_density: true
+  repeaters_for_jargon: true
+  rhythm_and_cadence: true
+  video_native_cta: true

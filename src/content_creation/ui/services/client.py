@@ -4,34 +4,49 @@ from dotenv import load_dotenv
 
 load_dotenv()  # Ensures .env is reliably loaded into process memory across direct subpage accesses
 
-from dataclasses import dataclass
-from datetime import datetime, timezone
 import hashlib
 import logging
 import os
-from pathlib import Path
+import re
 import sqlite3
 import time
-from typing import Any, Callable, Dict, List, Optional
+from dataclasses import dataclass
+from datetime import datetime, timezone
+from pathlib import Path
+from typing import Any, Callable, Dict, List, Optional, Tuple, Union
+
 import streamlit as st
 
 logger = logging.getLogger(__name__)
 
-from content_creation.application.context import ApplicationContext
-from content_creation.application.collect_topics_service import CollectTopicsService
-from content_creation.application.score_topics_service import ScoreTopicsService
-from content_creation.application.brief_generation_service import BriefGenerationService
-from content_creation.application.content_intelligence_service import ContentIntelligenceService
-from content_creation.application.storyboard_service import StoryboardService
 from content_creation.application.asset_generation_service import AssetGenerationService
-from content_creation.application.pipeline_run_service import PipelineRunService
 from content_creation.application.asset_review_service import AssetReviewService
+from content_creation.application.brief_generation_service import BriefGenerationService
 from content_creation.application.brief_review_service import BriefReviewService
-from content_creation.application.storyboard_review_service import StoryboardReviewService
-from content_creation.models.topic import TopicCategory, TopicItem, TopicMetadata, TopicStatus
-from content_creation.notifications.sqlite_repository import SQLiteNotificationRepository
-from content_creation.notifications.service import NotificationService
+from content_creation.application.collect_topics_service import CollectTopicsService
+from content_creation.application.content_intelligence_service import (
+    ContentIntelligenceService,
+)
+from content_creation.application.context import ApplicationContext
+from content_creation.application.pipeline_run_service import PipelineRunService
+from content_creation.application.score_topics_service import ScoreTopicsService
+from content_creation.application.storyboard_review_service import (
+    StoryboardReviewService,
+)
+from content_creation.application.storyboard_service import StoryboardService
+from content_creation.models.topic import (
+    TopicCategory,
+    TopicItem,
+    TopicMetadata,
+    TopicStatus,
+)
 from content_creation.notifications.maintenance import NotificationMaintenanceService
+from content_creation.notifications.service import NotificationService
+from content_creation.notifications.sqlite_repository import (
+    SQLiteNotificationRepository,
+)
+
+_GLOBAL_SCRIPT_RUN_CACHE: Dict[str, Dict[str, Any]] = {}
 
 
 @dataclass(frozen=True)
@@ -40,12 +55,22 @@ class TimedServiceResult:
 
     result: Any
     duration_seconds: float
+    used_fallback: bool = False
+    fallback_reason: Optional[str] = None
+    plugin_id: Optional[str] = None
+    research_status: str = "offline_skipped"
+    critique: Optional[Any] = None
+    revision_count: int = 0
+    storyboard: Optional[Any] = None
 
 
 @st.cache_resource
 def ensure_database_initialized() -> bool:
     """Idempotently bootstrap all 6 subsystem schemas in content_factory.db once per application run."""
-    from content_creation.platform.storage.database import get_db_path, init_content_factory_db
+    from content_creation.platform.storage.database import (
+        get_db_path,
+        init_content_factory_db,
+    )
 
     root_env = os.environ.get("CONTENT_FACTORY_ROOT")
     if root_env:
@@ -65,7 +90,9 @@ def ensure_database_initialized() -> bool:
             try:
                 existing_tables: set[str] = {
                     str(row[0])
-                    for row in conn.execute("SELECT name FROM sqlite_master WHERE type='table'")
+                    for row in conn.execute(
+                        "SELECT name FROM sqlite_master WHERE type='table'"
+                    )
                 }
             finally:
                 conn.close()
@@ -161,13 +188,225 @@ def get_sse_infrastructure() -> Dict[str, Any]:
     }
 
 
+def sanitize_video_cta(cta: Optional[str]) -> str:
+    """Ensure CTA is video-native and free of carousel swipe/scroll instructions."""
+    if not cta or not str(cta).strip():
+        return "Follow for more breakdowns or drop a comment with your take."
+    text = str(cta).strip()
+    text = re.sub(
+        r"(?i)swipe through the carousel( for [^,.]+)?",
+        "Check the notes or drop a comment",
+        text,
+    )
+    text = re.sub(r"(?i)swipe through[^,.]*", "Drop a comment with your take", text)
+    text = re.sub(r"(?i)swipe left[^,.]*", "Save this video for later", text)
+    text = re.sub(r"(?i)swipe to[^,.]*", "Follow for more", text)
+    text = re.sub(r"(?i)swipe for[^,.]*", "Check the notes or follow for more", text)
+    text = re.sub(r"(?i)next slide[^,.]*", "follow for more", text)
+    text = re.sub(r"(?i)\bcarousel\b", "breakdown", text)
+    if "swipe" in text.lower():
+        text = "Drop a comment with your take or save this video for later."
+    return text.strip()
+
+
+class TieredLLMRunner:
+    """Tiered LLM Runner routing Strategist/Writer to deep_thinking and Director to fast_execution."""
+
+    def __init__(
+        self,
+        deep_manager: Optional[Any] = None,
+        fast_manager: Optional[Any] = None,
+        used_fallback: bool = False,
+        fallback_reason: Optional[str] = None,
+    ) -> None:
+        self.deep_manager = deep_manager
+        self.fast_manager = fast_manager
+        self.used_fallback = used_fallback
+        self.fallback_reason = fallback_reason
+
+    @property
+    def is_available(self) -> bool:
+        return not self.used_fallback and (
+            self.deep_manager is not None or self.fast_manager is not None
+        )
+
+    def __bool__(self) -> bool:
+        return self.is_available
+
+    def __iter__(self):
+        runner_fn = None if self.used_fallback else self
+        return iter((runner_fn, self.used_fallback, self.fallback_reason))
+
+    def __call__(
+        self,
+        prompt: str,
+        system_instruction: str = "",
+        role: Optional[str] = None,
+        **kwargs: Any,
+    ) -> str:
+        if self.used_fallback:
+            raise RuntimeError(f"Live inference unavailable: {self.fallback_reason}")
+
+        target_role = (role or "").strip().lower()
+        if not target_role:
+            lower_sys = system_instruction.lower()
+            if "creative director" in lower_sys or "director" in lower_sys:
+                target_role = "director"
+            elif "script writer" in lower_sys or "writer" in lower_sys:
+                target_role = "writer"
+            elif "content strategist" in lower_sys or "strategist" in lower_sys:
+                target_role = "strategist"
+            else:
+                target_role = "strategist"
+
+        if target_role == "director":
+            mgr = self.fast_manager
+            task_type = "director_generation"
+        else:
+            mgr = self.deep_manager
+            task_type = f"{target_role}_generation"
+
+        if mgr is None:
+            raise RuntimeError(
+                f"Inference manager for '{target_role}' is not configured"
+            )
+
+        full_prompt = (
+            f"System Instructions:\n{system_instruction}\n\nUser Input:\n{prompt}"
+            if system_instruction
+            else prompt
+        )
+        res = mgr.generate(prompt=full_prompt, task_type=task_type)
+        if res.success and res.text:
+            return res.text
+
+        err_msg = res.error or "Empty response received from provider"
+        raise RuntimeError(f"Live LLM generation failed for {target_role}: {err_msg}")
+
+
+def build_tiered_llm_runner(
+    deep_manager: Optional[Any] = None,
+    fast_manager: Optional[Any] = None,
+    config_path: Optional[Union[Path, str]] = None,
+) -> TieredLLMRunner:
+    """Constructs a TieredLLMRunner routing Strategist & Writer to deep_thinking, Director to fast_execution.
+
+    Returns:
+        TieredLLMRunner instance which also unpacks cleanly as:
+        runner_fn, used_fallback, fallback_reason = build_tiered_llm_runner()
+    """
+    if deep_manager is not None or fast_manager is not None:
+        dm = deep_manager or fast_manager
+        fm = fast_manager or deep_manager
+        return TieredLLMRunner(
+            deep_manager=dm, fast_manager=fm, used_fallback=False, fallback_reason=None
+        )
+
+    from content_creation.inference.credentials import resolve_credential
+
+    gemini_key = resolve_credential("GEMINI_API_KEY")
+    openrouter_key = resolve_credential("OPENROUTER_API_KEY")
+
+    if not (gemini_key or openrouter_key):
+        return TieredLLMRunner(
+            deep_manager=None,
+            fast_manager=None,
+            used_fallback=True,
+            fallback_reason="offline_no_api_key",
+        )
+
+    try:
+        from content_creation.inference.manager import InferenceManager
+        from content_creation.inference.models_config import (
+            ModelTier,
+            load_models_config,
+        )
+
+        cfg = load_models_config(config_path)
+        deep_tier_cfg = cfg.tiers.get(ModelTier.DEEP_THINKING.value) or cfg.tiers.get(
+            "deep_thinking"
+        )
+        fast_tier_cfg = cfg.tiers.get(ModelTier.FAST_EXECUTION.value) or cfg.tiers.get(
+            "fast_execution"
+        )
+
+        deep_primary = (
+            deep_tier_cfg.primary_model if deep_tier_cfg else "gemini-3.1-pro-preview"
+        )
+        deep_fallback = (
+            deep_tier_cfg.fallback_model
+            if deep_tier_cfg
+            else "openrouter/anthropic/claude-3.5-sonnet"
+        )
+        fast_primary = (
+            fast_tier_cfg.primary_model if fast_tier_cfg else "gemini-2.5-flash"
+        )
+        fast_fallback = (
+            fast_tier_cfg.fallback_model
+            if fast_tier_cfg
+            else "openrouter/meta-llama/llama-3.3-70b-instruct"
+        )
+
+        if gemini_key:
+            provider = "gemini"
+            api_key = gemini_key
+            if openrouter_key:
+                fallback_prov = "openrouter"
+                fallback_key = openrouter_key
+                dm_fallback_model = deep_fallback
+                fm_fallback_model = fast_fallback
+            else:
+                fallback_prov = "gemini"
+                fallback_key = gemini_key
+                dm_fallback_model = "gemini-2.5-flash"
+                fm_fallback_model = "gemini-2.5-flash"
+        else:
+            provider = "openrouter"
+            api_key = openrouter_key
+            fallback_prov = None
+            fallback_key = None
+            dm_fallback_model = deep_fallback
+            fm_fallback_model = fast_fallback
+
+        dm = InferenceManager(
+            api_key=api_key,
+            provider=provider,
+            model=deep_primary,
+            fallback=fallback_prov,
+            fallback_api_key=fallback_key,
+            fallback_model=dm_fallback_model,
+        )
+        fm = InferenceManager(
+            api_key=api_key,
+            provider=provider,
+            model=fast_primary,
+            fallback=fallback_prov,
+            fallback_api_key=fallback_key,
+            fallback_model=fm_fallback_model,
+        )
+        return TieredLLMRunner(
+            deep_manager=dm, fast_manager=fm, used_fallback=False, fallback_reason=None
+        )
+    except Exception as exc:
+        logger.warning("Failed to initialize tiered InferenceManager: %s", exc)
+        return TieredLLMRunner(
+            deep_manager=None,
+            fast_manager=None,
+            used_fallback=True,
+            fallback_reason="provider_unavailable",
+        )
+
+
 class ServiceClient:
     """Provides UI access to the concrete backend application services."""
 
-    def __init__(self) -> None:
+    def __init__(self, ctx: Optional[ApplicationContext] = None) -> None:
         ensure_database_initialized()
-        self.ctx = get_context()
-        from content_creation.workflow.workflow_action_executor import WorkflowActionExecutor
+        self.ctx = ctx or get_context()
+        from content_creation.workflow.workflow_action_executor import (
+            WorkflowActionExecutor,
+        )
+
         self.executor = WorkflowActionExecutor()
         # Initialize SSE infrastructure
         self._sse = get_sse_infrastructure()
@@ -175,6 +414,7 @@ class ServiceClient:
     def is_generation_available(self) -> bool:
         """Verifies if the generation service credentials are configured on the backend."""
         from content_creation.inference.manager import InferenceManager
+
         return InferenceManager.is_available()
 
     @property
@@ -197,13 +437,134 @@ class ServiceClient:
         """Resolves StoryboardReviewService."""
         return StoryboardReviewService()
 
-    def _timed(self, fn: Callable[..., Any], *args: Any, **kwargs: Any) -> TimedServiceResult:
+    @property
+    def research(self) -> Any:
+        """Resolves ResearchService."""
+        from content_creation.application.research_service import ResearchService
+
+        return ResearchService()
+
+    def _timed(
+        self,
+        fn: Callable[..., Any],
+        *args: Any,
+        used_fallback: bool = False,
+        fallback_reason: Optional[str] = None,
+        plugin_id: Optional[str] = None,
+        research_status: str = "offline_skipped",
+        **kwargs: Any,
+    ) -> TimedServiceResult:
         started_at = time.perf_counter()
         result = fn(*args, **kwargs)
         return TimedServiceResult(
             result=result,
             duration_seconds=time.perf_counter() - started_at,
+            used_fallback=used_fallback,
+            fallback_reason=fallback_reason,
+            plugin_id=plugin_id,
+            research_status=research_status,
         )
+
+    def ensure_evidence_bundle(
+        self,
+        topic_id: str,
+        plugin_id: Optional[str] = "ai_engineering",
+        domain_plugin: Optional[Any] = None,
+        max_sources: int = 3,
+        research_service: Optional[Any] = None,
+    ) -> Tuple[Optional[Any], str]:
+        """Ensures an EvidenceBundleContract is attached to topic_id, running auto-research if absent.
+
+        Returns:
+            Tuple of (evidence_bundle, research_status), where research_status is 'attached' or 'offline_skipped'.
+        """
+        from content_creation.contracts.evidence import EvidenceBundleContract
+
+        # 1. Check if already attached in storage
+        existing_bundle = self.ctx.storage.get_evidence_bundle(topic_id)
+        if existing_bundle is not None and getattr(existing_bundle, "items", None):
+            return existing_bundle, "attached"
+
+        # 2. Check topic in storage
+        scored = self.ctx.storage.get_scored(topic_id)
+        item = scored or self.ctx.storage.get_staged(topic_id)
+        if not item:
+            empty_bundle = EvidenceBundleContract(
+                topic_id=topic_id,
+                canonical_url=f"https://local/{topic_id}",
+                items=[],
+                is_enriched=False,
+                enrichment_notes="offline_skipped",
+            )
+            return empty_bundle, "offline_skipped"
+
+        # 3. Resolve DomainPluginContract if needed
+        resolved_plugin = domain_plugin
+        if resolved_plugin is None and plugin_id:
+            try:
+                from content_creation.tracks.education.domain_plugins import (
+                    DomainPluginRegistry,
+                )
+
+                resolved_plugin = DomainPluginRegistry().get(plugin_id)
+            except Exception:
+                resolved_plugin = None
+
+        # 4. Build canonical TopicItemContract
+        from content_creation.contracts.topic import TopicItemContract
+        from content_creation.shared.enums import TopicCategory
+
+        raw_txt = (
+            getattr(item, "raw_text", "") or getattr(item, "excerpt", "") or item.title
+        )
+        topic_contract = TopicItemContract(
+            id=item.id,
+            title=item.title,
+            url=getattr(item, "url", "") or f"https://local/{item.id}",
+            source=getattr(item, "source", "manual") or "manual",
+            published_at=getattr(item, "published_at", "unknown") or "unknown",
+            author=getattr(item, "author", "unknown") or "unknown",
+            raw_text=raw_txt,
+            excerpt=getattr(item, "excerpt", "") or item.title,
+            category=getattr(item, "category", TopicCategory.UNKNOWN)
+            or TopicCategory.UNKNOWN,
+            topic_tags=list(getattr(item, "topic_tags", []) or []),
+            source_type=getattr(item, "source_type", "manual") or "manual",
+        )
+
+        # 5. Run ResearchService
+        from content_creation.application.research_service import ResearchService
+
+        svc = research_service or ResearchService()
+        try:
+            bundle = svc.enrich_topic(
+                topic=topic_contract,
+                ctx=self.ctx,
+                max_sources=max_sources,
+                domain_plugin=resolved_plugin,
+            )
+            if bundle and bundle.items and bundle.is_enriched:
+                return bundle, "attached"
+            empty_bundle = EvidenceBundleContract(
+                topic_id=topic_id,
+                canonical_url=getattr(item, "url", f"https://local/{topic_id}"),
+                items=[],
+                is_enriched=False,
+                enrichment_notes="offline_skipped",
+            )
+            return empty_bundle, "offline_skipped"
+        except Exception as exc:
+            logger.warning(
+                "Auto-research enrichment failed for topic %s: %s", topic_id, exc
+            )
+            empty_bundle = EvidenceBundleContract(
+                topic_id=topic_id,
+                canonical_url=getattr(item, "url", f"https://local/{topic_id}"),
+                items=[],
+                is_enriched=False,
+                enrichment_notes="offline_skipped",
+            )
+            return empty_bundle, "offline_skipped"
 
     def run_full_pipeline(
         self,
@@ -211,6 +572,7 @@ class ServiceClient:
         source_filter: Optional[str] = None,
     ) -> TimedServiceResult:
         """Runs the approved end-to-end pipeline service."""
+
         def _run() -> Any:
             res = self.executor.execute(
                 self.ctx,
@@ -221,41 +583,42 @@ class ServiceClient:
                     "top_n": top_n,
                     "source": source_filter,
                     "api_key": os.environ.get("GEMINI_API_KEY"),
-                }
+                },
             )
             if not res.success:
                 raise RuntimeError(f"Pipeline failed: {res.blocking_reasons}")
             return res.raw_result
+
         return self._timed(_run)
 
     def collect_topics(self, source_filter: Optional[str] = None) -> TimedServiceResult:
         """Runs topic collection through CollectTopicsService."""
+
         def _run() -> Any:
             res = self.executor.execute(
-                self.ctx,
-                "collect",
-                "topic",
-                "all",
-                {"source": source_filter}
+                self.ctx, "collect", "topic", "all", {"source": source_filter}
             )
             if not res.success:
                 raise RuntimeError(f"Collection failed: {res.blocking_reasons}")
             return res.raw_result
+
         return self._timed(_run)
 
-    def score_topics(self) -> TimedServiceResult:
+    def score_topics(self, topic_id: Optional[str] = None) -> TimedServiceResult:
         """Runs topic scoring through ScoreTopicsService."""
+
         def _run() -> Any:
             res = self.executor.execute(
                 self.ctx,
                 "score_topics",
                 "topic",
-                "all",
-                {}
+                topic_id or "all",
+                {"topic_id": topic_id},
             )
             if not res.success:
                 raise RuntimeError(f"Scoring failed: {res.blocking_reasons}")
             return res.raw_result
+
         return self._timed(_run)
 
     def generate_briefs(
@@ -265,6 +628,7 @@ class ServiceClient:
         topic_id: Optional[str] = None,
     ) -> TimedServiceResult:
         """Runs brief generation through BriefGenerationService."""
+
         def _run() -> Any:
             res = self.executor.execute(
                 self.ctx,
@@ -275,11 +639,12 @@ class ServiceClient:
                     "top_n": top_n,
                     "topic_id": topic_id,
                     "api_key": os.environ.get("GEMINI_API_KEY"),
-                }
+                },
             )
             if not res.success:
                 raise RuntimeError(f"Brief generation failed: {res.blocking_reasons}")
             return res.raw_result
+
         return self._timed(_run)
 
     def generate_content_intelligence(
@@ -289,6 +654,7 @@ class ServiceClient:
         topic_id: Optional[str] = None,
     ) -> TimedServiceResult:
         """Runs content intelligence generation."""
+
         def _run() -> Any:
             res = self.executor.execute(
                 self.ctx,
@@ -299,11 +665,14 @@ class ServiceClient:
                     "top_n": top_n,
                     "topic_id": topic_id,
                     "api_key": os.environ.get("GEMINI_API_KEY"),
-                }
+                },
             )
             if not res.success:
-                raise RuntimeError(f"Content intelligence failed: {res.blocking_reasons}")
+                raise RuntimeError(
+                    f"Content intelligence failed: {res.blocking_reasons}"
+                )
             return res.raw_result
+
         return self._timed(_run)
 
     def generate_storyboards(
@@ -313,6 +682,7 @@ class ServiceClient:
         topic_id: Optional[str] = None,
     ) -> TimedServiceResult:
         """Runs storyboard generation."""
+
         def _run() -> Any:
             res = self.executor.execute(
                 self.ctx,
@@ -323,11 +693,14 @@ class ServiceClient:
                     "top_n": top_n,
                     "topic_id": topic_id,
                     "api_key": os.environ.get("GEMINI_API_KEY"),
-                }
+                },
             )
             if not res.success:
-                raise RuntimeError(f"Storyboard generation failed: {res.blocking_reasons}")
+                raise RuntimeError(
+                    f"Storyboard generation failed: {res.blocking_reasons}"
+                )
             return res.raw_result
+
         return self._timed(_run)
 
     def generate_asset_suite(
@@ -337,6 +710,7 @@ class ServiceClient:
         topic_id: Optional[str] = None,
     ) -> TimedServiceResult:
         """Runs storyboard-first asset generation through AssetGenerationService."""
+
         def _run() -> Any:
             res = self.executor.execute(
                 self.ctx,
@@ -347,7 +721,7 @@ class ServiceClient:
                     "top_n": top_n,
                     "topic_id": topic_id,
                     "api_key": os.environ.get("GEMINI_API_KEY"),
-                }
+                },
             )
             if not res.success:
                 raise RuntimeError(f"Asset generation failed: {res.blocking_reasons}")
@@ -357,13 +731,17 @@ class ServiceClient:
                 try:
                     self.build_manifest(target_id)
                 except Exception as ex:
-                    logger.warning("Auto-compiling manifest for %s failed: %s", target_id, ex)
+                    logger.warning(
+                        "Auto-compiling manifest for %s failed: %s", target_id, ex
+                    )
 
             return res.raw_result
+
         return self._timed(_run)
 
     def build_manifest(self, topic_id: str) -> TimedServiceResult:
         """Builds or rebuilds the manifest for a specific topic."""
+
         def _run() -> Any:
             res = self.executor.execute(
                 self.ctx,
@@ -375,60 +753,73 @@ class ServiceClient:
             if not res.success:
                 raise RuntimeError(f"Build manifest failed: {res.blocking_reasons}")
             return res.raw_result
+
         return self._timed(_run)
 
-    def apply_asset_decisions(self, topic_id: str, decisions: List[Any]) -> TimedServiceResult:
+    def apply_asset_decisions(
+        self, topic_id: str, decisions: List[Any]
+    ) -> TimedServiceResult:
         """Applies asset review decisions through AssetReviewService."""
+
         def _run() -> Any:
             last_res = None
             for decision in decisions:
-                action_id = "approve_asset" if decision.status.value == "approved" else "reject_asset"
+                action_id = (
+                    "approve_asset"
+                    if decision.status.value == "approved"
+                    else "reject_asset"
+                )
                 res = self.executor.execute(
                     self.ctx,
                     action_id,
                     "assets",
                     topic_id,
                     {"asset_type": decision.asset_type},
-                    notes=decision.rejection_reason
+                    notes=decision.rejection_reason,
                 )
                 if not res.success:
                     raise RuntimeError(f"Asset review failed: {res.blocking_reasons}")
                 last_res = res.raw_result
             return last_res
+
         return self._timed(_run)
 
     def apply_brief_decision(self, topic_id: str, decision: Any) -> TimedServiceResult:
         """Applies a brief review decision through BriefReviewService."""
+
         def _run() -> Any:
-            action_id = "approve_brief" if decision.status.value == "approved" else "reject_brief"
+            action_id = (
+                "approve_brief"
+                if decision.status.value == "approved"
+                else "reject_brief"
+            )
             res = self.executor.execute(
-                self.ctx,
-                action_id,
-                "brief",
-                topic_id,
-                {},
-                notes=decision.notes
+                self.ctx, action_id, "brief", topic_id, {}, notes=decision.notes
             )
             if not res.success:
                 raise RuntimeError(f"Brief review failed: {res.blocking_reasons}")
             return res.raw_result
+
         return self._timed(_run)
 
-    def apply_storyboard_decision(self, topic_id: str, decision: Any) -> TimedServiceResult:
+    def apply_storyboard_decision(
+        self, topic_id: str, decision: Any
+    ) -> TimedServiceResult:
         """Applies a storyboard review decision through StoryboardReviewService."""
+
         def _run() -> Any:
-            action_id = "approve_storyboard" if decision.status.value == "approved" else "reject_storyboard"
+            action_id = (
+                "approve_storyboard"
+                if decision.status.value == "approved"
+                else "reject_storyboard"
+            )
             res = self.executor.execute(
-                self.ctx,
-                action_id,
-                "storyboard",
-                topic_id,
-                {},
-                notes=decision.notes
+                self.ctx, action_id, "storyboard", topic_id, {}, notes=decision.notes
             )
             if not res.success:
                 raise RuntimeError(f"Storyboard review failed: {res.blocking_reasons}")
             return res.raw_result
+
         return self._timed(_run)
 
     def get_review_history(self, topic_id: str) -> List[Any]:
@@ -449,6 +840,7 @@ class ServiceClient:
 
     def get_metric_counts(self) -> Dict[str, Any]:
         """Returns current pipeline queue counts for dashboard metrics."""
+
         def _count_json_files(directory: Optional[Path]) -> int:
             if not directory or not directory.exists():
                 return 0
@@ -475,7 +867,17 @@ class ServiceClient:
         }
 
     def list_staged_topics(self) -> List[Any]:
-        return list(self.ctx.storage.list_staged())
+        items = list(self.ctx.storage.list_staged())
+        seen = set()
+        deduped = []
+        for item in items:
+            tid = getattr(item, "id", None) or getattr(item, "topic_id", None)
+            if tid and tid not in seen:
+                seen.add(tid)
+                deduped.append(item)
+            elif not tid:
+                deduped.append(item)
+        return deduped
 
     def create_manual_topic(
         self,
@@ -512,11 +914,13 @@ class ServiceClient:
                 source_type="manual",
                 feed_id="creator_ui",
                 published_date=datetime.now(timezone.utc).strftime("%Y-%m-%d"),
-                recommended_formats=["script", "carousel", "newsletter"],
+                recommended_formats=["script"],
             ),
         )
 
-        staged_dir = getattr(self.ctx.storage, "staged_dir", self.ctx.base_dir / "data" / "staged")
+        staged_dir = getattr(
+            self.ctx.storage, "staged_dir", self.ctx.base_dir / "data" / "staged"
+        )
         staged_dir.mkdir(parents=True, exist_ok=True)
         target_file = staged_dir / f"{topic_id}.json"
         with open(target_file, "w", encoding="utf-8") as f:
@@ -525,7 +929,17 @@ class ServiceClient:
         return item
 
     def list_scored_topics(self) -> List[Any]:
-        return list(self.ctx.storage.list_scored())
+        items = list(self.ctx.storage.list_scored())
+        seen = set()
+        deduped = []
+        for item in items:
+            tid = getattr(item, "id", None) or getattr(item, "topic_id", None)
+            if tid and tid not in seen:
+                seen.add(tid)
+                deduped.append(item)
+            elif not tid:
+                deduped.append(item)
+        return deduped
 
     def get_scored_topic(self, topic_id: str) -> Any:
         return self.ctx.storage.get_scored(topic_id)
@@ -541,7 +955,11 @@ class ServiceClient:
 
     def get_content_intelligence(self, topic_id: str) -> Any:
         return next(
-            (item for item in self.ctx.storage.list_content_intelligence() if item.topic_id == topic_id),
+            (
+                item
+                for item in self.ctx.storage.list_content_intelligence()
+                if item.topic_id == topic_id
+            ),
             None,
         )
 
@@ -562,16 +980,49 @@ class ServiceClient:
 
     def get_manifest(self, topic_id: str) -> Any:
         return next(
-            (manifest for manifest in self.ctx.storage.list_manifests() if manifest.topic_id == topic_id),
+            (
+                manifest
+                for manifest in self.ctx.storage.list_manifests()
+                if manifest.topic_id == topic_id
+            ),
             None,
+        )
+
+    def get_script(self, topic_id: str) -> Any:
+        return next(
+            (s for s in self.ctx.storage.list_scripts() if s.topic_id == topic_id), None
         )
 
     def get_topic_assets(self, topic_id: str) -> Dict[str, Any]:
         return {
-            "script": next((s for s in self.ctx.storage.list_scripts() if s.topic_id == topic_id), None),
-            "carousel": next((c for c in self.ctx.storage.list_carousels() if c.topic_id == topic_id), None),
-            "newsletter": next((n for n in self.ctx.storage.list_newsletters() if n.topic_id == topic_id), None),
-            "thumbnail": next((t for t in self.ctx.storage.list_thumbnails() if t.topic_id == topic_id), None),
+            "script": next(
+                (s for s in self.ctx.storage.list_scripts() if s.topic_id == topic_id),
+                None,
+            ),
+            "carousel": next(
+                (
+                    c
+                    for c in self.ctx.storage.list_carousels()
+                    if c.topic_id == topic_id
+                ),
+                None,
+            ),
+            "newsletter": next(
+                (
+                    n
+                    for n in self.ctx.storage.list_newsletters()
+                    if n.topic_id == topic_id
+                ),
+                None,
+            ),
+            "thumbnail": next(
+                (
+                    t
+                    for t in self.ctx.storage.list_thumbnails()
+                    if t.topic_id == topic_id
+                ),
+                None,
+            ),
         }
 
     def format_voiceover_script(self, topic_id: str) -> str:
@@ -600,7 +1051,11 @@ class ServiceClient:
             if cta and cta.strip():
                 lines.append(cta.strip())
 
-        return "\n\n".join(lines) if lines else f"No voiceover text found for topic {topic_id}."
+        return (
+            "\n\n".join(lines)
+            if lines
+            else f"No voiceover text found for topic {topic_id}."
+        )
 
     def format_production_cue_sheet(self, topic_id: str) -> str:
         """Outputs a comprehensive production cue sheet merging storyboard and script directions."""
@@ -621,8 +1076,16 @@ class ServiceClient:
         output.append(f"# 🎬 PRODUCTION CUE SHEET: {clean_title}")
         output.append(f"Topic ID: {clean_topic_id}")
         if storyboard:
-            v_style = str(getattr(storyboard, "visual_style", "N/A") or "N/A").strip().replace("\r", "")
-            v_meta = str(getattr(storyboard, "visual_metaphor", "N/A") or "N/A").strip().replace("\r", "")
+            v_style = (
+                str(getattr(storyboard, "visual_style", "N/A") or "N/A")
+                .strip()
+                .replace("\r", "")
+            )
+            v_meta = (
+                str(getattr(storyboard, "visual_metaphor", "N/A") or "N/A")
+                .strip()
+                .replace("\r", "")
+            )
             output.append(f"Visual Style: {v_style}")
             output.append(f"Visual Metaphor: {v_meta}")
         output.append("=" * 60)
@@ -630,15 +1093,30 @@ class ServiceClient:
         shorts_segments = getattr(script, "shorts_segments", None) if script else None
         if shorts_segments:
             for idx, seg in enumerate(shorts_segments, start=1):
-                section_name = str(getattr(seg, "section", "segment") or "segment").upper().strip().replace("\r", "")
-                time_range = str(getattr(seg, "time_range", "") or "").strip().replace("\r", "")
+                section_name = (
+                    str(getattr(seg, "section", "segment") or "segment")
+                    .upper()
+                    .strip()
+                    .replace("\r", "")
+                )
+                time_range = (
+                    str(getattr(seg, "time_range", "") or "").strip().replace("\r", "")
+                )
                 time_header = f" [{time_range}]" if time_range else ""
-                visual_text = str(getattr(seg, "visual", "") or "").strip().replace("\r", "")
-                spoken_text = str(getattr(seg, "spoken", "") or "").strip().replace("\r", "")
-                audio_text = str(getattr(seg, "audio", "") or "").strip().replace("\r", "")
+                visual_text = (
+                    str(getattr(seg, "visual", "") or "").strip().replace("\r", "")
+                )
+                spoken_text = (
+                    str(getattr(seg, "spoken", "") or "").strip().replace("\r", "")
+                )
+                audio_text = (
+                    str(getattr(seg, "audio", "") or "").strip().replace("\r", "")
+                )
+                if section_name == "CTA":
+                    spoken_text = sanitize_video_cta(spoken_text)
                 output.append(f"SCENE {idx}:{time_header} - {section_name}")
                 output.append(f"  👁️ VISUAL:  {visual_text}")
-                output.append(f"  🎙️ SPOKEN:  \"{spoken_text}\"")
+                output.append(f'  🎙️ SPOKEN:  "{spoken_text}"')
                 output.append(f"  🎵 AUDIO:   {audio_text}")
                 output.append("-" * 40)
         elif script:
@@ -647,10 +1125,14 @@ class ServiceClient:
             output.append("-" * 40)
             for idx, sec in enumerate(getattr(script, "script_sections", []), start=2):
                 output.append(f"SCENE {idx}: BODY")
-                output.append(f"  🎙️ SPOKEN:  \"{sec}\"")
+                output.append(f'  🎙️ SPOKEN:  "{sec}"')
                 output.append("-" * 40)
-            output.append(f"SCENE {len(getattr(script, 'script_sections', [])) + 2}: CTA")
-            output.append(f"  🎙️ SPOKEN:  \"{getattr(script, 'cta', '')}\"")
+            output.append(
+                f"SCENE {len(getattr(script, 'script_sections', [])) + 2}: CTA"
+            )
+            output.append(
+                f"  🎙️ SPOKEN:  \"{sanitize_video_cta(getattr(script, 'cta', ''))}\""
+            )
             output.append("-" * 40)
         elif storyboard:
             output.append("SCENE 1: HOOK")
@@ -658,7 +1140,9 @@ class ServiceClient:
             output.append(f"  🎙️ HOOK:    \"{getattr(storyboard, 'script_hook', '')}\"")
             output.append("-" * 40)
             output.append("SCENE 2: CTA")
-            output.append(f"  🎙️ CTA:     \"{getattr(storyboard, 'script_cta', '')}\"")
+            output.append(
+                f"  🎙️ CTA:     \"{sanitize_video_cta(getattr(storyboard, 'script_cta', ''))}\""
+            )
             output.append("-" * 40)
 
         return "\n".join(output)
@@ -697,6 +1181,7 @@ class ServiceClient:
         """
         import importlib
         from dataclasses import replace
+
         from content_creation.platform.storage.database import create_connection
 
         data_dir = self.ctx.base_dir / "data"
@@ -709,7 +1194,9 @@ class ServiceClient:
         elif discrete_jobs.exists():
             use_consolidated = False
         else:
-            from content_creation.platform.storage.database import init_content_factory_db
+            from content_creation.platform.storage.database import (
+                init_content_factory_db,
+            )
 
             init_content_factory_db(cf_db)
             use_consolidated = True
@@ -731,8 +1218,12 @@ class ServiceClient:
         notif_conn = None
 
         try:
-            ObsServiceMod = importlib.import_module("content_creation.platform.observability.service")
-            HealthMod = importlib.import_module("content_creation.platform.observability.health")
+            ObsServiceMod = importlib.import_module(
+                "content_creation.platform.observability.service"
+            )
+            HealthMod = importlib.import_module(
+                "content_creation.platform.observability.health"
+            )
 
             if use_consolidated:
                 main_conn = create_connection(cf_db, timeout=5.0)
@@ -743,6 +1234,7 @@ class ServiceClient:
                 metrics_db_path = str(cf_db)
                 audit_db_path = str(cf_db)
             else:
+
                 def _open_db(name: str) -> sqlite3.Connection:
                     db_path = data_dir / name
                     conn = sqlite3.connect(str(db_path), timeout=5)
@@ -758,49 +1250,92 @@ class ServiceClient:
                 audit_db_path = str(data_dir / "audit.db")
 
             try:
-                JobSqliteMod = importlib.import_module("content_creation.jobs.sqlite_repository")
-                LockSqliteMod = importlib.import_module("content_creation.jobs.sqlite_lock_repository")
-                LockMgrMod = importlib.import_module("content_creation.jobs.lock_manager")
-                QueueEngineMod = importlib.import_module("content_creation.jobs.queue_engine")
+                JobSqliteMod = importlib.import_module(
+                    "content_creation.jobs.sqlite_repository"
+                )
+                LockSqliteMod = importlib.import_module(
+                    "content_creation.jobs.sqlite_lock_repository"
+                )
+                LockMgrMod = importlib.import_module(
+                    "content_creation.jobs.lock_manager"
+                )
+                QueueEngineMod = importlib.import_module(
+                    "content_creation.jobs.queue_engine"
+                )
 
                 job_repo = JobSqliteMod.SQLiteJobRepository(job_conn)
                 lock_repo = LockSqliteMod.SQLiteLockRepository(lock_conn)
                 lock_manager = LockMgrMod.LockManager(repository=lock_repo)
-                queue_engine = QueueEngineMod.QueueEngine(repository=job_repo, lock_manager=lock_manager)
+                queue_engine = QueueEngineMod.QueueEngine(
+                    repository=job_repo, lock_manager=lock_manager
+                )
             except Exception as e:
-                logger.warning("Failed to initialize Job Queue for operations snapshot: %s", e)
+                logger.warning(
+                    "Failed to initialize Job Queue for operations snapshot: %s", e
+                )
 
             try:
-                EventSqliteMod = importlib.import_module("content_creation.events.store.sqlite_repository")
+                EventSqliteMod = importlib.import_module(
+                    "content_creation.events.store.sqlite_repository"
+                )
                 event_repo = EventSqliteMod.SQLiteEventRepository(event_db_path)
             except Exception as e:
-                logger.warning("Failed to initialize Event Store for operations snapshot: %s", e)
+                logger.warning(
+                    "Failed to initialize Event Store for operations snapshot: %s", e
+                )
 
             try:
-                NotifSqliteMod = importlib.import_module("content_creation.notifications.sqlite_repository")
-                NotifSvcMod = importlib.import_module("content_creation.notifications.service")
+                NotifSqliteMod = importlib.import_module(
+                    "content_creation.notifications.sqlite_repository"
+                )
+                NotifSvcMod = importlib.import_module(
+                    "content_creation.notifications.service"
+                )
                 notif_repo = NotifSqliteMod.SQLiteNotificationRepository(notif_conn)
-                notification_svc = NotifSvcMod.NotificationService(repository=notif_repo)
+                notification_svc = NotifSvcMod.NotificationService(
+                    repository=notif_repo
+                )
             except Exception as e:
-                logger.warning("Failed to initialize Notification Service for operations snapshot: %s", e)
+                logger.warning(
+                    "Failed to initialize Notification Service for operations snapshot: %s",
+                    e,
+                )
 
             try:
-                MetricSqliteMod = importlib.import_module("content_creation.metrics.sqlite_repository")
+                MetricSqliteMod = importlib.import_module(
+                    "content_creation.metrics.sqlite_repository"
+                )
                 KpiMod = importlib.import_module("content_creation.metrics.kpi")
-                TelemetryMod = importlib.import_module("content_creation.metrics.telemetry")
+                TelemetryMod = importlib.import_module(
+                    "content_creation.metrics.telemetry"
+                )
                 metrics_repo = MetricSqliteMod.SQLiteMetricRepository(metrics_db_path)
                 kpi_catalog = KpiMod.KPICatalog(repository=metrics_repo)
-                telemetry_svc = TelemetryMod.TelemetryService(metrics_repository=metrics_repo, event_repository=event_repo)
+                telemetry_svc = TelemetryMod.TelemetryService(
+                    metrics_repository=metrics_repo, event_repository=event_repo
+                )
             except Exception as e:
-                logger.warning("Failed to initialize Metrics Repository for operations snapshot: %s", e)
+                logger.warning(
+                    "Failed to initialize Metrics Repository for operations snapshot: %s",
+                    e,
+                )
 
             try:
-                AuditSqliteMod = importlib.import_module("content_creation.audit.sqlite_repository")
-                ComplianceMod = importlib.import_module("content_creation.audit.compliance")
+                AuditSqliteMod = importlib.import_module(
+                    "content_creation.audit.sqlite_repository"
+                )
+                ComplianceMod = importlib.import_module(
+                    "content_creation.audit.compliance"
+                )
                 audit_repo = AuditSqliteMod.SQLiteAuditRepository(audit_db_path)
-                compliance_svc = ComplianceMod.ComplianceReportService(repository=audit_repo)
+                compliance_svc = ComplianceMod.ComplianceReportService(
+                    repository=audit_repo
+                )
             except Exception as e:
-                logger.warning("Failed to initialize Audit Repository for operations snapshot: %s", e)
+                logger.warning(
+                    "Failed to initialize Audit Repository for operations snapshot: %s",
+                    e,
+                )
 
             service = ObsServiceMod.ObservabilityService(
                 queue_engine=queue_engine,
@@ -851,7 +1386,10 @@ class ServiceClient:
                 # Exclude retired SSE component
                 if comp.component == HealthMod.ComponentType.SSE:
                     continue
-                if comp.component == HealthMod.ComponentType.WORKER and not is_worker_running:
+                if (
+                    comp.component == HealthMod.ComponentType.WORKER
+                    and not is_worker_running
+                ):
                     if not has_jobs:
                         new_components.append(
                             HealthMod.SystemComponentHealth(
@@ -877,7 +1415,9 @@ class ServiceClient:
                 else:
                     new_components.append(comp)
 
-            overall = ObsServiceMod.ObservabilityService._derive_overall_status(new_components)
+            overall = ObsServiceMod.ObservabilityService._derive_overall_status(
+                new_components
+            )
 
             snapshot = replace(
                 snapshot,
@@ -890,7 +1430,9 @@ class ServiceClient:
         except Exception as e:
             logger.error("Failed to build operations snapshot: %s", e)
             try:
-                HealthMod = importlib.import_module("content_creation.platform.observability.health")
+                HealthMod = importlib.import_module(
+                    "content_creation.platform.observability.health"
+                )
                 return HealthMod.DashboardSnapshot(
                     overall_status=HealthMod.HealthStatus.UNKNOWN,
                     components=[
@@ -935,20 +1477,33 @@ class ServiceClient:
         data_dir = self.ctx.base_dir / "data"
         cf_db = data_dir / "content_factory.db"
         legacy_db = data_dir / "events.db"
-        target_db = cf_db if cf_db.exists() else (legacy_db if legacy_db.exists() else None)
+        target_db = (
+            cf_db if cf_db.exists() else (legacy_db if legacy_db.exists() else None)
+        )
         if target_db is None:
             return []
         try:
             import importlib
-            EventSqliteMod = importlib.import_module("content_creation.events.store.sqlite_repository")
-            TimelineMod = importlib.import_module("content_creation.events.store.timeline")
+
+            EventSqliteMod = importlib.import_module(
+                "content_creation.events.store.sqlite_repository"
+            )
+            TimelineMod = importlib.import_module(
+                "content_creation.events.store.timeline"
+            )
             event_repo = EventSqliteMod.SQLiteEventRepository(str(target_db))
             try:
                 timeline_svc = TimelineMod.EventTimelineService(event_repo)
                 if entity_type and entity_id:
-                    return list(timeline_svc.entity_history(entity_type, entity_id, limit=limit))
+                    return list(
+                        timeline_svc.entity_history(entity_type, entity_id, limit=limit)
+                    )
                 elif category:
-                    return list(timeline_svc.recent_events(category=category, page_size=limit).events)
+                    return list(
+                        timeline_svc.recent_events(
+                            category=category, page_size=limit
+                        ).events
+                    )
                 else:
                     return list(timeline_svc.recent_events(page_size=limit).events)
             finally:
@@ -975,3 +1530,469 @@ class ServiceClient:
     def publish_archive_event(self, notification_id: Any) -> None:
         """Publish a notification archive event (no-op shim; UI uses fragment polling)."""
         pass
+
+    # --- Phase 3A: Tracks, Production Queue & Viral Reel Studio Export ---
+
+    def list_tracks(self) -> List[Any]:
+        """Lists metadata for all registered content tracks."""
+        from content_creation.tracks.registry import list_tracks
+
+        return list_tracks()
+
+    def list_input_adapters(self) -> List[Any]:
+        """Lists metadata for all registered input adapters."""
+        from content_creation.inputs.registry import list_input_adapters
+
+        return list_input_adapters()
+
+    def create_production_topic(
+        self,
+        title: str,
+        raw_context: str,
+        track_id: str = "education",
+        source_type: str = "manual",
+        tags: Optional[List[str]] = None,
+        pinned: bool = False,
+    ) -> Any:
+        """Enqueues a new production topic using the production queue manager."""
+        from content_creation.tracks.queue import get_production_queue
+
+        queue = get_production_queue()
+        return queue.add_topic(
+            title=title,
+            raw_context=raw_context,
+            track_id=track_id,
+            source_type=source_type,
+            tags=tags,
+            pinned=pinned,
+        )
+
+    def list_production_topics(
+        self,
+        track_id: Optional[str] = None,
+        status: Optional[str] = None,
+    ) -> List[Any]:
+        """Lists production queue topics filtered by track_id or status, deduplicated by topic_id."""
+        from content_creation.tracks.queue import get_production_queue
+
+        queue = get_production_queue()
+        topics = queue.list_topics(track_id=track_id, status=status)  # type: ignore[arg-type]
+        seen = set()
+        deduped = []
+        for t in topics:
+            tid = getattr(t, "id", None) or getattr(t, "topic_id", None)
+            if tid and tid not in seen:
+                seen.add(tid)
+                deduped.append(t)
+            elif not tid:
+                deduped.append(t)
+        return deduped
+
+    def pin_production_topic(self, topic_id: str) -> Any:
+        """Pins a production topic, qualifying it to enter the LLM creative chain."""
+        from content_creation.tracks.queue import get_production_queue
+
+        queue = get_production_queue()
+        return queue.pin_topic(topic_id)
+
+    def unpin_production_topic(self, topic_id: str) -> Any:
+        """Unpins a production topic, returning it to draft status."""
+        from content_creation.tracks.queue import get_production_queue
+
+        queue = get_production_queue()
+        return queue.unpin_topic(topic_id)
+
+    def export_viral_reel_studio(self, topic_id: str) -> Dict[str, Any]:
+        """Exports a topic's cue sheet and script into the Viral Reel Studio build_reel.py contract format."""
+        scored_topic = self.get_scored_topic(topic_id)
+        title = scored_topic.title if scored_topic else f"Topic {topic_id[:8]}"
+        clean_title = (title or "").strip()
+
+        storyboard = self.get_storyboard(topic_id)
+        assets = self.get_topic_assets(topic_id)
+        script = assets.get("script")
+
+        # Determine visual hook overlay (3-5 bold uppercase words)
+        words = clean_title.upper().split()[:4]
+        visual_hook = " ".join(words) if words else "LEARN THIS NOW"
+
+        voiceover_text = self.format_voiceover_script(topic_id)
+
+        scenes: List[Dict[str, Any]] = []
+        shorts_segments = getattr(script, "shorts_segments", None) if script else None
+
+        if shorts_segments:
+            for idx, seg in enumerate(shorts_segments, start=1):
+                scenes.append(
+                    {
+                        "scene_number": idx,
+                        "visual_cue": str(
+                            getattr(seg, "visual", "") or f"Visual for scene {idx}"
+                        ),
+                        "spoken_line": str(getattr(seg, "spoken", "") or ""),
+                        "sfx_cue": str(getattr(seg, "audio", "") or "Subtle whoosh"),
+                        "vocal_energy": (
+                            "Punchy / High" if idx == 1 else "Authoritative Calm"
+                        ),
+                    }
+                )
+        elif script:
+            scenes.append(
+                {
+                    "scene_number": 1,
+                    "visual_cue": str(
+                        getattr(storyboard, "visual_metaphor", "")
+                        or f"Hook overlay: {visual_hook}"
+                    ),
+                    "spoken_line": str(getattr(script, "hook", "") or ""),
+                    "sfx_cue": "Digital riser + whoosh",
+                    "vocal_energy": "Punchy / High",
+                }
+            )
+            for idx, sec in enumerate(getattr(script, "script_sections", []), start=2):
+                scenes.append(
+                    {
+                        "scene_number": idx,
+                        "visual_cue": f"Explaining core breakdown section {idx-1}",
+                        "spoken_line": str(sec),
+                        "sfx_cue": "Subtle whoosh",
+                        "vocal_energy": "Authoritative Calm",
+                    }
+                )
+            scenes.append(
+                {
+                    "scene_number": len(getattr(script, "script_sections", [])) + 2,
+                    "visual_cue": "Animated call to action card with repo link",
+                    "spoken_line": str(getattr(script, "cta", "") or ""),
+                    "sfx_cue": "Soft chime",
+                    "vocal_energy": "Warm Invite",
+                }
+            )
+        else:
+            scenes.append(
+                {
+                    "scene_number": 1,
+                    "visual_cue": f"Scene visual for {clean_title}",
+                    "spoken_line": voiceover_text,
+                    "sfx_cue": "Subtle whoosh",
+                    "vocal_energy": "Authoritative Calm",
+                }
+            )
+
+        return {
+            "title": clean_title,
+            "visual_hook": visual_hook,
+            "voiceover_text": voiceover_text,
+            "scenes": scenes,
+        }
+
+    # ------------------ STAGES 3-7 LANGGRAPH & EVALUATION ------------------
+
+    def run_production_graph(
+        self,
+        topic_id: str,
+        active_formats: Optional[List[str]] = None,
+        checkpoint_db: Optional[Union[str, Path]] = None,
+    ) -> TimedServiceResult:
+        """Runs Stages 3-7 LangGraph workflow for a single selected topic."""
+
+        def _run() -> Any:
+            res = self.executor.execute(
+                self.ctx,
+                "run_production_graph",
+                "graph",
+                topic_id,
+                {
+                    "active_formats": active_formats or ["short_video"],
+                    "checkpoint_db": str(checkpoint_db) if checkpoint_db else None,
+                },
+            )
+            if not res.success:
+                raise RuntimeError(
+                    f"LangGraph execution failed: {res.blocking_reasons}"
+                )
+            return res.raw_result
+
+        return self._timed(_run)
+
+    def resume_production_graph(
+        self,
+        topic_id: str,
+        decision: Any,
+        checkpoint_db: Optional[Union[str, Path]] = None,
+    ) -> TimedServiceResult:
+        """Resumes an interrupted LangGraph human-in-the-loop gate via Command(resume=decision)."""
+
+        def _run() -> Any:
+            res = self.executor.execute(
+                self.ctx,
+                "resume_production_graph",
+                "graph",
+                topic_id,
+                {
+                    "decision": decision,
+                    "checkpoint_db": str(checkpoint_db) if checkpoint_db else None,
+                },
+            )
+            if not res.success:
+                raise RuntimeError(f"LangGraph resume failed: {res.blocking_reasons}")
+            return res.raw_result
+
+        return self._timed(_run)
+
+    def get_production_graph_state(
+        self,
+        topic_id: str,
+        checkpoint_db: Optional[Union[str, Path]] = None,
+    ) -> Dict[str, Any]:
+        """Reads current checkpointed state of LangGraph for topic_id without triggering execution."""
+        from content_creation.workflow.graph.builder import build_production_graph
+        from content_creation.workflow.graph.checkpointer import (
+            create_sqlite_saver,
+            get_thread_config,
+        )
+
+        base_dir = getattr(self.ctx, "base_dir", Path("."))
+        db_path = checkpoint_db or (base_dir / "data" / "langgraph_checkpoints.sqlite")
+        saver = create_sqlite_saver(db_path)
+        graph = build_production_graph(checkpointer=saver)
+        cfg = get_thread_config(topic_id)
+        snapshot = graph.get_state(cfg)
+        return snapshot.values if snapshot else {}
+
+    def save_script_run(
+        self,
+        topic_id: str,
+        storyboard: Optional[Any],
+        critique: Optional[Any] = None,
+        plugin_id: Optional[str] = None,
+        gaming_inputs: Optional[Any] = None,
+        script_text: str = "",
+        hook: str = "",
+        cta: str = "",
+    ) -> None:
+        """Persist latest generated script/storyboard metadata for export."""
+        _GLOBAL_SCRIPT_RUN_CACHE[topic_id] = {
+            "topic_id": topic_id,
+            "storyboard": storyboard,
+            "critique": critique,
+            "plugin_id": plugin_id,
+            "gaming_inputs": gaming_inputs,
+            "script_text": script_text,
+            "hook": hook,
+            "cta": cta,
+        }
+
+    def get_script_run(self, topic_id: str) -> Optional[Dict[str, Any]]:
+        """Retrieve latest generated script/storyboard metadata."""
+        return _GLOBAL_SCRIPT_RUN_CACHE.get(topic_id)
+
+    def execute_creative_chain(
+        self,
+        topic_id: str,
+        llm_runner: Optional[Callable[..., str]] = None,
+        plugin_id: Optional[str] = "ai_engineering",
+        weights: Optional[Any] = None,
+        operator_instruction: Optional[str] = None,
+        disable_live_runner: bool = False,
+        max_revisions: int = 2,
+        gaming_inputs: Optional[Any] = None,
+    ) -> TimedServiceResult:
+        """Runs the 3-role creative chain (Strategist -> Writer -> Director) for a pinned topic.
+
+        Args:
+            topic_id: Pinned topic identifier.
+            llm_runner: Optional custom or mock LLM runner callable.
+            plugin_id: Optional domain plugin profile identifier (default: "ai_engineering").
+            weights: Optional dynamic EvaluationWeightsContract slider overrides.
+            operator_instruction: Optional steering instruction for creative roles.
+            disable_live_runner: If True, bypass live LLM runner construction.
+
+        Returns:
+            TimedServiceResult containing (StrategistOutput, WriterOutput, DirectorCueSheet),
+            elapsed duration, used_fallback boolean, fallback_reason, and plugin_id.
+        """
+        from content_creation.contracts.agency import (
+            DomainPluginContract,
+            EvaluationWeightsContract,
+        )
+        from content_creation.tracks.base import ProductionTopic
+        from content_creation.tracks.education.plugin import EducationTrackPlugin
+
+        scored = self.ctx.storage.get_scored(topic_id)
+        item = scored or self.ctx.storage.get_staged(topic_id)
+        if not item:
+            raise ValueError(f"Topic {topic_id} not found in storage.")
+        prod_topic = ProductionTopic(
+            id=item.id,
+            title=item.title,
+            raw_context=getattr(item, "raw_text", "")
+            or getattr(item, "excerpt", "")
+            or item.title,
+            track_id="education",
+            source_type=getattr(item, "source", "manual"),
+            status="pinned",
+            tags=getattr(item, "topic_tags", []) or [],
+        )
+
+        domain_plugin: Optional[DomainPluginContract] = None
+        resolved_weights = weights
+        if plugin_id:
+            from content_creation.tracks.education.domain_plugins import (
+                DomainPluginRegistry,
+            )
+
+            registry = DomainPluginRegistry()
+            domain_plugin = registry.get(plugin_id)
+            resolved_weights = registry.resolve_weights(
+                plugin_id, override_weights=weights
+            )
+
+        # Auto-research binding: check if evidence bundle exists or auto-bind
+        evidence_bundle, research_status = self.ensure_evidence_bundle(
+            topic_id=topic_id,
+            plugin_id=plugin_id,
+            domain_plugin=domain_plugin,
+            max_sources=3,
+        )
+        plugin = EducationTrackPlugin()
+
+        active_runner = llm_runner
+        used_fallback = False
+        fallback_reason: Optional[str] = None
+
+        if active_runner is None:
+            if disable_live_runner:
+                used_fallback = True
+                fallback_reason = "offline_no_api_key"
+            else:
+                tiered = build_tiered_llm_runner()
+                if tiered.used_fallback:
+                    used_fallback = True
+                    fallback_reason = tiered.fallback_reason
+                    active_runner = None
+                else:
+                    active_runner = tiered
+
+        started_at = time.perf_counter()
+
+        if active_runner is not None:
+            try:
+                res = plugin.execute_chain(
+                    prod_topic,
+                    llm_runner=active_runner,
+                    evidence_bundle=evidence_bundle,
+                    operator_instruction=operator_instruction,
+                    domain_plugin=domain_plugin,
+                    weights=resolved_weights,
+                    max_revisions=max_revisions,
+                    gaming_inputs=gaming_inputs,
+                )
+                used_fallback = False
+                fallback_reason = None
+            except Exception as exc:
+                logger.warning(
+                    "Live tiered runner failed for topic %s: %s. Falling back to deterministic generation.",
+                    topic_id,
+                    exc,
+                )
+                used_fallback = True
+                fallback_reason = "provider_unavailable"
+                res = plugin.execute_chain(
+                    prod_topic,
+                    llm_runner=None,
+                    evidence_bundle=evidence_bundle,
+                    operator_instruction=operator_instruction,
+                    domain_plugin=domain_plugin,
+                    weights=resolved_weights,
+                    max_revisions=max_revisions,
+                    gaming_inputs=gaming_inputs,
+                )
+        else:
+            res = plugin.execute_chain(
+                prod_topic,
+                llm_runner=None,
+                evidence_bundle=evidence_bundle,
+                operator_instruction=operator_instruction,
+                domain_plugin=domain_plugin,
+                weights=resolved_weights,
+                max_revisions=max_revisions,
+                gaming_inputs=gaming_inputs,
+            )
+
+        duration = time.perf_counter() - started_at
+        critique = getattr(res, "critique", None)
+        revision_count = getattr(res, "revision_count", 0)
+        storyboard = getattr(res, "storyboard", None)
+
+        self.save_script_run(
+            topic_id=topic_id,
+            storyboard=storyboard,
+            critique=critique,
+            plugin_id=plugin_id,
+            gaming_inputs=gaming_inputs,
+        )
+
+        return TimedServiceResult(
+            result=res,
+            duration_seconds=duration,
+            used_fallback=used_fallback,
+            fallback_reason=fallback_reason,
+            plugin_id=plugin_id,
+            research_status=research_status,
+            critique=critique,
+            revision_count=revision_count,
+            storyboard=storyboard,
+        )
+
+    def evaluate_script(
+        self,
+        topic_id: str,
+        on_demand_llm: bool = False,
+    ) -> Any:
+        """Evaluates video script quality and source groundedness for a topic."""
+        from content_creation.evaluation.script_evaluator import evaluate_script
+
+        script = self.get_script(topic_id)
+        if not script:
+            return None
+
+        script_text = ""
+        cta_text = getattr(script, "cta", None)
+        if hasattr(script, "script_sections") and script.script_sections:
+            hook = getattr(script, "hook", "")
+            sections = "\n\n".join(script.script_sections)
+            script_text = f"{hook}\n\n{sections}"
+        elif hasattr(script, "full_script") and script.full_script:
+            script_text = script.full_script
+        elif hasattr(script, "hook"):
+            script_text = getattr(script, "hook", "")
+
+        scored = self.get_scored_topic(topic_id)
+        brief = self.get_brief(topic_id)
+
+        source_parts = []
+        if scored:
+            source_parts.append(getattr(scored, "title", ""))
+            source_parts.append(
+                getattr(scored, "raw_text", "") or getattr(scored, "excerpt", "")
+            )
+        if brief:
+            source_parts.append(getattr(brief, "why_it_matters", ""))
+            source_parts.append(getattr(brief, "student_takeaway", ""))
+            for item in getattr(brief, "plain_english_summary", []):
+                source_parts.append(item)
+
+        source_text = "\n".join(p for p in source_parts if p)
+        claims = getattr(script, "claims_used", None) or (
+            getattr(brief, "plain_english_summary", None) if brief else None
+        )
+
+        return evaluate_script(
+            script_text=script_text,
+            source_text=source_text,
+            cta_text=cta_text,
+            claims=claims,
+            on_demand_llm=on_demand_llm,
+            api_key=os.environ.get("GEMINI_API_KEY"),
+        )

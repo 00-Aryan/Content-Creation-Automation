@@ -2,7 +2,7 @@
 
 import sqlite3
 from datetime import datetime, timezone
-from typing import List, Optional
+from typing import Any, List, Optional
 from uuid import UUID
 
 from content_creation.notifications.models import (
@@ -12,29 +12,71 @@ from content_creation.notifications.models import (
     NotificationStatus,
 )
 from content_creation.notifications.repository import NotificationRepository
+from content_creation.platform.storage.database import create_connection, get_db_path
 
 
 class SQLiteNotificationRepository(NotificationRepository):
     """SQLite notification repository handling persistence and querying."""
 
-    def __init__(self, conn: sqlite3.Connection) -> None:
-        self.conn = conn
+    def __init__(self, conn: Optional[sqlite3.Connection] = None) -> None:
+        if conn is None:
+            self.conn = create_connection(get_db_path())
+            self._owns_conn = True
+        else:
+            self.conn = conn
+            self._owns_conn = False
 
-    def _to_model(self, row: tuple) -> Notification:
+    def close(self) -> None:
+        """Close database connection if owned by this repository."""
+        if getattr(self, "_owns_conn", False) and self.conn:
+            try:
+                self.conn.close()
+            except Exception:
+                pass
+
+    def _to_model(self, row: Any) -> Notification:
         """Map a database row to a Notification domain model."""
-        (
-            notification_id,
-            title,
-            message,
-            severity,
-            category,
-            status,
-            timestamp,
-            correlation_id,
-            event_id,
-            entity_type,
-            entity_id,
-        ) = row
+        if isinstance(row, sqlite3.Row) or hasattr(row, "keys"):
+            notification_id = row["notification_id"]
+            title = row["title"]
+            message = row["message"]
+            severity = row["severity"]
+            category = row["category"]
+            status = row["status"]
+            timestamp = row["timestamp"]
+            correlation_id = row["correlation_id"]
+            event_id = row["event_id"]
+            entity_type = row["entity_type"]
+            entity_id = row["entity_id"]
+        elif len(row) == 12:
+            (
+                _seq_id,
+                notification_id,
+                title,
+                message,
+                severity,
+                category,
+                status,
+                timestamp,
+                correlation_id,
+                event_id,
+                entity_type,
+                entity_id,
+            ) = row
+        else:
+            (
+                notification_id,
+                title,
+                message,
+                severity,
+                category,
+                status,
+                timestamp,
+                correlation_id,
+                event_id,
+                entity_type,
+                entity_id,
+            ) = row
 
         return Notification(
             notification_id=UUID(notification_id),
@@ -123,9 +165,7 @@ class SQLiteNotificationRepository(NotificationRepository):
 
     def unread_count(self) -> int:
         cursor = self.conn.cursor()
-        cursor.execute(
-            "SELECT COUNT(*) FROM notifications WHERE status = 'UNREAD'"
-        )
+        cursor.execute("SELECT COUNT(*) FROM notifications WHERE status = 'UNREAD'")
         return cursor.fetchone()[0]
 
     def mark_read(self, notification_id: UUID) -> None:

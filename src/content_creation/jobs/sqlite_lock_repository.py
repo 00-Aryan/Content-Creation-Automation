@@ -1,34 +1,72 @@
 """SQLite implementation of the LockRepository interface."""
 
-from datetime import datetime, timezone
 import json
 import sqlite3
+from datetime import datetime, timezone
 from typing import Any, Dict, List, Optional
 from uuid import UUID
 
 from content_creation.jobs.lock_models import LockStatus, LockType, ResourceLock
 from content_creation.jobs.lock_repository import LockRepository
+from content_creation.platform.storage.database import create_connection, get_db_path
 
 
 class SQLiteLockRepository(LockRepository):
     """SQLite repository for managing cooperative resource locks."""
 
-    def __init__(self, conn: sqlite3.Connection) -> None:
-        self.conn = conn
+    def __init__(self, conn: Optional[sqlite3.Connection] = None) -> None:
+        if conn is None:
+            self.conn = create_connection(get_db_path())
+            self._owns_conn = True
+        else:
+            self.conn = conn
+            self._owns_conn = False
 
-    def _to_model(self, row: tuple) -> ResourceLock:
+    def close(self) -> None:
+        """Close database connection if owned by this repository."""
+        if getattr(self, "_owns_conn", False) and self.conn:
+            try:
+                self.conn.close()
+            except Exception:
+                pass
+
+    def _to_model(self, row: Any) -> ResourceLock:
         """Map a database row to a ResourceLock domain model."""
-        (
-            lock_id,
-            lock_type,
-            resource_id,
-            owner_job_id,
-            status,
-            acquired_at,
-            last_heartbeat,
-            released_at,
-            metadata_json,
-        ) = row
+        if isinstance(row, sqlite3.Row) or hasattr(row, "keys"):
+            lock_id = row["lock_id"]
+            lock_type = row["lock_type"]
+            resource_id = row["resource_id"]
+            owner_job_id = row["owner_job_id"]
+            status = row["status"]
+            acquired_at = row["acquired_at"]
+            last_heartbeat = row["last_heartbeat"]
+            released_at = row["released_at"]
+            metadata_json = row["metadata_json"]
+        elif len(row) == 10:
+            (
+                _seq_id,
+                lock_id,
+                lock_type,
+                resource_id,
+                owner_job_id,
+                status,
+                acquired_at,
+                last_heartbeat,
+                released_at,
+                metadata_json,
+            ) = row
+        else:
+            (
+                lock_id,
+                lock_type,
+                resource_id,
+                owner_job_id,
+                status,
+                acquired_at,
+                last_heartbeat,
+                released_at,
+                metadata_json,
+            ) = row
 
         metadata = json.loads(metadata_json) if metadata_json else {}
 
@@ -54,6 +92,7 @@ class SQLiteLockRepository(LockRepository):
 
     def _to_row(self, lock: ResourceLock) -> tuple:
         """Map a ResourceLock domain model to a database row tuple."""
+
         def format_dt(dt: Optional[datetime]) -> Optional[str]:
             if not dt:
                 return None
@@ -108,7 +147,9 @@ class SQLiteLockRepository(LockRepository):
 
         except sqlite3.IntegrityError as e:
             self.conn.rollback()
-            raise ValueError(f"Concurrency lock failure: Resource is already locked (IntegrityError): {e}")
+            raise ValueError(
+                f"Concurrency lock failure: Resource is already locked (IntegrityError): {e}"
+            )
         except Exception:
             self.conn.rollback()
             raise
@@ -206,7 +247,9 @@ class SQLiteLockRepository(LockRepository):
                         (LockStatus.EXPIRED.value, now_str, str(lock.lock_id)),
                     )
                     expired_count += 1
-                    released_resources.append(f"{lock.lock_type.value}:{lock.resource_id}")
+                    released_resources.append(
+                        f"{lock.lock_type.value}:{lock.resource_id}"
+                    )
 
             self.conn.commit()
             return {

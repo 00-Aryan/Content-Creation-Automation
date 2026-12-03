@@ -4,10 +4,15 @@ import json
 import os
 from pathlib import Path
 from typing import Any, Dict
+
 import pytest
 from streamlit.testing.v1 import AppTest
 
-from content_creation.ui.services.client import get_context, get_notification_db, get_sse_infrastructure
+from content_creation.ui.services.client import (
+    get_context,
+    get_notification_db,
+    get_sse_infrastructure,
+)
 
 
 def _make_brief_dict(topic_id: str) -> Dict[str, Any]:
@@ -63,9 +68,18 @@ def _make_newsletter_dict(topic_id: str) -> Dict[str, Any]:
         "topic_id": topic_id,
         "subject_line": "AI Research Digest: Transformers Breakdown",
         "sections": [
-            {"section_name": "what_happened", "content": "Recent advances in transformer architectures..."},
-            {"section_name": "why_it_matters", "content": "Memory consumption has been reduced drastically."},
-            {"section_name": "student_takeaway", "content": "Attention mechanisms scale efficiently."},
+            {
+                "section_name": "what_happened",
+                "content": "Recent advances in transformer architectures...",
+            },
+            {
+                "section_name": "why_it_matters",
+                "content": "Memory consumption has been reduced drastically.",
+            },
+            {
+                "section_name": "student_takeaway",
+                "content": "Attention mechanisms scale efficiently.",
+            },
         ],
         "cta": "Read the full research documentation",
         "claims_used": ["Breakthrough efficiency"],
@@ -83,6 +97,7 @@ def setup_workspace(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Any:
         get_notification_db,
         get_sse_infrastructure,
     )
+
     get_context.clear()
     get_notification_db.clear()
     get_sse_infrastructure.clear()
@@ -128,14 +143,18 @@ def test_storyboard_page_handles_corrupt_artifact_gracefully(tmp_path: Path) -> 
     corrupt_sb_file = tmp_path / "data" / "storyboards" / f"{topic_id}.json"
     corrupt_sb_file.write_bytes(b"")
 
-    at = AppTest.from_file("src/content_creation/ui/pages/4_storyboard.py", default_timeout=15)
+    at = AppTest.from_file(
+        "src/content_creation/ui/pages/4_storyboard.py", default_timeout=15
+    )
     at.run()
 
     assert len(at.exception) == 0, f"Page crashed with: {at.exception}"
 
     # Verify warning about corrupted/0-byte file appears
     warnings = [w.value for w in at.warning]
-    assert any("corrupted or empty (0-byte)" in w for w in warnings), f"Expected corruption warning in {warnings}"
+    assert any(
+        "corrupted or empty (0-byte)" in w for w in warnings
+    ), f"Expected corruption warning in {warnings}"
 
 
 def test_storyboard_page_displays_missing_when_no_file(tmp_path: Path) -> None:
@@ -144,13 +163,17 @@ def test_storyboard_page_displays_missing_when_no_file(tmp_path: Path) -> None:
     brief_file = tmp_path / "data" / "briefs" / f"{topic_id}.json"
     brief_file.write_text(json.dumps(_make_brief_dict(topic_id)), encoding="utf-8")
 
-    at = AppTest.from_file("src/content_creation/ui/pages/4_storyboard.py", default_timeout=15)
+    at = AppTest.from_file(
+        "src/content_creation/ui/pages/4_storyboard.py", default_timeout=15
+    )
     at.run()
 
     assert len(at.exception) == 0, f"Page crashed with: {at.exception}"
 
     infos = [i.value for i in at.info]
-    assert any("not yet generated" in i for i in infos), f"Expected missing info in {infos}"
+    assert any(
+        "not yet generated" in i for i in infos
+    ), f"Expected missing info in {infos}"
 
 
 def test_asset_workshop_handles_corrupt_storyboard(tmp_path: Path) -> None:
@@ -166,12 +189,16 @@ def test_asset_workshop_handles_corrupt_storyboard(tmp_path: Path) -> None:
     # Seed 0-byte storyboard
     (tmp_path / "data" / "storyboards" / f"{topic_id}.json").write_bytes(b"")
 
-    at = AppTest.from_file("src/content_creation/ui/pages/5_asset_workshop.py", default_timeout=15)
+    at = AppTest.from_file(
+        "src/content_creation/ui/pages/5_asset_workshop.py", default_timeout=15
+    )
     at.run()
 
     assert len(at.exception) == 0, f"Page crashed with: {at.exception}"
     warnings = [w.value for w in at.warning]
-    assert any("corrupted or empty (0-byte)" in w for w in warnings), f"Expected corruption warning in {warnings}"
+    assert any(
+        "corrupted or empty (0-byte)" in w for w in warnings
+    ), f"Expected corruption warning in {warnings}"
 
 
 def test_storyboard_page_renders_valid_storyboard(tmp_path: Path) -> None:
@@ -184,7 +211,9 @@ def test_storyboard_page_renders_valid_storyboard(tmp_path: Path) -> None:
         json.dumps(_make_storyboard_dict(topic_id)), encoding="utf-8"
     )
 
-    at = AppTest.from_file("src/content_creation/ui/pages/4_storyboard.py", default_timeout=15)
+    at = AppTest.from_file(
+        "src/content_creation/ui/pages/4_storyboard.py", default_timeout=15
+    )
     at.run()
 
     assert len(at.exception) == 0, f"Page crashed with: {at.exception}"
@@ -206,25 +235,38 @@ def test_asset_workshop_renders_newsletter_tab_cleanly(tmp_path: Path) -> None:
         json.dumps(_make_newsletter_dict(topic_id)), encoding="utf-8"
     )
 
-    at = AppTest.from_file("src/content_creation/ui/pages/5_asset_workshop.py", default_timeout=15)
+    at = AppTest.from_file(
+        "src/content_creation/ui/pages/5_asset_workshop.py", default_timeout=15
+    )
     at.run()
 
     assert len(at.exception) == 0, f"Page crashed with: {at.exception}"
-    # Verify newsletter content rendered
-    all_markdown = " ".join(m.value for m in at.markdown)
-    assert any("AI Research Digest" in m.value or "Subject Line" in m.value for m in at.markdown)
+    # Verify secondary formats are hidden by default in script-focused workflow
+    assert not any(
+        "AI Research Digest" in m.value or "Subject Line" in m.value
+        for m in at.markdown
+    )
+
+    # Enable secondary formats toggle and verify newsletter content renders cleanly
+    at.checkbox(key="show_secondary_formats").check().run()
+    assert len(at.exception) == 0, f"Page crashed with: {at.exception}"
+    assert any(
+        "AI Research Digest" in m.value or "Subject Line" in m.value
+        for m in at.markdown
+    )
 
 
 def test_notification_badge_and_summary_fragments() -> None:
     """UI-004 / ERR-004: Verify notification badge and summary fragments handle states and errors."""
     from unittest.mock import MagicMock
+
+    from content_creation.notifications.query import NotificationSummary
     from content_creation.ui.components.notification_panel import (
         render_notification_badge,
         render_notification_badge_fragment,
         render_notification_summary_fragment,
         render_notification_summary_panel,
     )
-    from content_creation.notifications.query import NotificationSummary
 
     # 1. Badge direct rendering
     render_notification_badge(0)
@@ -267,30 +309,33 @@ def test_notification_badge_and_summary_fragments() -> None:
 
     # 6. Summary fragment with failing service (fallback warning)
     client_summary_fail = MagicMock()
-    client_summary_fail.notification_service.summary.side_effect = RuntimeError("Service crashed")
+    client_summary_fail.notification_service.summary.side_effect = RuntimeError(
+        "Service crashed"
+    )
     render_notification_summary_fragment(client_summary_fail)
 
 
 def test_notification_panel_components_coverage() -> None:
     """UI-004: Exercise row rendering, inline notifications, and notification center."""
-    from uuid import uuid4
     from datetime import datetime, timezone
     from unittest.mock import MagicMock
+    from uuid import uuid4
+
+    from content_creation.notifications.models import (
+        Notification,
+        NotificationCategory,
+        NotificationSeverity,
+        NotificationStatus,
+    )
+    from content_creation.notifications.query import (
+        NotificationPage,
+        NotificationSummary,
+    )
     from content_creation.ui.components.notification_panel import (
         _render_notification_row,
         render_inline_notification,
         render_notification_center,
         render_notification_summary_panel,
-    )
-    from content_creation.notifications.models import (
-        Notification,
-        NotificationSeverity,
-        NotificationCategory,
-        NotificationStatus,
-    )
-    from content_creation.notifications.query import (
-        NotificationSummary,
-        NotificationPage,
     )
 
     # 1. Inline notifications
@@ -356,7 +401,6 @@ def test_notification_panel_components_coverage() -> None:
     render_notification_center(mock_service)
 
 
-
 def test_operations_dashboard_ast_zero_sqlite_layer_violations() -> None:
     """UI-002 / ERR-020: Verify 6_operations_dashboard.py contains ZERO direct SQLite/store imports."""
     import ast
@@ -377,25 +421,29 @@ def test_operations_dashboard_ast_zero_sqlite_layer_violations() -> None:
         if isinstance(node, ast.Import):
             for alias in node.names:
                 for forbidden in forbidden_modules:
-                    assert not alias.name.startswith(forbidden), (
-                        f"Found prohibited direct import '{alias.name}' in 6_operations_dashboard.py"
-                    )
+                    assert not alias.name.startswith(
+                        forbidden
+                    ), f"Found prohibited direct import '{alias.name}' in 6_operations_dashboard.py"
         elif isinstance(node, ast.ImportFrom):
             mod = node.module or ""
             for forbidden in forbidden_modules:
-                assert not mod.startswith(forbidden), (
-                    f"Found prohibited 'from {mod} import ...' in 6_operations_dashboard.py"
-                )
+                assert not mod.startswith(
+                    forbidden
+                ), f"Found prohibited 'from {mod} import ...' in 6_operations_dashboard.py"
 
 
 def test_operations_dashboard_snapshot_and_badge_helpers() -> None:
     """UI-002 / ERR-020: Verify operations dashboard snapshot delegation and badge formatting."""
     import importlib
-    dash_module = importlib.import_module("content_creation.ui.pages.6_operations_dashboard")
-    from content_creation.platform.observability.health import HealthStatus
 
+    dash_module = importlib.import_module(
+        "content_creation.ui.pages.6_operations_dashboard"
+    )
     # Test _build_snapshot with custom client mock
     from unittest.mock import MagicMock
+
+    from content_creation.platform.observability.health import HealthStatus
+
     mock_client = MagicMock()
     mock_client.get_operations_snapshot.return_value = "dummy-snapshot"
     res = dash_module._build_snapshot(client=mock_client)
@@ -415,7 +463,9 @@ def test_operations_dashboard_snapshot_and_badge_helpers() -> None:
 
 def test_topic_collection_manual_topic_and_staged_prompt(tmp_path: Path) -> None:
     """Phase 2D: Verify 1_topic_collection.py renders custom topic form and dynamic prompt."""
-    at = AppTest.from_file("src/content_creation/ui/pages/1_topic_collection.py", default_timeout=15)
+    at = AppTest.from_file(
+        "src/content_creation/ui/pages/1_topic_collection.py", default_timeout=15
+    )
     at.run()
     assert len(at.exception) == 0, f"Page crashed with: {at.exception}"
 
@@ -440,7 +490,9 @@ def test_asset_workshop_blocking_reasons_and_cue_blocks(tmp_path: Path) -> None:
         json.dumps(manifest_dict), encoding="utf-8"
     )
 
-    at = AppTest.from_file("src/content_creation/ui/pages/5_asset_workshop.py", default_timeout=15)
+    at = AppTest.from_file(
+        "src/content_creation/ui/pages/5_asset_workshop.py", default_timeout=15
+    )
     at.run()
     assert len(at.exception) == 0, f"Page crashed with: {at.exception}"
 
@@ -461,7 +513,10 @@ def test_app_page_latex_escape_and_navigation(tmp_path: Path) -> None:
     # Verify LaTeX escape $\rightarrow$ is fixed to clean Unicode arrow →
     assert r"$\rightarrow$" not in all_markdown
     assert r"\rightarrow" not in all_markdown
-    assert "Collect → Score → Briefs → CI → Storyboards → Assets → Manifests" in all_markdown
+    assert (
+        "Collect → Score → Briefs → CI → Storyboards → Assets → Manifests"
+        in all_markdown
+    )
 
     # Verify app.py contains st.page_link calls for stage navigation
     app_source = Path("src/content_creation/ui/app.py").read_text(encoding="utf-8")
@@ -473,7 +528,9 @@ def test_app_page_latex_escape_and_navigation(tmp_path: Path) -> None:
     assert "pages/5_asset_workshop.py" in app_source
 
 
-def test_topic_pipeline_read_only_expander_and_priority_tier_badges(tmp_path: Path) -> None:
+def test_topic_pipeline_read_only_expander_and_priority_tier_badges(
+    tmp_path: Path,
+) -> None:
     """UI-004 & Phase 2D: Verify 2_topic_pipeline.py uses read-only weights expander and tier badges."""
     # Seed scored topics in test workspace
     scored_dir = tmp_path / "data" / "scored"
@@ -499,22 +556,31 @@ def test_topic_pipeline_read_only_expander_and_priority_tier_badges(tmp_path: Pa
         "scoring_rules_fired": ["rule1"],
         "scored_at": "2026-11-22T00:00:00Z",
     }
-    (scored_dir / "topic-tier-test-1.json").write_text(json.dumps(item_dict), encoding="utf-8")
+    (scored_dir / "topic-tier-test-1.json").write_text(
+        json.dumps(item_dict), encoding="utf-8"
+    )
 
-    at = AppTest.from_file("src/content_creation/ui/pages/2_topic_pipeline.py", default_timeout=15)
+    at = AppTest.from_file(
+        "src/content_creation/ui/pages/2_topic_pipeline.py", default_timeout=15
+    )
     at.run()
     assert len(at.exception) == 0, f"Page crashed with: {at.exception}"
 
     # Verify expander label exists
     expanders = [e.label for e in at.expander]
-    assert any("Current Scoring Weights (config/scoring.yaml)" in exp for exp in expanders)
+    assert any(
+        "Current Scoring Weights (config/scoring.yaml)" in exp for exp in expanders
+    )
 
     # Sliders should NOT exist on Page 2 anymore
     assert len(at.slider) == 0
 
     # Verify forward page_link to Page 3 exists in source
-    p2_source = Path("src/content_creation/ui/pages/2_topic_pipeline.py").read_text(encoding="utf-8")
-    assert 'page_link("pages/3_brief_viewer.py"' in p2_source
+    p2_source = Path("src/content_creation/ui/pages/2_topic_pipeline.py").read_text(
+        encoding="utf-8"
+    )
+    assert "page_link(" in p2_source
+    assert '"pages/3_brief_viewer.py"' in p2_source
 
 
 def test_brief_viewer_status_badge_and_no_duplicate_summary(tmp_path: Path) -> None:
@@ -535,7 +601,9 @@ def test_brief_viewer_status_badge_and_no_duplicate_summary(tmp_path: Path) -> N
         "priority_score": 75.0,
         "validation_flags": [],
     }
-    (scored_dir / f"{topic_id}.json").write_text(json.dumps(item_dict), encoding="utf-8")
+    (scored_dir / f"{topic_id}.json").write_text(
+        json.dumps(item_dict), encoding="utf-8"
+    )
 
     brief_dict = _make_brief_dict(topic_id)
     brief_dict["review_status"] = "needs_review"
@@ -543,7 +611,9 @@ def test_brief_viewer_status_badge_and_no_duplicate_summary(tmp_path: Path) -> N
         json.dumps(brief_dict), encoding="utf-8"
     )
 
-    at = AppTest.from_file("src/content_creation/ui/pages/3_brief_viewer.py", default_timeout=15)
+    at = AppTest.from_file(
+        "src/content_creation/ui/pages/3_brief_viewer.py", default_timeout=15
+    )
     at.run()
     assert len(at.exception) == 0, f"Page crashed with: {at.exception}"
 
@@ -555,8 +625,11 @@ def test_brief_viewer_status_badge_and_no_duplicate_summary(tmp_path: Path) -> N
     assert "### 📄 Brief Summary" not in all_markdown
 
     # Verify forward page_link to Page 4 exists in source
-    p3_source = Path("src/content_creation/ui/pages/3_brief_viewer.py").read_text(encoding="utf-8")
-    assert 'page_link("pages/4_storyboard.py"' in p3_source
+    p3_source = Path("src/content_creation/ui/pages/3_brief_viewer.py").read_text(
+        encoding="utf-8"
+    )
+    assert "page_link(" in p3_source
+    assert '"pages/4_storyboard.py"' in p3_source
 
 
 def test_storyboard_selector_readiness_indicator(tmp_path: Path) -> None:
@@ -569,18 +642,25 @@ def test_storyboard_selector_readiness_indicator(tmp_path: Path) -> None:
         json.dumps(_make_storyboard_dict(topic_id)), encoding="utf-8"
     )
 
-    at = AppTest.from_file("src/content_creation/ui/pages/4_storyboard.py", default_timeout=15)
+    at = AppTest.from_file(
+        "src/content_creation/ui/pages/4_storyboard.py", default_timeout=15
+    )
     at.run()
     assert len(at.exception) == 0, f"Page crashed with: {at.exception}"
 
     # Verify Brief Selector has the ✅ icon indicating storyboard readiness
-    brief_selector = next((sb for sb in at.selectbox if "Brief Selector" in sb.label), None)
+    brief_selector = next(
+        (sb for sb in at.selectbox if "Brief Selector" in sb.label), None
+    )
     assert brief_selector is not None
     assert any("✅" in opt for opt in brief_selector.options)
 
     # Verify forward page_link to Page 5 exists in source
-    p4_source = Path("src/content_creation/ui/pages/4_storyboard.py").read_text(encoding="utf-8")
-    assert 'page_link("pages/5_asset_workshop.py"' in p4_source
+    p4_source = Path("src/content_creation/ui/pages/4_storyboard.py").read_text(
+        encoding="utf-8"
+    )
+    assert "page_link(" in p4_source
+    assert '"pages/5_asset_workshop.py"' in p4_source
 
 
 def test_all_ui_files_ast_zero_direct_layer_violations() -> None:
@@ -615,30 +695,35 @@ def test_all_ui_files_ast_zero_direct_layer_violations() -> None:
             if isinstance(node, ast.Import):
                 for alias in node.names:
                     for forbidden in forbidden_prefixes:
-                        assert not alias.name.startswith(forbidden), (
-                            f"Prohibited import '{alias.name}' found in {file_path}"
-                        )
+                        assert not alias.name.startswith(
+                            forbidden
+                        ), f"Prohibited import '{alias.name}' found in {file_path}"
             elif isinstance(node, ast.ImportFrom):
                 mod = node.module or ""
                 for forbidden in forbidden_prefixes:
-                    assert not mod.startswith(forbidden), (
-                        f"Prohibited 'from {mod} import ...' found in {file_path}"
-                    )
+                    assert not mod.startswith(
+                        forbidden
+                    ), f"Prohibited 'from {mod} import ...' found in {file_path}"
 
 
 # ---------------------------------------------------------------------------
 # Interactive Headless Streamlit AppTest Suite (Phase 2D QA)
 # ---------------------------------------------------------------------------
 
+
 def test_topic_collection_form_submission_success(tmp_path: Path) -> None:
     """Stage 1 UI: Test submitting custom topic form creates and persists staged item."""
-    at = AppTest.from_file("src/content_creation/ui/pages/1_topic_collection.py", default_timeout=15)
+    at = AppTest.from_file(
+        "src/content_creation/ui/pages/1_topic_collection.py", default_timeout=15
+    )
     at.run()
     assert len(at.exception) == 0
 
     # Fill form fields
     at.text_input[0].input("DeepSeek-R1 Architecture")
-    at.text_area[0].input("Incentivizing reasoning capability through reinforcement learning without supervised fine-tuning.")
+    at.text_area[0].input(
+        "Incentivizing reasoning capability through reinforcement learning without supervised fine-tuning."
+    )
     at.text_input[1].input("https://arxiv.org/abs/2501.12948")
     at.text_input[2].input("arxiv")
 
@@ -655,9 +740,13 @@ def test_topic_collection_form_submission_success(tmp_path: Path) -> None:
     assert staged_data["status"] == "staged"
 
 
-def test_topic_collection_form_submission_empty_title_validation(tmp_path: Path) -> None:
+def test_topic_collection_form_submission_empty_title_validation(
+    tmp_path: Path,
+) -> None:
     """Stage 1 UI: Test submitting custom topic form with empty title triggers validation error."""
-    at = AppTest.from_file("src/content_creation/ui/pages/1_topic_collection.py", default_timeout=15)
+    at = AppTest.from_file(
+        "src/content_creation/ui/pages/1_topic_collection.py", default_timeout=15
+    )
     at.run()
     assert len(at.exception) == 0
 
@@ -670,9 +759,13 @@ def test_topic_collection_form_submission_empty_title_validation(tmp_path: Path)
     assert any("Topic title is required" in err for err in errors)
 
 
-def test_topic_collection_form_submission_empty_notes_validation(tmp_path: Path) -> None:
+def test_topic_collection_form_submission_empty_notes_validation(
+    tmp_path: Path,
+) -> None:
     """Stage 1 UI: Test submitting custom topic form with empty notes triggers validation error."""
-    at = AppTest.from_file("src/content_creation/ui/pages/1_topic_collection.py", default_timeout=15)
+    at = AppTest.from_file(
+        "src/content_creation/ui/pages/1_topic_collection.py", default_timeout=15
+    )
     at.run()
     assert len(at.exception) == 0
 
@@ -691,7 +784,9 @@ def test_topic_pipeline_interactive_filters_and_tier_badges(tmp_path: Path) -> N
     scored_dir.mkdir(parents=True, exist_ok=True)
 
     # Seed 3 scored topics across High (>=80), Medium (50-79), Low (<50)
-    for idx, (score, label) in enumerate([(85.0, "High"), (65.0, "Med"), (35.0, "Low")], start=1):
+    for idx, (score, label) in enumerate(
+        [(85.0, "High"), (65.0, "Med"), (35.0, "Low")], start=1
+    ):
         item_dict = {
             "id": f"topic-tier-{idx}",
             "title": f"Paper {label} {idx}",
@@ -704,9 +799,13 @@ def test_topic_pipeline_interactive_filters_and_tier_badges(tmp_path: Path) -> N
             "priority_score": score,
             "validation_flags": [],
         }
-        (scored_dir / f"topic-tier-{idx}.json").write_text(json.dumps(item_dict), encoding="utf-8")
+        (scored_dir / f"topic-tier-{idx}.json").write_text(
+            json.dumps(item_dict), encoding="utf-8"
+        )
 
-    at = AppTest.from_file("src/content_creation/ui/pages/2_topic_pipeline.py", default_timeout=15)
+    at = AppTest.from_file(
+        "src/content_creation/ui/pages/2_topic_pipeline.py", default_timeout=15
+    )
     at.run()
     assert len(at.exception) == 0
 
@@ -727,7 +826,9 @@ def test_topic_pipeline_interactive_filters_and_tier_badges(tmp_path: Path) -> N
 
     # Read-only scoring weights expander
     expanders = [e.label for e in at.expander]
-    assert any("Current Scoring Weights (config/scoring.yaml)" in exp for exp in expanders)
+    assert any(
+        "Current Scoring Weights (config/scoring.yaml)" in exp for exp in expanders
+    )
 
 
 def test_brief_viewer_interactive_status_badges(tmp_path: Path) -> None:
@@ -747,7 +848,9 @@ def test_brief_viewer_interactive_status_badges(tmp_path: Path) -> None:
         "priority_score": 75.0,
         "validation_flags": [],
     }
-    (scored_dir / f"{topic_id}.json").write_text(json.dumps(item_dict), encoding="utf-8")
+    (scored_dir / f"{topic_id}.json").write_text(
+        json.dumps(item_dict), encoding="utf-8"
+    )
 
     brief_dict = _make_brief_dict(topic_id)
     brief_dict["review_status"] = "needs_review"
@@ -755,7 +858,9 @@ def test_brief_viewer_interactive_status_badges(tmp_path: Path) -> None:
         json.dumps(brief_dict), encoding="utf-8"
     )
 
-    at = AppTest.from_file("src/content_creation/ui/pages/3_brief_viewer.py", default_timeout=15)
+    at = AppTest.from_file(
+        "src/content_creation/ui/pages/3_brief_viewer.py", default_timeout=15
+    )
     at.run()
     assert len(at.exception) == 0
 
@@ -781,18 +886,24 @@ def test_storyboard_page_interactive_selector_and_navigation(tmp_path: Path) -> 
         json.dumps(_make_storyboard_dict(topic_ready)), encoding="utf-8"
     )
 
-    at = AppTest.from_file("src/content_creation/ui/pages/4_storyboard.py", default_timeout=15)
+    at = AppTest.from_file(
+        "src/content_creation/ui/pages/4_storyboard.py", default_timeout=15
+    )
     at.run()
     assert len(at.exception) == 0
 
     # Brief selector contains ✅ for ready topic and ⏳ for pending topic
-    brief_selector = next((sb for sb in at.selectbox if "Brief Selector" in sb.label), None)
+    brief_selector = next(
+        (sb for sb in at.selectbox if "Brief Selector" in sb.label), None
+    )
     assert brief_selector is not None
     assert any("✅" in opt for opt in brief_selector.options)
     assert any("⏳" in opt for opt in brief_selector.options)
 
 
-def test_asset_workshop_interactive_blocking_badges_and_cue_blocks(tmp_path: Path) -> None:
+def test_asset_workshop_interactive_blocking_badges_and_cue_blocks(
+    tmp_path: Path,
+) -> None:
     """ERR-031: Verify 5_asset_workshop.py formats blocking reasons as badges and renders cue sheets."""
     topic_id = "topic-blocking-badges"
     (tmp_path / "data" / "briefs" / f"{topic_id}.json").write_text(
@@ -816,16 +927,24 @@ def test_asset_workshop_interactive_blocking_badges_and_cue_blocks(tmp_path: Pat
         "review_status": "draft",
         "generated_at": "2026-11-22T00:00:00Z",
     }
-    (scripts_dir / f"{topic_id}.json").write_text(json.dumps(script_dict), encoding="utf-8")
+    (scripts_dir / f"{topic_id}.json").write_text(
+        json.dumps(script_dict), encoding="utf-8"
+    )
 
     # Manifest with multiple blocking reasons
     manifest_dict = _make_manifest_dict(topic_id)
-    manifest_dict["blocking_reasons"] = ["script: missing", "carousel: review_rejected", "newsletter: missing"]
+    manifest_dict["blocking_reasons"] = [
+        "script: missing",
+        "carousel: review_rejected",
+        "newsletter: missing",
+    ]
     (tmp_path / "data" / "manifests" / f"{topic_id}.json").write_text(
         json.dumps(manifest_dict), encoding="utf-8"
     )
 
-    at = AppTest.from_file("src/content_creation/ui/pages/5_asset_workshop.py", default_timeout=15)
+    at = AppTest.from_file(
+        "src/content_creation/ui/pages/5_asset_workshop.py", default_timeout=15
+    )
     at.run()
     assert len(at.exception) == 0
 
@@ -842,9 +961,13 @@ def test_asset_workshop_interactive_blocking_badges_and_cue_blocks(tmp_path: Pat
     assert any("PRODUCTION CUE SHEET" in code for code in all_codes)
 
 
-def test_operations_dashboard_retired_sse_and_worker_offline_downgrade(tmp_path: Path) -> None:
+def test_operations_dashboard_retired_sse_and_worker_offline_downgrade(
+    tmp_path: Path,
+) -> None:
     """ERR-032 & ERR-033: Verify Page 6 excludes SSE and downgrades worker offline alert to info."""
-    at = AppTest.from_file("src/content_creation/ui/pages/6_operations_dashboard.py", default_timeout=15)
+    at = AppTest.from_file(
+        "src/content_creation/ui/pages/6_operations_dashboard.py", default_timeout=15
+    )
     at.run()
     assert len(at.exception) == 0
 
@@ -885,13 +1008,37 @@ def test_all_pages_ast_zero_deprecated_parameters_and_html_components() -> None:
             # Zero use_container_width keyword arguments
             if isinstance(node, ast.Call):
                 for kw in node.keywords:
-                    assert kw.arg != "use_container_width", (
-                        f"Deprecated keyword 'use_container_width' found at line {kw.lineno} in {file_path}"
-                    )
+                    assert (
+                        kw.arg != "use_container_width"
+                    ), f"Deprecated keyword 'use_container_width' found at line {kw.lineno} in {file_path}"
             # Zero st.components.v1.html calls
             elif isinstance(node, ast.Attribute):
-                if node.attr == "html" and isinstance(node.value, ast.Attribute) and node.value.attr == "v1":
-                    assert False, f"Deprecated st.components.v1.html found at line {node.lineno} in {file_path}"
+                if (
+                    node.attr == "html"
+                    and isinstance(node.value, ast.Attribute)
+                    and node.value.attr == "v1"
+                ):
+                    assert (
+                        False
+                    ), f"Deprecated st.components.v1.html found at line {node.lineno} in {file_path}"
 
 
+def test_phase3a_track_and_mode_selectors_render() -> None:
+    """Verifies that the sidebar Track Selector and Mode Selector render on app.py."""
+    at = AppTest.from_file("src/content_creation/ui/app.py", default_timeout=15)
+    at.run()
+    assert len(at.exception) == 0
 
+    # Verify selectbox for Track Selector exists and defaults to Education
+    track_select = next(
+        (s for s in at.sidebar.selectbox if s.key == "sidebar_track_selector"), None
+    )
+    assert track_select is not None
+    assert track_select.value == "Education"
+
+    # Verify selectbox for Mode Selector exists and defaults to Manual
+    mode_select = next(
+        (s for s in at.sidebar.selectbox if s.key == "sidebar_mode_selector"), None
+    )
+    assert mode_select is not None
+    assert mode_select.value == "Manual"

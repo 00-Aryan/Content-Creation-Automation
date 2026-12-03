@@ -1,45 +1,105 @@
 """SQLite implementation of the JobRepository interface."""
 
-from datetime import datetime, timezone
 import json
 import sqlite3
+from datetime import datetime, timezone
 from typing import Any, Dict, List, Optional
 from uuid import UUID
 
 from content_creation.jobs.models import Job, JobResult, JobStatus
 from content_creation.jobs.repository import JobRepository
+from content_creation.platform.storage.database import create_connection, get_db_path
 
 
 class SQLiteJobRepository(JobRepository):
     """SQLite job repository handling persistence and concurrency safety."""
 
-    def __init__(self, conn: sqlite3.Connection) -> None:
-        self.conn = conn
+    def __init__(self, conn: Optional[sqlite3.Connection] = None) -> None:
+        if conn is None:
+            self.conn = create_connection(get_db_path())
+            self._owns_conn = True
+        else:
+            self.conn = conn
+            self._owns_conn = False
 
-    def _to_model(self, row: tuple) -> Job:
+    def close(self) -> None:
+        """Close database connection if owned by this repository."""
+        if getattr(self, "_owns_conn", False) and self.conn:
+            try:
+                self.conn.close()
+            except Exception:
+                pass
+
+    def _to_model(self, row: Any) -> Job:
         """Map a database row to a Job domain model."""
-        (
-            job_id,
-            job_type,
-            status,
-            priority,
-            action_id,
-            operator_id,
-            target_type,
-            target_id,
-            payload_json,
-            result_json,
-            retry_count,
-            max_retries,
-            created_at,
-            queued_at,
-            started_at,
-            completed_at,
-            run_after,
-            last_heartbeat,
-            correlation_id,
-            error_message,
-        ) = row
+        if isinstance(row, sqlite3.Row) or hasattr(row, "keys"):
+            job_id = row["job_id"]
+            job_type = row["job_type"]
+            status = row["status"]
+            priority = row["priority"]
+            action_id = row["action_id"]
+            operator_id = row["operator_id"]
+            target_type = row["target_type"]
+            target_id = row["target_id"]
+            payload_json = row["payload_json"]
+            result_json = row["result_json"]
+            retry_count = row["retry_count"]
+            max_retries = row["max_retries"]
+            created_at = row["created_at"]
+            queued_at = row["queued_at"]
+            started_at = row["started_at"]
+            completed_at = row["completed_at"]
+            run_after = row["run_after"]
+            last_heartbeat = row["last_heartbeat"]
+            correlation_id = row["correlation_id"]
+            error_message = row["error_message"]
+        elif len(row) == 21:
+            (
+                _seq_id,
+                job_id,
+                job_type,
+                status,
+                priority,
+                action_id,
+                operator_id,
+                target_type,
+                target_id,
+                payload_json,
+                result_json,
+                retry_count,
+                max_retries,
+                created_at,
+                queued_at,
+                started_at,
+                completed_at,
+                run_after,
+                last_heartbeat,
+                correlation_id,
+                error_message,
+            ) = row
+        else:
+            (
+                job_id,
+                job_type,
+                status,
+                priority,
+                action_id,
+                operator_id,
+                target_type,
+                target_id,
+                payload_json,
+                result_json,
+                retry_count,
+                max_retries,
+                created_at,
+                queued_at,
+                started_at,
+                completed_at,
+                run_after,
+                last_heartbeat,
+                correlation_id,
+                error_message,
+            ) = row
 
         payload = json.loads(payload_json)
         result = None
@@ -151,7 +211,9 @@ class SQLiteJobRepository(JobRepository):
             return job
         except sqlite3.IntegrityError as e:
             self.conn.rollback()
-            raise ValueError(f"Job with ID {job.job_id} already exists or integrity violated: {e}")
+            raise ValueError(
+                f"Job with ID {job.job_id} already exists or integrity violated: {e}"
+            )
 
     def get_job(self, job_id: UUID) -> Optional[Job]:
         cursor = self.conn.cursor()
@@ -171,7 +233,9 @@ class SQLiteJobRepository(JobRepository):
 
         db_status = JobStatus(row[0])
         if db_status.is_terminal():
-            raise ValueError("State invariant violation: terminal jobs cannot be modified.")
+            raise ValueError(
+                "State invariant violation: terminal jobs cannot be modified."
+            )
 
         # Serialize updated fields
         row_data = self._to_row(job)
@@ -305,7 +369,9 @@ class SQLiteJobRepository(JobRepository):
                 self.conn.commit()
 
                 # Refresh and load the claimed job model
-                cursor.execute("SELECT * FROM jobs WHERE job_id = ?", (str(candidate.job_id),))
+                cursor.execute(
+                    "SELECT * FROM jobs WHERE job_id = ?", (str(candidate.job_id),)
+                )
                 claimed_job = self._to_model(cursor.fetchone())
                 break
 
@@ -342,7 +408,9 @@ class SQLiteJobRepository(JobRepository):
 
         db_status = JobStatus(row[0])
         if db_status.is_terminal():
-            raise ValueError("State invariant violation: terminal jobs cannot be completed.")
+            raise ValueError(
+                "State invariant violation: terminal jobs cannot be completed."
+            )
 
         now_str = datetime.now(timezone.utc).isoformat()
         result_json = json.dumps(
@@ -377,7 +445,9 @@ class SQLiteJobRepository(JobRepository):
 
         db_status = JobStatus(row[0])
         if db_status.is_terminal():
-            raise ValueError("State invariant violation: terminal jobs cannot be marked failed.")
+            raise ValueError(
+                "State invariant violation: terminal jobs cannot be marked failed."
+            )
 
         now_str = datetime.now(timezone.utc).isoformat()
         cursor.execute(
@@ -418,9 +488,14 @@ class SQLiteJobRepository(JobRepository):
         cursor.execute("SELECT * FROM jobs WHERE job_id = ?", (str(job_id),))
         return self._to_model(cursor.fetchone())
 
-    def schedule_retry(self, job_id: UUID, backoff_seconds: float, error_message: str) -> Job:
+    def schedule_retry(
+        self, job_id: UUID, backoff_seconds: float, error_message: str
+    ) -> Job:
         cursor = self.conn.cursor()
-        cursor.execute("SELECT status, retry_count, max_retries FROM jobs WHERE job_id = ?", (str(job_id),))
+        cursor.execute(
+            "SELECT status, retry_count, max_retries FROM jobs WHERE job_id = ?",
+            (str(job_id),),
+        )
         row = cursor.fetchone()
         if not row:
             raise ValueError(f"Job with ID {job_id} does not exist.")
@@ -437,6 +512,7 @@ class SQLiteJobRepository(JobRepository):
 
         if new_retry_count <= max_retries:
             from datetime import timedelta
+
             run_after_dt = now + timedelta(seconds=backoff_seconds)
             cursor.execute(
                 """
@@ -444,7 +520,13 @@ class SQLiteJobRepository(JobRepository):
                 SET status = ?, retry_count = ?, run_after = ?, error_message = ?
                 WHERE job_id = ?
                 """,
-                (JobStatus.RETRYING.value, new_retry_count, run_after_dt.isoformat(), error_message, str(job_id)),
+                (
+                    JobStatus.RETRYING.value,
+                    new_retry_count,
+                    run_after_dt.isoformat(),
+                    error_message,
+                    str(job_id),
+                ),
             )
         else:
             # Exhausted retries -> Fail job
@@ -454,7 +536,13 @@ class SQLiteJobRepository(JobRepository):
                 SET status = ?, retry_count = ?, completed_at = ?, error_message = ?
                 WHERE job_id = ?
                 """,
-                (JobStatus.FAILED.value, new_retry_count, now.isoformat(), f"Max retries exhausted. {error_message}", str(job_id)),
+                (
+                    JobStatus.FAILED.value,
+                    new_retry_count,
+                    now.isoformat(),
+                    f"Max retries exhausted. {error_message}",
+                    str(job_id),
+                ),
             )
 
         self.conn.commit()
@@ -521,6 +609,7 @@ class SQLiteJobRepository(JobRepository):
         now = datetime.now(timezone.utc)
 
         from datetime import timedelta
+
         # COMPLETED retention: 7 days
         completed_dt = now - timedelta(days=7)
 

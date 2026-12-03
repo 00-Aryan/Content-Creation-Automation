@@ -5,12 +5,14 @@ import logging
 import sqlite3
 import threading
 from datetime import datetime, timezone
-from typing import Dict, List, Optional
+from pathlib import Path
+from typing import Any, Dict, List, Optional, Union
 from uuid import UUID
 
 from content_creation.metrics.models import MetricRecord, MetricType
 from content_creation.metrics.repository import MetricRepository
 from content_creation.metrics.schema import create_metrics_schema
+from content_creation.platform.storage.database import create_connection, get_db_path
 
 logger = logging.getLogger(__name__)
 
@@ -22,24 +24,17 @@ class SQLiteMetricRepository(MetricRepository):
     Schema initialization is idempotent.
     """
 
-    def __init__(self, db_path: str) -> None:
-        self._db_path = db_path
+    def __init__(self, db_path: Optional[Union[str, Path]] = None) -> None:
+        self._db_path = str(db_path) if db_path is not None else str(get_db_path())
         self._local = threading.local()
         self._lock = threading.Lock()
-        self._all_conns = []
+        self._all_conns: List[sqlite3.Connection] = []
         self._init_schema()
 
     def _get_conn(self) -> sqlite3.Connection:
-        """Get a thread-local SQLite connection."""
+        """Get a thread-local SQLite connection with canonical pragmas."""
         if not hasattr(self._local, "conn") or self._local.conn is None:
-            conn = sqlite3.connect(
-                self._db_path,
-                check_same_thread=False,
-                timeout=10.0,
-            )
-            conn.row_factory = sqlite3.Row
-            conn.execute("PRAGMA journal_mode=WAL")
-            conn.execute("PRAGMA busy_timeout=5000")
+            conn = create_connection(self._db_path)
             self._local.conn = conn
             with self._lock:
                 self._all_conns.append(conn)
@@ -63,22 +58,55 @@ class SQLiteMetricRepository(MetricRepository):
         if hasattr(self._local, "conn"):
             self._local.conn = None
 
-    def _row_to_record(self, row: sqlite3.Row) -> MetricRecord:
-        """Convert a SQLite row to a MetricRecord."""
-        dimensions = {}
+    def _row_to_record(self, row: Any) -> MetricRecord:
+        """Convert a SQLite row or tuple to a MetricRecord."""
+        if isinstance(row, sqlite3.Row) or hasattr(row, "keys"):
+            id_val = row["id"]
+            metric_name = row["metric_name"]
+            metric_type = row["metric_type"]
+            value = row["value"]
+            created_at = row["created_at"]
+            entity_type = row["entity_type"]
+            entity_id = row["entity_id"]
+            dimensions_json = row["dimensions_json"]
+        elif len(row) == 9:
+            (
+                _seq_id,
+                id_val,
+                metric_name,
+                metric_type,
+                value,
+                created_at,
+                entity_type,
+                entity_id,
+                dimensions_json,
+            ) = row
+        else:
+            (
+                id_val,
+                metric_name,
+                metric_type,
+                value,
+                created_at,
+                entity_type,
+                entity_id,
+                dimensions_json,
+            ) = row
+
+        dimensions: Dict[str, Any] = {}
         try:
-            dimensions = json.loads(row["dimensions_json"]) if row["dimensions_json"] else {}
+            dimensions = json.loads(dimensions_json) if dimensions_json else {}
         except (json.JSONDecodeError, TypeError):
             pass
 
         return MetricRecord(
-            metric_id=UUID(row["id"]),
-            metric_name=row["metric_name"],
-            metric_type=MetricType(row["metric_type"]),
-            value=row["value"],
-            timestamp=datetime.fromisoformat(row["created_at"]),
-            entity_type=row["entity_type"],
-            entity_id=row["entity_id"],
+            metric_id=UUID(str(id_val)),
+            metric_name=metric_name,
+            metric_type=MetricType(metric_type),
+            value=value,
+            timestamp=datetime.fromisoformat(created_at),
+            entity_type=entity_type,
+            entity_id=entity_id,
             dimensions=dimensions,
         )
 
@@ -112,9 +140,7 @@ class SQLiteMetricRepository(MetricRepository):
     def get_metric(self, metric_id: UUID) -> Optional[MetricRecord]:
         """Retrieve a single metric by ID."""
         conn = self._get_conn()
-        cursor = conn.execute(
-            "SELECT * FROM metrics WHERE id = ?", (str(metric_id),)
-        )
+        cursor = conn.execute("SELECT * FROM metrics WHERE id = ?", (str(metric_id),))
         row = cursor.fetchone()
         return self._row_to_record(row) if row else None
 
@@ -163,7 +189,8 @@ class SQLiteMetricRepository(MetricRepository):
 
         if dimensions:
             records = [
-                r for r in records
+                r
+                for r in records
                 if all(r.dimensions.get(k) == v for k, v in dimensions.items())
             ]
 
@@ -207,11 +234,15 @@ class SQLiteMetricRepository(MetricRepository):
 
         if dimensions and result is not None and agg_func != "count":
             records = self.query_metrics(
-                metric_name=metric_name, start=start, end=end,
-                entity_type=entity_type, limit=10000,
+                metric_name=metric_name,
+                start=start,
+                end=end,
+                entity_type=entity_type,
+                limit=10000,
             )
             filtered = [
-                r for r in records
+                r
+                for r in records
                 if all(r.dimensions.get(k) == v for k, v in dimensions.items())
             ]
             if not filtered:
@@ -239,7 +270,10 @@ class SQLiteMetricRepository(MetricRepository):
     ) -> Dict[str, float]:
         """Aggregate metrics grouped by a dimension key."""
         records = self.query_metrics(
-            metric_name=metric_name, start=start, end=end, limit=10000,
+            metric_name=metric_name,
+            start=start,
+            end=end,
+            limit=10000,
         )
 
         groups: Dict[str, List[float]] = {}
@@ -302,5 +336,7 @@ class SQLiteMetricRepository(MetricRepository):
         conn.commit()
         deleted = cursor.rowcount
         if deleted > 0:
-            logger.info("Deleted %d expired metrics before %s", deleted, before.isoformat())
+            logger.info(
+                "Deleted %d expired metrics before %s", deleted, before.isoformat()
+            )
         return deleted

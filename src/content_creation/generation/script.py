@@ -28,6 +28,27 @@ def _clean_markers(text: str) -> str:
     return cleaned.strip()
 
 
+def sanitize_video_cta(cta: Optional[str]) -> str:
+    """Ensure CTA is video-native and free of carousel swipe/scroll instructions."""
+    if not cta or not str(cta).strip():
+        return "Follow for more breakdowns or drop a comment with your take."
+    text = str(cta).strip()
+    text = re.sub(
+        r"(?i)swipe through the carousel( for [^,.]+)?",
+        "Check the notes or drop a comment",
+        text,
+    )
+    text = re.sub(r"(?i)swipe through[^,.]*", "Drop a comment with your take", text)
+    text = re.sub(r"(?i)swipe left[^,.]*", "Save this video for later", text)
+    text = re.sub(r"(?i)swipe to[^,.]*", "Follow for more", text)
+    text = re.sub(r"(?i)swipe for[^,.]*", "Check the notes or follow for more", text)
+    text = re.sub(r"(?i)next slide[^,.]*", "follow for more", text)
+    text = re.sub(r"(?i)\bcarousel\b", "breakdown", text)
+    if "swipe" in text.lower():
+        text = "Drop a comment with your take or save this video for later."
+    return text.strip()
+
+
 _VALID_FORMATS = frozenset({"short_video", "carousel", "newsletter"})
 
 
@@ -188,11 +209,11 @@ class ScriptGenerator:
 
                     if storyboard is not None:
                         hook_val = storyboard.script_hook
-                        cta_val = storyboard.script_cta
+                        cta_val = sanitize_video_cta(storyboard.script_cta)
                         claims_val = storyboard.script_claims
                     else:
                         hook_val = parsed_segments[0].spoken
-                        cta_val = parsed_segments[-1].spoken
+                        cta_val = sanitize_video_cta(parsed_segments[-1].spoken)
                         claims_val = data.get("claims_used", [])
 
                     # Synchronize the first segment narration with the final hook

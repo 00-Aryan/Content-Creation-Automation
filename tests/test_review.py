@@ -6,8 +6,8 @@ from pathlib import Path
 
 import pytest
 
-from content_creation.shared.enums import ReviewStatus
 from content_creation.manifest import ManifestBuilder
+from content_creation.shared.enums import ReviewStatus
 from content_creation.storage.local import LocalStorage
 
 
@@ -46,7 +46,7 @@ class TestManifestBuilderComplete:
                 "recommended_formats": ["carousel"],
                 "source_url": "https://example.com",
                 "review_status": "approved",
-                "generated_at": "2026-05-16T00:00:00Z"
+                "generated_at": "2026-05-16T00:00:00Z",
             }
             (storage.briefs_dir / "test-topic.json").write_text(json.dumps(brief_data))
 
@@ -55,9 +55,11 @@ class TestManifestBuilderComplete:
                 "topic_id": "test-topic",
                 "slides": [{"title": "Test", "content": "Test"}],
                 "review_status": "approved",
-                "generated_at": "2026-05-16T00:00:00Z"
+                "generated_at": "2026-05-16T00:00:00Z",
             }
-            (storage.carousels_dir / "test-topic.json").write_text(json.dumps(carousel_data))
+            (storage.carousels_dir / "test-topic.json").write_text(
+                json.dumps(carousel_data)
+            )
 
             # Create approved thumbnail
             thumbnail_data = {
@@ -65,15 +67,17 @@ class TestManifestBuilderComplete:
                 "title_text": "Test",
                 "visual_elements": "test",
                 "review_status": "approved",
-                "generated_at": "2026-05-16T00:00:00Z"
+                "generated_at": "2026-05-16T00:00:00Z",
             }
-            (storage.thumbnails_dir / "test-topic.json").write_text(json.dumps(thumbnail_data))
+            (storage.thumbnails_dir / "test-topic.json").write_text(
+                json.dumps(thumbnail_data)
+            )
 
             builder = ManifestBuilder(storage)
             manifest = builder.build(
                 topic_id="test-topic",
                 topic_title="Test Topic",
-                source_url="https://example.com"
+                source_url="https://example.com",
             )
 
             assert manifest.overall_status == "complete"
@@ -99,7 +103,7 @@ class TestManifestBuilderBlocked:
                 "recommended_formats": ["carousel"],
                 "source_url": "https://example.com",
                 "review_status": "rejected",
-                "generated_at": "2026-05-16T00:00:00Z"
+                "generated_at": "2026-05-16T00:00:00Z",
             }
             (storage.briefs_dir / "test-topic.json").write_text(json.dumps(brief_data))
 
@@ -107,7 +111,7 @@ class TestManifestBuilderBlocked:
             manifest = builder.build(
                 topic_id="test-topic",
                 topic_title="Test Topic",
-                source_url="https://example.com"
+                source_url="https://example.com",
             )
 
             assert manifest.overall_status == "blocked"
@@ -133,7 +137,7 @@ class TestManifestBuilderBlockingReasons:
                 "recommended_formats": [],
                 "source_url": "https://example.com",
                 "review_status": "rejected",
-                "generated_at": "2026-05-16T00:00:00Z"
+                "generated_at": "2026-05-16T00:00:00Z",
             }
             (storage.briefs_dir / "test-topic.json").write_text(json.dumps(brief_data))
 
@@ -141,7 +145,7 @@ class TestManifestBuilderBlockingReasons:
             manifest = builder.build(
                 topic_id="test-topic",
                 topic_title="Test Topic",
-                source_url="https://example.com"
+                source_url="https://example.com",
             )
 
             assert "brief: rejected" in manifest.blocking_reasons
@@ -167,7 +171,7 @@ class TestReadyForPlanner:
                 "recommended_formats": [],
                 "source_url": "https://example.com",
                 "review_status": "reviewed",
-                "generated_at": "2026-05-16T00:00:00Z"
+                "generated_at": "2026-05-16T00:00:00Z",
             }
             (storage.briefs_dir / "test-topic.json").write_text(json.dumps(brief_data))
 
@@ -175,7 +179,7 @@ class TestReadyForPlanner:
             manifest = builder.build(
                 topic_id="test-topic",
                 topic_title="Test Topic",
-                source_url="https://example.com"
+                source_url="https://example.com",
             )
 
             assert manifest.ready_for_planner is False
@@ -201,23 +205,42 @@ class TestStorageUpdateAssetStatus:
                 "recommended_formats": [],
                 "source_url": "https://example.com",
                 "review_status": "draft",
-                "generated_at": "2026-05-16T00:00:00Z"
+                "generated_at": "2026-05-16T00:00:00Z",
             }
             (storage.briefs_dir / "test-topic.json").write_text(json.dumps(brief_data))
 
-            result = storage.update_asset_status("brief", "test-topic", ReviewStatus.APPROVED)
+            result = storage.update_asset_status(
+                "brief", "test-topic", ReviewStatus.APPROVED
+            )
 
             assert result is True
-            # Verify the file was updated
-            updated_data = json.loads((storage.briefs_dir / "test-topic.json").read_text())
-            assert updated_data["review_status"] == "approved"
+            # Verify the underlying asset file remained immutable (not mutated in place)
+            disk_data = json.loads((storage.briefs_dir / "test-topic.json").read_text())
+            assert disk_data["review_status"] == "draft"
+
+            # Verify review history was appended
+            history = storage.get_review_history("test-topic")
+            assert len(history) == 1
+            assert history[0].new_status == ReviewStatus.APPROVED
+            assert history[0].asset_type == "brief"
+
+            # Verify resolved effective review status is approved
+            assert (
+                storage.get_effective_review_status("brief", "test-topic")
+                == ReviewStatus.APPROVED
+            )
+            brief = storage.get_brief("test-topic")
+            assert brief is not None
+            assert brief.review_status == ReviewStatus.APPROVED
 
     def test_update_asset_status_returns_false_for_missing_file(self):
         """Test update_asset_status returns False when file doesn't exist."""
         with tempfile.TemporaryDirectory() as tmpdir:
             storage = LocalStorage(Path(tmpdir))
 
-            result = storage.update_asset_status("brief", "nonexistent", ReviewStatus.APPROVED)
+            result = storage.update_asset_status(
+                "brief", "nonexistent", ReviewStatus.APPROVED
+            )
 
             assert result is False
 
@@ -227,6 +250,8 @@ class TestStorageUpdateAssetStatus:
             storage = LocalStorage(Path(tmpdir))
 
             with pytest.raises(ValueError) as exc_info:
-                storage.update_asset_status("unknown_type", "test-topic", ReviewStatus.APPROVED)
+                storage.update_asset_status(
+                    "unknown_type", "test-topic", ReviewStatus.APPROVED
+                )
 
             assert "unknown_type" in str(exc_info.value)
