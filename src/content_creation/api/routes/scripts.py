@@ -1,7 +1,8 @@
 """Script generation and quality evaluation routes."""
 
 import logging
-from typing import Any, List, Literal, Optional
+from typing import Any, Dict, List, Literal, Optional
+
 from fastapi import APIRouter, Depends, HTTPException, Response, status
 from fastapi.responses import JSONResponse
 
@@ -14,7 +15,10 @@ from content_creation.api.schemas import (
     ScriptGenerateRequest,
     ScriptGenerateResponse,
 )
-from content_creation.contracts.agency import DirectorStoryboardContract, EvaluationWeightsContract
+from content_creation.contracts.agency import (
+    DirectorStoryboardContract,
+    EvaluationWeightsContract,
+)
 from content_creation.evaluation.script_evaluator import (
     evaluate_deterministic_quality_gate,
     evaluate_script,
@@ -180,7 +184,9 @@ def generate_script(
     except ProviderInvalidResponseError as exc:
         raise HTTPException(status_code=status.HTTP_502_BAD_GATEWAY, detail=str(exc))
     except (KeyError, ValueError) as exc:
-        logger.warning("Script generation validation failed for topic %s: %s", topic_id, exc)
+        logger.warning(
+            "Script generation validation failed for topic %s: %s", topic_id, exc
+        )
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail=f"Script generation failed: {exc}",
@@ -311,7 +317,9 @@ def evaluate_script_route(
         except ProviderQuotaError as exc:
             raise HTTPException(status_code=status.HTTP_429_TOO_MANY_REQUESTS, detail=str(exc))
         except Exception as exc:
-            logger.warning("Script evaluation failed for topic %s: %s", req.topic_id, exc)
+            logger.warning(
+                "Script evaluation failed for topic %s: %s", req.topic_id, exc
+            )
             raise HTTPException(
                 status_code=status.HTTP_400_BAD_REQUEST,
                 detail=f"Script evaluation failed: {exc}",
@@ -384,12 +392,26 @@ def format_shot_sheet_markdown(storyboard: Any) -> str:
         end = getattr(cue, "end_second", 0.0)
         time_str = f"{start:.1f}s - {end:.1f}s"
         beat_idx = str(getattr(cue, "beat_index", ""))
-        spoken = (getattr(cue, "spoken_line", "") or "").replace("|", "\\|").replace("\n", " ")
-        clip_cue = (getattr(cue, "visual_description", "") or "").replace("|", "\\|").replace("\n", " ")
-        overlay = (getattr(cue, "on_screen_text", "") or "-").replace("|", "\\|").replace("\n", " ")
+        spoken = (
+            (getattr(cue, "spoken_line", "") or "")
+            .replace("|", "\\|")
+            .replace("\n", " ")
+        )
+        clip_cue = (
+            (getattr(cue, "visual_description", "") or "")
+            .replace("|", "\\|")
+            .replace("\n", " ")
+        )
+        overlay = (
+            (getattr(cue, "on_screen_text", "") or "-")
+            .replace("|", "\\|")
+            .replace("\n", " ")
+        )
         pacing = getattr(cue, "pacing_cue", "normal")
         source_ref = getattr(cue, "source_clip_ref", None) or "-"
-        lines.append(f"| {time_str} | {beat_idx} | {spoken} | {clip_cue} | {overlay} | {pacing} | {source_ref} |")
+        lines.append(
+            f"| {time_str} | {beat_idx} | {spoken} | {clip_cue} | {overlay} | {pacing} | {source_ref} |"
+        )
     return "\n".join(lines)
 
 
@@ -403,17 +425,19 @@ def format_edl_json(
     beats = []
     cues = getattr(storyboard, "cues", []) or []
     for cue in cues:
-        beats.append({
-            "beat_index": getattr(cue, "beat_index", 0),
-            "start_second": getattr(cue, "start_second", 0.0),
-            "end_second": getattr(cue, "end_second", 0.0),
-            "spoken_line": getattr(cue, "spoken_line", ""),
-            "visual_type": getattr(cue, "visual_type", ""),
-            "visual_description": getattr(cue, "visual_description", ""),
-            "on_screen_text": getattr(cue, "on_screen_text", ""),
-            "pacing_cue": getattr(cue, "pacing_cue", "normal"),
-            "source_clip_ref": getattr(cue, "source_clip_ref", None),
-        })
+        beats.append(
+            {
+                "beat_index": getattr(cue, "beat_index", 0),
+                "start_second": getattr(cue, "start_second", 0.0),
+                "end_second": getattr(cue, "end_second", 0.0),
+                "spoken_line": getattr(cue, "spoken_line", ""),
+                "visual_type": getattr(cue, "visual_type", ""),
+                "visual_description": getattr(cue, "visual_description", ""),
+                "on_screen_text": getattr(cue, "on_screen_text", ""),
+                "pacing_cue": getattr(cue, "pacing_cue", "normal"),
+                "source_clip_ref": getattr(cue, "source_clip_ref", None),
+            }
+        )
 
     critique_summary = None
     if critique is not None:

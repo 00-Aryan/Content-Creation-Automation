@@ -7,9 +7,9 @@ Generates hierarchical video chunks:
 - Step D: Parent-first contract instantiation producing frozen VideoChunkContract objects.
 """
 
-from dataclasses import dataclass
 import math
 import re
+from dataclasses import dataclass
 from typing import Sequence
 
 import numpy as np
@@ -89,10 +89,43 @@ COMMON_TECH_TERMS = (
 )
 
 STOP_WORDS = {
-    "the", "this", "that", "these", "those", "and", "but", "for", "with",
-    "they", "what", "when", "where", "which", "who", "why", "how", "here",
-    "there", "then", "now", "just", "very", "also", "some", "many", "all",
-    "you", "your", "our", "their", "its", "it", "we", "he", "she", "one"
+    "the",
+    "this",
+    "that",
+    "these",
+    "those",
+    "and",
+    "but",
+    "for",
+    "with",
+    "they",
+    "what",
+    "when",
+    "where",
+    "which",
+    "who",
+    "why",
+    "how",
+    "here",
+    "there",
+    "then",
+    "now",
+    "just",
+    "very",
+    "also",
+    "some",
+    "many",
+    "all",
+    "you",
+    "your",
+    "our",
+    "their",
+    "its",
+    "it",
+    "we",
+    "he",
+    "she",
+    "one",
 }
 
 
@@ -196,9 +229,7 @@ def compute_reaction_metadata(
 
     # 2. Visual Pacing Metrics
     cuts_in_slice = [
-        c
-        for c in stitched_data.scene_cut_timestamps
-        if start_second <= c <= end_second
+        c for c in stitched_data.scene_cut_timestamps if start_second <= c <= end_second
     ]
     scene_cut_count = len(cuts_in_slice)
     scene_cuts_per_min = round((scene_cut_count / duration) * 60.0, 2)
@@ -212,9 +243,7 @@ def compute_reaction_metadata(
             if h_end > start_second and h_start < end_second
         ]
         if overlapping_heat:
-            heatmap_peak = round(
-                max(0.0, min(1.0, float(np.max(overlapping_heat)))), 4
-            )
+            heatmap_peak = round(max(0.0, min(1.0, float(np.max(overlapping_heat)))), 4)
             heatmap_mean = round(
                 max(0.0, min(1.0, float(np.mean(overlapping_heat)))), 4
             )
@@ -244,7 +273,15 @@ def compute_reaction_metadata(
     has_question = ("?" in text) or any(
         text_lower.strip().startswith(q)
         for q in (
-            "why ", "how ", "what ", "where ", "who ", "when ", "is it ", "can we ", "do you "
+            "why ",
+            "how ",
+            "what ",
+            "where ",
+            "who ",
+            "when ",
+            "is it ",
+            "can we ",
+            "do you ",
         )
     )
 
@@ -292,10 +329,7 @@ def compute_reaction_metadata(
         )
     else:
         raw_energy = (
-            0.50 * rms_sigmoid
-            + 0.25 * wps_sigmoid
-            + 0.15 * cuts_norm
-            + lexical_bonus
+            0.50 * rms_sigmoid + 0.25 * wps_sigmoid + 0.15 * cuts_norm + lexical_bonus
         )
 
     silence_penalty = silence_ratio * 0.40
@@ -385,10 +419,7 @@ class ParentChildVideoChunker:
         n_segs = len(stitched_data.segments)
         for i, seg in enumerate(stitched_data.segments):
             curr_beat_segments.append(seg)
-            dur = (
-                curr_beat_segments[-1].end_second
-                - curr_beat_segments[0].start_second
-            )
+            dur = curr_beat_segments[-1].end_second - curr_beat_segments[0].start_second
             is_last = i == n_segs - 1
 
             if is_last:
@@ -399,9 +430,7 @@ class ParentChildVideoChunker:
             if dur >= self.min_beat_duration:
                 # 1. Terminal / clause punctuation
                 stripped = seg.text.strip()
-                has_punc = bool(
-                    stripped and stripped[-1] in (".", "?", "!", ";")
-                )
+                has_punc = bool(stripped and stripped[-1] in (".", "?", "!", ";"))
 
                 # 2. Silence gap >= 0.35s
                 has_silence = self._has_silence_gap(
@@ -412,9 +441,7 @@ class ParentChildVideoChunker:
                 )
 
                 # 3. Adding next segment would exceed 12.0s
-                next_dur = (
-                    next_seg.end_second - curr_beat_segments[0].start_second
-                )
+                next_dur = next_seg.end_second - curr_beat_segments[0].start_second
                 exceeds_max = next_dur > self.max_beat_duration
 
                 if has_punc or has_silence or exceeds_max:
@@ -461,9 +488,9 @@ class ParentChildVideoChunker:
 
                     # Topic-shift valley check at boundary after curr_idx
                     sim_val = sims[curr_idx]
-                    is_valley = (
-                        sim_val < (mean_sim - 0.5 * std_sim)
-                    ) or (sim_val < self.topic_shift_threshold)
+                    is_valley = (sim_val < (mean_sim - 0.5 * std_sim)) or (
+                        sim_val < self.topic_shift_threshold
+                    )
 
                     b_text = raw_beats[curr_idx]["text"].strip()
                     ends_punc = bool(b_text and b_text[-1] in (".", "?", "!"))
@@ -500,9 +527,7 @@ class ParentChildVideoChunker:
                             )
                             if 45.0 <= c_dur <= 65.0:
                                 c_text = raw_beats[c_idx]["text"].strip()
-                                c_punc = bool(
-                                    c_text and c_text[-1] in (".", "?", "!")
-                                )
+                                c_punc = bool(c_text and c_text[-1] in (".", "?", "!"))
                                 c_gap = (
                                     self._has_silence_gap(
                                         raw_beats[c_idx]["end_second"],
@@ -514,18 +539,12 @@ class ParentChildVideoChunker:
                                     else True
                                 )
                                 if c_punc or c_gap:
-                                    c_sim = (
-                                        sims[c_idx]
-                                        if c_idx < k_beats - 1
-                                        else 0.0
-                                    )
+                                    c_sim = sims[c_idx] if c_idx < k_beats - 1 else 0.0
                                     if c_sim < lowest_sim:
                                         lowest_sim = c_sim
                                         best_cand = c_idx
 
-                        cut_point = (
-                            best_cand if best_cand is not None else curr_idx
-                        )
+                        cut_point = best_cand if best_cand is not None else curr_idx
                         break
 
                     curr_idx += 1
@@ -567,9 +586,7 @@ class ParentChildVideoChunker:
             arc_end = round(arc_beat_objs[-1]["end_second"], 3)
             arc_text = " ".join(b["text"] for b in arc_beat_objs)
             arc_seg_indices = tuple(
-                seg_idx
-                for b in arc_beat_objs
-                for seg_idx in b["segment_indices"]
+                seg_idx for b in arc_beat_objs for seg_idx in b["segment_indices"]
             )
 
             arc_reaction = compute_reaction_metadata(

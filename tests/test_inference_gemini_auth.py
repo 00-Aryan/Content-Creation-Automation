@@ -3,6 +3,7 @@
 from pathlib import Path
 from typing import Any, Callable
 from unittest.mock import MagicMock, patch
+
 import pytest
 from google.genai import errors
 
@@ -21,7 +22,11 @@ def test_classify_client_error_api_key_invalid() -> None:
     """ERR-026: 400 error containing API_KEY_INVALID must classify as ErrorCategory.AUTH."""
     err = errors.ClientError(
         code=400,
-        response_json={"error": {"message": "API_KEY_INVALID: API key not valid. Please pass a valid API key."}},
+        response_json={
+            "error": {
+                "message": "API_KEY_INVALID: API key not valid. Please pass a valid API key."
+            }
+        },
     )
     classified = _classify_client_error(err)
     assert classified.category == ErrorCategory.AUTH
@@ -34,7 +39,11 @@ def test_classify_client_error_other_400() -> None:
     """Standard 400 bad request remains ErrorCategory.INVALID_REQUEST."""
     err = errors.ClientError(
         code=400,
-        response_json={"error": {"message": "INVALID_ARGUMENT: The parameter contents is malformed."}},
+        response_json={
+            "error": {
+                "message": "INVALID_ARGUMENT: The parameter contents is malformed."
+            }
+        },
     )
     classified = _classify_client_error(err)
     assert classified.category == ErrorCategory.INVALID_REQUEST
@@ -44,10 +53,14 @@ def test_classify_client_error_other_400() -> None:
 
 def test_classify_client_error_401_and_403() -> None:
     """Standard 401 and 403 classify as ErrorCategory.AUTH."""
-    err_401 = errors.ClientError(code=401, response_json={"error": {"message": "Unauthorized"}})
+    err_401 = errors.ClientError(
+        code=401, response_json={"error": {"message": "Unauthorized"}}
+    )
     assert _classify_client_error(err_401).category == ErrorCategory.AUTH
 
-    err_403 = errors.ClientError(code=403, response_json={"error": {"message": "Forbidden"}})
+    err_403 = errors.ClientError(
+        code=403, response_json={"error": {"message": "Forbidden"}}
+    )
     assert _classify_client_error(err_403).category == ErrorCategory.AUTH
 
 
@@ -57,13 +70,33 @@ def test_classify_client_error_401_and_403() -> None:
         (400, "API_KEY_INVALID: Invalid key provided", ErrorCategory.AUTH, False),
         (400, "Error: api_key_invalid detected in query", ErrorCategory.AUTH, False),
         (400, "API_KEY_INVALID_EXPIRED", ErrorCategory.AUTH, False),
-        (400, "INVALID_ARGUMENT: Bad token contents", ErrorCategory.INVALID_REQUEST, False),
-        (400, "FAILED_PRECONDITION: User region not supported", ErrorCategory.INVALID_REQUEST, False),
+        (
+            400,
+            "INVALID_ARGUMENT: Bad token contents",
+            ErrorCategory.INVALID_REQUEST,
+            False,
+        ),
+        (
+            400,
+            "FAILED_PRECONDITION: User region not supported",
+            ErrorCategory.INVALID_REQUEST,
+            False,
+        ),
         (401, "UNAUTHENTICATED: Credentials rejected", ErrorCategory.AUTH, False),
         (403, "PERMISSION_DENIED: Quota tier insufficient", ErrorCategory.AUTH, False),
-        (429, "RESOURCE_EXHAUSTED: Rate limit quota exceeded", ErrorCategory.RATE_LIMIT, True),
+        (
+            429,
+            "RESOURCE_EXHAUSTED: Rate limit quota exceeded",
+            ErrorCategory.RATE_LIMIT,
+            True,
+        ),
         (500, "INTERNAL: Internal server error", ErrorCategory.SERVER_ERROR, True),
-        (503, "UNAVAILABLE: Backend service temporarily unavailable", ErrorCategory.SERVER_ERROR, True),
+        (
+            503,
+            "UNAVAILABLE: Backend service temporarily unavailable",
+            ErrorCategory.SERVER_ERROR,
+            True,
+        ),
         (404, "NOT_FOUND: Model not found", ErrorCategory.UNKNOWN, False),
     ],
 )
@@ -119,12 +152,18 @@ def test_brief_generation_aborts_immediately_on_auth_error(tmp_path: Path) -> No
     service = BriefGenerationService()
     call_count = 0
 
-    def mock_generate_brief(item: ScoredTopicItem, prompt_registry: object, api_key: object) -> None:
+    def mock_generate_brief(
+        item: ScoredTopicItem, prompt_registry: object, api_key: object
+    ) -> None:
         nonlocal call_count
         call_count += 1
         raise errors.ClientError(
             code=400,
-            response_json={"error": {"message": "API_KEY_INVALID: API key not valid. Please pass a valid API key."}},
+            response_json={
+                "error": {
+                    "message": "API_KEY_INVALID: API key not valid. Please pass a valid API key."
+                }
+            },
         )
 
     with patch(
@@ -144,8 +183,12 @@ def test_brief_generation_aborts_immediately_on_auth_error(tmp_path: Path) -> No
 @pytest.mark.parametrize(
     "auth_exception_factory",
     [
-        lambda: errors.ClientError(code=401, response_json={"error": {"message": "Unauthorized"}}),
-        lambda: errors.ClientError(code=403, response_json={"error": {"message": "Forbidden"}}),
+        lambda: errors.ClientError(
+            code=401, response_json={"error": {"message": "Unauthorized"}}
+        ),
+        lambda: errors.ClientError(
+            code=403, response_json={"error": {"message": "Forbidden"}}
+        ),
         lambda: ValueError("Google GenAI API key not found in environment"),
         lambda: RuntimeError("API_KEY_INVALID returned by inference manager"),
     ],
@@ -172,7 +215,9 @@ def test_brief_generation_circuit_breaker_auth_variants(
     service = BriefGenerationService()
     call_count = 0
 
-    def mock_generate_brief(item: ScoredTopicItem, prompt_registry: object, api_key: object) -> None:
+    def mock_generate_brief(
+        item: ScoredTopicItem, prompt_registry: object, api_key: object
+    ) -> None:
         nonlocal call_count
         call_count += 1
         raise auth_exception_factory()
@@ -208,17 +253,28 @@ def test_brief_generation_auth_abort_zero_sleep_delay(tmp_path: Path) -> None:
 
     service = BriefGenerationService()
 
-    def mock_generate_brief(item: ScoredTopicItem, prompt_registry: object, api_key: object) -> None:
-        raise errors.ClientError(code=401, response_json={"error": {"message": "Unauthorized"}})
+    def mock_generate_brief(
+        item: ScoredTopicItem, prompt_registry: object, api_key: object
+    ) -> None:
+        raise errors.ClientError(
+            code=401, response_json={"error": {"message": "Unauthorized"}}
+        )
 
-    with patch(
-        "content_creation.application.brief_generation_service.generate_brief",
-        side_effect=mock_generate_brief,
-    ), patch("time.sleep") as mock_sleep:
+    # Patch the module-level `time` reference instead of the global time.sleep so
+    # background threads from other test modules cannot inflate the call count.
+    with (
+        patch(
+            "content_creation.application.brief_generation_service.generate_brief",
+            side_effect=mock_generate_brief,
+        ),
+        patch(
+            "content_creation.application.brief_generation_service.time"
+        ) as mock_time,
+    ):
         result = service.run(ctx, top_n=3, rate_limit_delay=5.0)
 
-    # time.sleep must NEVER be called because loop broke immediately
-    assert mock_sleep.call_count == 0
+    # The rate-limit sleep must NEVER run because the loop broke immediately
+    assert mock_time.sleep.call_count == 0
     assert len(result.failures) == 1
 
 
@@ -241,7 +297,9 @@ def test_brief_generation_continues_on_transient_error(tmp_path: Path) -> None:
     service = BriefGenerationService()
     call_count = 0
 
-    def mock_generate_brief(item: ScoredTopicItem, prompt_registry: object, api_key: object) -> None:
+    def mock_generate_brief(
+        item: ScoredTopicItem, prompt_registry: object, api_key: object
+    ) -> None:
         nonlocal call_count
         call_count += 1
         raise ValueError(f"Temporary parsing glitch for {item.id}")
@@ -250,14 +308,16 @@ def test_brief_generation_continues_on_transient_error(tmp_path: Path) -> None:
         "content_creation.application.brief_generation_service.generate_brief",
         side_effect=mock_generate_brief,
     ):
-        result = service.run(ctx, top_n=2, rate_limit_delay=0.0)
+        result = service.run(ctx, top_n=2, rate_limit_delay=0.0, deduplicate=False)
 
     # Must process both items since this is not an auth circuit breaker condition
     assert call_count == 2
     assert len(result.failures) == 2
 
 
-def test_brief_generation_topic_id_mismatch_records_failure_and_continues(tmp_path: Path) -> None:
+def test_brief_generation_topic_id_mismatch_records_failure_and_continues(
+    tmp_path: Path,
+) -> None:
     """Stage 3 Contract: Verify generated brief topic_id mismatch is recorded as failure and loop continues."""
     ctx = ApplicationContext.create(tmp_path)
     for i in range(1, 3):
@@ -275,7 +335,9 @@ def test_brief_generation_topic_id_mismatch_records_failure_and_continues(tmp_pa
 
     service = BriefGenerationService()
 
-    def mock_generate_brief(item: ScoredTopicItem, prompt_registry: object, api_key: object) -> Brief:
+    def mock_generate_brief(
+        item: ScoredTopicItem, prompt_registry: object, api_key: object
+    ) -> Brief:
         return Brief(
             topic_id="completely-different-id",
             why_it_matters="Explanation",
@@ -293,20 +355,26 @@ def test_brief_generation_topic_id_mismatch_records_failure_and_continues(tmp_pa
         "content_creation.application.brief_generation_service.generate_brief",
         side_effect=mock_generate_brief,
     ):
-        result = service.run(ctx, top_n=2, rate_limit_delay=0.0)
+        result = service.run(ctx, top_n=2, rate_limit_delay=0.0, deduplicate=False)
 
     # Both items had topic_id mismatch; both recorded as failures
     assert len(result.failures) == 2
     assert result.generated_count == 0
-    assert "mismatch: expected topic-mismatch-1, got completely-different-id" in result.failures[0].error
+    assert (
+        "mismatch: expected topic-mismatch-1, got completely-different-id"
+        in result.failures[0].error
+    )
 
 
-
-def test_classify_client_error_api_key_invalid() -> None:
+def test_classify_client_error_api_key_invalid() -> None:  # type: ignore[no-redef]
     """REL-001: 400 error containing API_KEY_INVALID must classify as ErrorCategory.AUTH."""
     err = errors.ClientError(
         code=400,
-        response_json={"error": {"message": "API_KEY_INVALID: API key not valid. Please pass a valid API key."}},
+        response_json={
+            "error": {
+                "message": "API_KEY_INVALID: API key not valid. Please pass a valid API key."
+            }
+        },
     )
     classified = _classify_client_error(err)
     assert classified.category == ErrorCategory.AUTH
@@ -315,11 +383,15 @@ def test_classify_client_error_api_key_invalid() -> None:
     assert "Invalid Gemini API key" in classified.message
 
 
-def test_classify_client_error_other_400() -> None:
+def test_classify_client_error_other_400() -> None:  # type: ignore[no-redef]
     """Standard 400 bad request remains ErrorCategory.INVALID_REQUEST."""
     err = errors.ClientError(
         code=400,
-        response_json={"error": {"message": "INVALID_ARGUMENT: The parameter contents is malformed."}},
+        response_json={
+            "error": {
+                "message": "INVALID_ARGUMENT: The parameter contents is malformed."
+            }
+        },
     )
     classified = _classify_client_error(err)
     assert classified.category == ErrorCategory.INVALID_REQUEST
@@ -327,16 +399,20 @@ def test_classify_client_error_other_400() -> None:
     assert classified.retryable is False
 
 
-def test_classify_client_error_401_and_403() -> None:
+def test_classify_client_error_401_and_403() -> None:  # type: ignore[no-redef]
     """Standard 401 and 403 classify as ErrorCategory.AUTH."""
-    err_401 = errors.ClientError(code=401, response_json={"error": {"message": "Unauthorized"}})
+    err_401 = errors.ClientError(
+        code=401, response_json={"error": {"message": "Unauthorized"}}
+    )
     assert _classify_client_error(err_401).category == ErrorCategory.AUTH
 
-    err_403 = errors.ClientError(code=403, response_json={"error": {"message": "Forbidden"}})
+    err_403 = errors.ClientError(
+        code=403, response_json={"error": {"message": "Forbidden"}}
+    )
     assert _classify_client_error(err_403).category == ErrorCategory.AUTH
 
 
-def test_brief_generation_aborts_immediately_on_auth_error(tmp_path: Path) -> None:
+def test_brief_generation_aborts_immediately_on_auth_error(tmp_path: Path) -> None:  # type: ignore[no-redef]
     """REL-001: BriefGenerationService aborts batch loop immediately on non-retryable auth error."""
     # Setup test context with 3 scored topics
     ctx = ApplicationContext.create(tmp_path)
@@ -359,12 +435,18 @@ def test_brief_generation_aborts_immediately_on_auth_error(tmp_path: Path) -> No
 
     call_count = 0
 
-    def mock_generate_brief(item: ScoredTopicItem, prompt_registry: object, api_key: object) -> None:
+    def mock_generate_brief(
+        item: ScoredTopicItem, prompt_registry: object, api_key: object
+    ) -> None:
         nonlocal call_count
         call_count += 1
         raise errors.ClientError(
             code=400,
-            response_json={"error": {"message": "API_KEY_INVALID: API key not valid. Please pass a valid API key."}},
+            response_json={
+                "error": {
+                    "message": "API_KEY_INVALID: API key not valid. Please pass a valid API key."
+                }
+            },
         )
 
     with patch(
@@ -381,7 +463,7 @@ def test_brief_generation_aborts_immediately_on_auth_error(tmp_path: Path) -> No
     assert "API_KEY_INVALID" in result.failures[0].error
 
 
-def test_brief_generation_continues_on_transient_error(tmp_path: Path) -> None:
+def test_brief_generation_continues_on_transient_error(tmp_path: Path) -> None:  # type: ignore[no-redef]
     """Verify BriefGenerationService continues across items when encountering transient/standard errors."""
     ctx = ApplicationContext.create(tmp_path)
     for i in range(1, 3):
@@ -400,7 +482,9 @@ def test_brief_generation_continues_on_transient_error(tmp_path: Path) -> None:
     service = BriefGenerationService()
     call_count = 0
 
-    def mock_generate_brief(item: ScoredTopicItem, prompt_registry: object, api_key: object) -> None:
+    def mock_generate_brief(
+        item: ScoredTopicItem, prompt_registry: object, api_key: object
+    ) -> None:
         nonlocal call_count
         call_count += 1
         raise ValueError(f"Temporary parsing glitch for {item.id}")
@@ -409,9 +493,8 @@ def test_brief_generation_continues_on_transient_error(tmp_path: Path) -> None:
         "content_creation.application.brief_generation_service.generate_brief",
         side_effect=mock_generate_brief,
     ):
-        result = service.run(ctx, top_n=2, rate_limit_delay=0.0)
+        result = service.run(ctx, top_n=2, rate_limit_delay=0.0, deduplicate=False)
 
     # Must process both items since this is not an auth circuit breaker condition
     assert call_count == 2
     assert len(result.failures) == 2
-

@@ -4,12 +4,18 @@ import hashlib
 import logging
 from typing import List, Optional
 
-from content_creation.contracts.evidence import EvidenceBundleContract, EvidenceItemContract
+from content_creation.contracts.evidence import (
+    EvidenceBundleContract,
+    EvidenceItemContract,
+)
 from content_creation.contracts.topic import TopicItemContract
 from content_creation.research.arxiv_client import ArXivClient
 from content_creation.research.extractor import ArticleExtractor
 from content_creation.research.query_expansion import QueryExpander
-from content_creation.research.search_adapter import DuckDuckGoSearchAdapter, SearchAdapterPort
+from content_creation.research.search_adapter import (
+    DuckDuckGoSearchAdapter,
+    SearchAdapterPort,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -22,7 +28,7 @@ def _make_evidence_id(prefix: str, content: str) -> str:
 
 class ResearchEngine:
     """Stage 1.5 Research & Query Expansion engine.
-    
+
     Enriches candidate topics and short teaser items by gathering primary source text,
     arXiv metadata, and multi-angle search evidence into an EvidenceBundle.
     """
@@ -45,7 +51,7 @@ class ResearchEngine:
         max_search_results_per_angle: int = 2,
     ) -> EvidenceBundleContract:
         """Enrich candidate topic into an EvidenceBundle.
-        
+
         Handles network and offline failures gracefully without raising exceptions.
         """
         evidence_items: List[EvidenceItemContract] = []
@@ -68,7 +74,12 @@ class ResearchEngine:
                     snippet=base_text,
                     angle_tag="background",
                     confidence_score=1.0,
-                    metadata={"source": topic.source, "category": getattr(topic.category, "value", str(topic.category))},
+                    metadata={
+                        "source": topic.source,
+                        "category": getattr(
+                            topic.category, "value", str(topic.category)
+                        ),
+                    },
                 )
             )
 
@@ -103,12 +114,18 @@ class ResearchEngine:
                         )
                     )
                     is_enriched = True
-                    enrichment_notes_parts.append(f"arXiv metadata enriched ({arxiv_meta.arxiv_id})")
+                    enrichment_notes_parts.append(
+                        f"arXiv metadata enriched ({arxiv_meta.arxiv_id})"
+                    )
             except Exception as e:
                 logger.debug("arXiv lookup exception for %s: %s", topic.id, e)
 
         # 3. Full article text extraction (for non-arXiv or when arXiv returned nothing)
-        if not arxiv_meta and topic.url and (topic.url.startswith("http://") or topic.url.startswith("https://")):
+        if (
+            not arxiv_meta
+            and topic.url
+            and (topic.url.startswith("http://") or topic.url.startswith("https://"))
+        ):
             try:
                 extracted = self.extractor.extract_from_url(topic.url)
                 if extracted and len(extracted.text) > len(base_text):
@@ -118,7 +135,9 @@ class ResearchEngine:
                             source_type="primary_article",
                             url=extracted.url,
                             title=extracted.title or topic.title,
-                            snippet=extracted.text[:8000],  # Keep reasonable snippet bound
+                            snippet=extracted.text[
+                                :8000
+                            ],  # Keep reasonable snippet bound
                             angle_tag="primary_source",
                             confidence_score=0.95,
                         )
@@ -138,12 +157,16 @@ class ResearchEngine:
 
             for angle_tag, query_str in expanded_queries.items():
                 queries_used.append(query_str)
-                hits = self.search_adapter.search(query_str, max_results=max_search_results_per_angle)
+                hits = self.search_adapter.search(
+                    query_str, max_results=max_search_results_per_angle
+                )
                 for hit in hits:
                     if hit.snippet and hit.snippet.strip():
                         evidence_items.append(
                             EvidenceItemContract(
-                                evidence_id=_make_evidence_id("search", hit.url or hit.snippet),
+                                evidence_id=_make_evidence_id(
+                                    "search", hit.url or hit.snippet
+                                ),
                                 source_type="web_search",
                                 url=hit.url,
                                 title=hit.title,
@@ -154,11 +177,17 @@ class ResearchEngine:
                         )
                         is_enriched = True
             if queries_used:
-                enrichment_notes_parts.append(f"Expanded {len(queries_used)} research queries")
+                enrichment_notes_parts.append(
+                    f"Expanded {len(queries_used)} research queries"
+                )
         except Exception as e:
             logger.debug("Search query expansion exception for %s: %s", topic.id, e)
 
-        notes = "; ".join(enrichment_notes_parts) if enrichment_notes_parts else "Default fallback context preserved"
+        notes = (
+            "; ".join(enrichment_notes_parts)
+            if enrichment_notes_parts
+            else "Default fallback context preserved"
+        )
 
         return EvidenceBundleContract(
             topic_id=topic.id,
@@ -175,7 +204,7 @@ class ResearchEngine:
         bundle: EvidenceBundleContract,
     ) -> TopicItemContract:
         """Enrich a thin RSS/teaser topic (< 100 characters) using gathered EvidenceBundle items.
-        
+
         Preserves immutability of the original topic by emitting a new TopicItemContract instance.
         """
         # If topic already has sufficient text (>= 150 chars), return as is
@@ -191,7 +220,11 @@ class ResearchEngine:
 
         # If primary source snippet found and richer than current raw_text, enrich
         if len(best_snippet) > len(topic.raw_text or "") and len(best_snippet) >= 50:
-            new_excerpt = topic.excerpt if (topic.excerpt and topic.excerpt != "unknown") else best_snippet[:200]
+            new_excerpt = (
+                topic.excerpt
+                if (topic.excerpt and topic.excerpt != "unknown")
+                else best_snippet[:200]
+            )
             return TopicItemContract(
                 contract_version=topic.contract_version,
                 created_at=topic.created_at,

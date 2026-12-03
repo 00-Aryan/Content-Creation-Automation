@@ -28,7 +28,7 @@ class SQLiteMetricRepository(MetricRepository):
         self._db_path = str(db_path) if db_path is not None else str(get_db_path())
         self._local = threading.local()
         self._lock = threading.Lock()
-        self._all_conns = []
+        self._all_conns: List[sqlite3.Connection] = []
         self._init_schema()
 
     def _get_conn(self) -> sqlite3.Connection:
@@ -93,7 +93,7 @@ class SQLiteMetricRepository(MetricRepository):
                 dimensions_json,
             ) = row
 
-        dimensions = {}
+        dimensions: Dict[str, Any] = {}
         try:
             dimensions = json.loads(dimensions_json) if dimensions_json else {}
         except (json.JSONDecodeError, TypeError):
@@ -140,9 +140,7 @@ class SQLiteMetricRepository(MetricRepository):
     def get_metric(self, metric_id: UUID) -> Optional[MetricRecord]:
         """Retrieve a single metric by ID."""
         conn = self._get_conn()
-        cursor = conn.execute(
-            "SELECT * FROM metrics WHERE id = ?", (str(metric_id),)
-        )
+        cursor = conn.execute("SELECT * FROM metrics WHERE id = ?", (str(metric_id),))
         row = cursor.fetchone()
         return self._row_to_record(row) if row else None
 
@@ -191,7 +189,8 @@ class SQLiteMetricRepository(MetricRepository):
 
         if dimensions:
             records = [
-                r for r in records
+                r
+                for r in records
                 if all(r.dimensions.get(k) == v for k, v in dimensions.items())
             ]
 
@@ -235,11 +234,15 @@ class SQLiteMetricRepository(MetricRepository):
 
         if dimensions and result is not None and agg_func != "count":
             records = self.query_metrics(
-                metric_name=metric_name, start=start, end=end,
-                entity_type=entity_type, limit=10000,
+                metric_name=metric_name,
+                start=start,
+                end=end,
+                entity_type=entity_type,
+                limit=10000,
             )
             filtered = [
-                r for r in records
+                r
+                for r in records
                 if all(r.dimensions.get(k) == v for k, v in dimensions.items())
             ]
             if not filtered:
@@ -267,7 +270,10 @@ class SQLiteMetricRepository(MetricRepository):
     ) -> Dict[str, float]:
         """Aggregate metrics grouped by a dimension key."""
         records = self.query_metrics(
-            metric_name=metric_name, start=start, end=end, limit=10000,
+            metric_name=metric_name,
+            start=start,
+            end=end,
+            limit=10000,
         )
 
         groups: Dict[str, List[float]] = {}
@@ -330,5 +336,7 @@ class SQLiteMetricRepository(MetricRepository):
         conn.commit()
         deleted = cursor.rowcount
         if deleted > 0:
-            logger.info("Deleted %d expired metrics before %s", deleted, before.isoformat())
+            logger.info(
+                "Deleted %d expired metrics before %s", deleted, before.isoformat()
+            )
         return deleted

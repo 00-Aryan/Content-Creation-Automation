@@ -69,25 +69,33 @@ class KPICatalog:
     # ── Workflow KPIs ──────────────────────────────────────────────
 
     def briefs_generated(
-        self, start: Optional[datetime] = None, end: Optional[datetime] = None,
+        self,
+        start: Optional[datetime] = None,
+        end: Optional[datetime] = None,
     ) -> KPIResult:
         value = self._count("briefs_generated_total", start, end)
         return KPIResult(name="briefs_generated", value=value, unit="count")
 
     def storyboards_generated(
-        self, start: Optional[datetime] = None, end: Optional[datetime] = None,
+        self,
+        start: Optional[datetime] = None,
+        end: Optional[datetime] = None,
     ) -> KPIResult:
         value = self._count("storyboards_generated_total", start, end)
         return KPIResult(name="storyboards_generated", value=value, unit="count")
 
     def assets_generated(
-        self, start: Optional[datetime] = None, end: Optional[datetime] = None,
+        self,
+        start: Optional[datetime] = None,
+        end: Optional[datetime] = None,
     ) -> KPIResult:
         value = self._count("assets_generated_total", start, end)
         return KPIResult(name="assets_generated", value=value, unit="count")
 
     def approval_rate(
-        self, start: Optional[datetime] = None, end: Optional[datetime] = None,
+        self,
+        start: Optional[datetime] = None,
+        end: Optional[datetime] = None,
     ) -> KPIResult:
         approved = (
             self._count("briefs_approved_total", start, end)
@@ -109,7 +117,9 @@ class KPICatalog:
         )
 
     def rejection_rate(
-        self, start: Optional[datetime] = None, end: Optional[datetime] = None,
+        self,
+        start: Optional[datetime] = None,
+        end: Optional[datetime] = None,
     ) -> KPIResult:
         approved = (
             self._count("briefs_approved_total", start, end)
@@ -133,25 +143,33 @@ class KPICatalog:
     # ── Job KPIs ───────────────────────────────────────────────────
 
     def jobs_started(
-        self, start: Optional[datetime] = None, end: Optional[datetime] = None,
+        self,
+        start: Optional[datetime] = None,
+        end: Optional[datetime] = None,
     ) -> KPIResult:
         value = self._count("jobs_started_total", start, end)
         return KPIResult(name="jobs_started", value=value, unit="count")
 
     def jobs_completed(
-        self, start: Optional[datetime] = None, end: Optional[datetime] = None,
+        self,
+        start: Optional[datetime] = None,
+        end: Optional[datetime] = None,
     ) -> KPIResult:
         value = self._count("jobs_completed_total", start, end)
         return KPIResult(name="jobs_completed", value=value, unit="count")
 
     def jobs_failed(
-        self, start: Optional[datetime] = None, end: Optional[datetime] = None,
+        self,
+        start: Optional[datetime] = None,
+        end: Optional[datetime] = None,
     ) -> KPIResult:
         value = self._count("jobs_failed_total", start, end)
         return KPIResult(name="jobs_failed", value=value, unit="count")
 
     def job_success_rate(
-        self, start: Optional[datetime] = None, end: Optional[datetime] = None,
+        self,
+        start: Optional[datetime] = None,
+        end: Optional[datetime] = None,
     ) -> KPIResult:
         completed = self._count("jobs_completed_total", start, end)
         failed = self._count("jobs_failed_total", start, end)
@@ -165,16 +183,23 @@ class KPICatalog:
         )
 
     def job_retries(
-        self, start: Optional[datetime] = None, end: Optional[datetime] = None,
+        self,
+        start: Optional[datetime] = None,
+        end: Optional[datetime] = None,
     ) -> KPIResult:
         value = self._count("jobs_retried_total", start, end)
         return KPIResult(name="job_retries", value=value, unit="count")
 
     def average_job_runtime(
-        self, start: Optional[datetime] = None, end: Optional[datetime] = None,
+        self,
+        start: Optional[datetime] = None,
+        end: Optional[datetime] = None,
     ) -> KPIResult:
         value = self._repository.aggregate_metrics(
-            "job_duration_seconds", "avg", start=start, end=end,
+            "job_duration_seconds",
+            "avg",
+            start=start,
+            end=end,
         )
         return KPIResult(
             name="average_job_runtime",
@@ -185,19 +210,25 @@ class KPICatalog:
     # ── System KPIs ────────────────────────────────────────────────
 
     def lock_contentions(
-        self, start: Optional[datetime] = None, end: Optional[datetime] = None,
+        self,
+        start: Optional[datetime] = None,
+        end: Optional[datetime] = None,
     ) -> KPIResult:
         value = self._count("locks_expired_total", start, end)
         return KPIResult(name="lock_contentions", value=value, unit="count")
 
     def zombie_recoveries(
-        self, start: Optional[datetime] = None, end: Optional[datetime] = None,
+        self,
+        start: Optional[datetime] = None,
+        end: Optional[datetime] = None,
     ) -> KPIResult:
         value = self._count("zombie_jobs_recovered_total", start, end)
         return KPIResult(name="zombie_recoveries", value=value, unit="count")
 
     def stale_lock_expirations(
-        self, start: Optional[datetime] = None, end: Optional[datetime] = None,
+        self,
+        start: Optional[datetime] = None,
+        end: Optional[datetime] = None,
     ) -> KPIResult:
         value = self._count("stale_locks_expired_total", start, end)
         return KPIResult(name="stale_lock_expirations", value=value, unit="count")
@@ -205,19 +236,25 @@ class KPICatalog:
     # ── Pipeline KPIs ──────────────────────────────────────────────
 
     def pipelines_completed(
-        self, start: Optional[datetime] = None, end: Optional[datetime] = None,
+        self,
+        start: Optional[datetime] = None,
+        end: Optional[datetime] = None,
     ) -> KPIResult:
         value = self._count("pipelines_completed_total", start, end)
         return KPIResult(name="pipelines_completed", value=value, unit="count")
 
     def pipelines_failed(
-        self, start: Optional[datetime] = None, end: Optional[datetime] = None,
+        self,
+        start: Optional[datetime] = None,
+        end: Optional[datetime] = None,
     ) -> KPIResult:
         value = self._count("pipelines_failed_total", start, end)
         return KPIResult(name="pipelines_failed", value=value, unit="count")
 
     def pipeline_success_rate(
-        self, start: Optional[datetime] = None, end: Optional[datetime] = None,
+        self,
+        start: Optional[datetime] = None,
+        end: Optional[datetime] = None,
     ) -> KPIResult:
         completed = self._count("pipelines_completed_total", start, end)
         failed = self._count("pipelines_failed_total", start, end)
@@ -240,6 +277,9 @@ class KPICatalog:
     ) -> int:
         """Count metrics by name in a time range."""
         result = self._repository.aggregate_metrics(
-            metric_name, "count", start=start, end=end,
+            metric_name,
+            "count",
+            start=start,
+            end=end,
         )
         return int(result) if result is not None else 0

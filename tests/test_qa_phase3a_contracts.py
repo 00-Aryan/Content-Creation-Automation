@@ -9,22 +9,27 @@ Covers:
 - Out-of-Scope Upstream Defects: ContentIntelligenceService leaked loop variable priority sorting (ERR-038, xfail).
 """
 
-from datetime import datetime, timezone
 import json
 import os
-from pathlib import Path
 import subprocess
 import sys
 import threading
+from datetime import datetime, timezone
+from pathlib import Path
 from typing import Any, Callable, Dict, List, Optional
 from unittest.mock import MagicMock, patch
 
 import pytest
 from pydantic import ValidationError
 
-from content_creation.inputs.base import InputMetadata
 import content_creation.inputs.registry as input_reg
-from content_creation.tracks.base import ProductionTopic, TopicQueueStatus, TrackMetadata
+import content_creation.tracks.registry as track_reg
+from content_creation.inputs.base import InputMetadata
+from content_creation.tracks.base import (
+    ProductionTopic,
+    TopicQueueStatus,
+    TrackMetadata,
+)
 from content_creation.tracks.education.models import (
     DirectorCueSheet,
     DirectorScene,
@@ -35,29 +40,33 @@ from content_creation.tracks.education.models import (
 )
 from content_creation.tracks.education.plugin import EducationTrackPlugin
 from content_creation.tracks.queue import ProductionQueueManager
-import content_creation.tracks.registry as track_reg
-
 
 # ============================================================================
 # 1. Boundary Value Analysis (BVA) & Schema Invariants
 # ============================================================================
 
+
 class TestPhase3ABoundaryValueAnalysis:
     """Covers Boundary Value Analysis for WriterOutput, DirectorCueSheet, and ManualInputAdapter."""
 
-    @pytest.mark.parametrize("duration,is_valid", [
-        (-1, False),
-        (0, False),
-        (24, False),
-        (25, True),
-        (35, True),
-        (45, True),
-        (55, True),
-        (75, True),
-        (76, False),
-        (100, False),
-    ])
-    def test_writer_output_duration_boundaries(self, duration: int, is_valid: bool) -> None:
+    @pytest.mark.parametrize(
+        "duration,is_valid",
+        [
+            (-1, False),
+            (0, False),
+            (24, False),
+            (25, True),
+            (35, True),
+            (45, True),
+            (55, True),
+            (75, True),
+            (76, False),
+            (100, False),
+        ],
+    )
+    def test_writer_output_duration_boundaries(
+        self, duration: int, is_valid: bool
+    ) -> None:
         """Covers BVA on WriterOutput estimated_duration_sec bounds (target: 35-55s, allowed: 25-75s)."""
         valid_kwargs = {
             "hook_spoken": "Opening hook line.",
@@ -115,14 +124,19 @@ class TestPhase3ABoundaryValueAnalysis:
         )
         assert len(cue_sheet.scenes) == 1
 
-    @pytest.mark.parametrize("scene_number,is_valid", [
-        (-2, False),
-        (-1, False),
-        (0, False),
-        (1, True),
-        (5, True),
-    ])
-    def test_director_scene_number_boundaries(self, scene_number: int, is_valid: bool) -> None:
+    @pytest.mark.parametrize(
+        "scene_number,is_valid",
+        [
+            (-2, False),
+            (-1, False),
+            (0, False),
+            (1, True),
+            (5, True),
+        ],
+    )
+    def test_director_scene_number_boundaries(
+        self, scene_number: int, is_valid: bool
+    ) -> None:
         """Covers BVA on DirectorScene scene_number (ge=1)."""
         valid_kwargs = {
             "scene_number": scene_number,
@@ -138,12 +152,18 @@ class TestPhase3ABoundaryValueAnalysis:
             with pytest.raises(ValidationError):
                 DirectorScene(**valid_kwargs)
 
-    @pytest.mark.parametrize("hook_input,expected_output", [
-        ("   TWO WORDS   ", "TWO WORDS"),
-        ("FLASH ATTENTION SPEEDUP SECRETS", "FLASH ATTENTION SPEEDUP SECRETS"),
-        ("  ONE  ", "ONE"),
-        ("ONE TWO THREE FOUR FIVE SIX SEVEN EIGHT NINE", "ONE TWO THREE FOUR FIVE SIX SEVEN EIGHT NINE"),
-    ])
+    @pytest.mark.parametrize(
+        "hook_input,expected_output",
+        [
+            ("   TWO WORDS   ", "TWO WORDS"),
+            ("FLASH ATTENTION SPEEDUP SECRETS", "FLASH ATTENTION SPEEDUP SECRETS"),
+            ("  ONE  ", "ONE"),
+            (
+                "ONE TWO THREE FOUR FIVE SIX SEVEN EIGHT NINE",
+                "ONE TWO THREE FOUR FIVE SIX SEVEN EIGHT NINE",
+            ),
+        ],
+    )
     def test_director_visual_hook_overlay_whitespace_and_length(
         self, hook_input: str, expected_output: str
     ) -> None:
@@ -163,33 +183,47 @@ class TestPhase3ABoundaryValueAnalysis:
         )
         assert cue.visual_hook_overlay == expected_output
 
-    @pytest.mark.parametrize("title,expect_error", [
-        ("", True),
-        ("   ", True),
-        ("\t\n", True),
-        ("A", False),
-        ("Attention Is All You Need", False),
-    ])
-    def test_manual_input_adapter_title_boundaries(self, title: str, expect_error: bool) -> None:
+    @pytest.mark.parametrize(
+        "title,expect_error",
+        [
+            ("", True),
+            ("   ", True),
+            ("\t\n", True),
+            ("A", False),
+            ("Attention Is All You Need", False),
+        ],
+    )
+    def test_manual_input_adapter_title_boundaries(
+        self, title: str, expect_error: bool
+    ) -> None:
         """Covers BVA on ManualInputAdapter title validation."""
         from content_creation.inputs.manual import ManualInputAdapter
 
         adapter = ManualInputAdapter()
         if expect_error:
             with pytest.raises(ValueError, match="title cannot be empty"):
-                adapter.normalize_to_topic(title=title, raw_context="Valid context notes")
+                adapter.normalize_to_topic(
+                    title=title, raw_context="Valid context notes"
+                )
         else:
-            topic = adapter.normalize_to_topic(title=title, raw_context="Valid context notes")
+            topic = adapter.normalize_to_topic(
+                title=title, raw_context="Valid context notes"
+            )
             assert topic.title == title.strip()
 
-    @pytest.mark.parametrize("context,expect_error", [
-        ("", True),
-        ("   ", True),
-        ("\r\n\t", True),
-        ("C", False),
-        ("Paper context and notes on rotary embeddings.", False),
-    ])
-    def test_manual_input_adapter_context_boundaries(self, context: str, expect_error: bool) -> None:
+    @pytest.mark.parametrize(
+        "context,expect_error",
+        [
+            ("", True),
+            ("   ", True),
+            ("\r\n\t", True),
+            ("C", False),
+            ("Paper context and notes on rotary embeddings.", False),
+        ],
+    )
+    def test_manual_input_adapter_context_boundaries(
+        self, context: str, expect_error: bool
+    ) -> None:
         """Covers BVA on ManualInputAdapter raw context validation."""
         from content_creation.inputs.manual import ManualInputAdapter
 
@@ -207,12 +241,14 @@ class TestPhase3ABoundaryValueAnalysis:
 
         adapter = ManualInputAdapter()
         oversized = "Technical benchmark note. " * 2000  # ~52,000 characters
-        topic = adapter.normalize_to_topic(title="Big Context Paper", raw_context=oversized)
+        topic = adapter.normalize_to_topic(
+            title="Big Context Paper", raw_context=oversized
+        )
         assert len(topic.raw_context) == len(oversized.strip())
         assert topic.title == "Big Context Paper"
 
     def test_writer_output_carousel_cta_guard(self) -> None:
-        """Covers WriterOutput validate_cta_format with forbidden carousel copy."""
+        """Covers WriterOutput validate_cta_format sanitizing forbidden carousel copy."""
         output = WriterOutput(
             hook_spoken="Hook line.",
             body_spoken="Body line.",
@@ -222,7 +258,8 @@ class TestPhase3ABoundaryValueAnalysis:
             word_count=50,
             key_takeaway="Takeaway.",
         )
-        assert "Swipe left" in output.call_to_action
+        assert "Swipe left" not in output.call_to_action
+        assert output.call_to_action == "Save this video for later."
 
     def test_manual_input_adapter_pinned_kwarg(self) -> None:
         """Covers ManualInputAdapter pinned=True parameter yielding pinned ProductionTopic."""
@@ -238,10 +275,10 @@ class TestPhase3ABoundaryValueAnalysis:
         assert topic.status == "pinned"
 
 
-
 # ============================================================================
 # 2. State Transitions & Gate Isolation
 # ============================================================================
+
 
 class TestPhase3AStateTransitionsAndGates:
     """Covers ProductionTopic lifecycle, idempotent pin/unpin, and creative chain gate enforcement."""
@@ -285,10 +322,16 @@ class TestPhase3AStateTransitionsAndGates:
         assert topic.status == "draft"
         assert topic.pinned_at is None
 
-    @pytest.mark.parametrize("status", ["draft", "pinned", "in_progress", "completed", "rejected"])
-    def test_production_topic_custom_lifecycle_statuses(self, status: TopicQueueStatus) -> None:
+    @pytest.mark.parametrize(
+        "status", ["draft", "pinned", "in_progress", "completed", "rejected"]
+    )
+    def test_production_topic_custom_lifecycle_statuses(
+        self, status: TopicQueueStatus
+    ) -> None:
         """Verifies all valid TopicQueueStatus literals are accepted."""
-        topic = ProductionTopic(title="Topic Status Test", raw_context="Context", status=status)
+        topic = ProductionTopic(
+            title="Topic Status Test", raw_context="Context", status=status
+        )
         assert topic.status == status
 
     def test_production_topic_invalid_status_rejected(self) -> None:
@@ -296,8 +339,12 @@ class TestPhase3AStateTransitionsAndGates:
         with pytest.raises(ValidationError):
             ProductionTopic(title="Invalid Status Test", raw_context="Context", status="archived")  # type: ignore[arg-type]
 
-    @pytest.mark.parametrize("unpinned_status", ["draft", "in_progress", "completed", "rejected"])
-    def test_creative_chain_strictly_rejects_unpinned_topics(self, unpinned_status: TopicQueueStatus) -> None:
+    @pytest.mark.parametrize(
+        "unpinned_status", ["draft", "in_progress", "completed", "rejected"]
+    )
+    def test_creative_chain_strictly_rejects_unpinned_topics(
+        self, unpinned_status: TopicQueueStatus
+    ) -> None:
         """Covers Item 2 Gate: EducationTrackPlugin strictly rejects unpinned topics before chain execution."""
         plugin = EducationTrackPlugin()
         topic = ProductionTopic(
@@ -325,16 +372,36 @@ class TestPhase3AStateTransitionsAndGates:
         assert isinstance(writer, WriterOutput)
         assert isinstance(director, DirectorCueSheet)
 
-    @pytest.mark.parametrize("track_id,title,dt,expected_label", [
-        ("education", "Diffusion Models", datetime(2026, 11, 22, 10, 0, 0, tzinfo=timezone.utc), "[Education] Diffusion Models (2026-11-22)"),
-        ("gaming", "Elden Ring Boss Run", datetime(2026, 12, 1, 15, 30, 0, tzinfo=timezone.utc), "[Gaming] Elden Ring Boss Run (2026-12-01)"),
-        ("finance", "Options Greeks Explained", datetime(2025, 5, 10, tzinfo=timezone.utc), "[Finance] Options Greeks Explained (2025-05-10)"),
-    ])
+    @pytest.mark.parametrize(
+        "track_id,title,dt,expected_label",
+        [
+            (
+                "education",
+                "Diffusion Models",
+                datetime(2026, 11, 22, 10, 0, 0, tzinfo=timezone.utc),
+                "[Education] Diffusion Models (2026-11-22)",
+            ),
+            (
+                "gaming",
+                "Elden Ring Boss Run",
+                datetime(2026, 12, 1, 15, 30, 0, tzinfo=timezone.utc),
+                "[Gaming] Elden Ring Boss Run (2026-12-01)",
+            ),
+            (
+                "finance",
+                "Options Greeks Explained",
+                datetime(2025, 5, 10, tzinfo=timezone.utc),
+                "[Finance] Options Greeks Explained (2025-05-10)",
+            ),
+        ],
+    )
     def test_production_topic_display_label_isolation(
         self, track_id: str, title: str, dt: datetime, expected_label: str
     ) -> None:
         """Verifies human-readable [Track] Title (Date) display string formatting."""
-        topic = ProductionTopic(track_id=track_id, title=title, raw_context="Context", created_at=dt)
+        topic = ProductionTopic(
+            track_id=track_id, title=title, raw_context="Context", created_at=dt
+        )
         assert topic.display_label == expected_label
 
     def test_production_topic_display_label_strictly_masks_uuid(self) -> None:
@@ -348,15 +415,19 @@ class TestPhase3AStateTransitionsAndGates:
 # 3. Negative & Corrupt Input Resilience
 # ============================================================================
 
+
 class TestPhase3ANegativeAndCorruptInputResilience:
     """Covers resilience against corrupt LLM JSON, malformed configs, and invalid input parameters."""
 
-    @pytest.mark.parametrize("raw_input,expected_dict", [
-        ('```json\n{"pain_point": "Latency"}\n```', {"pain_point": "Latency"}),
-        ('```\n{"pain_point": "Latency"}\n```', {"pain_point": "Latency"}),
-        ('  {"pain_point": "Latency"}  ', {"pain_point": "Latency"}),
-        ('```json\n{"key": "value"}\n```\n', {"key": "value"}),
-    ])
+    @pytest.mark.parametrize(
+        "raw_input,expected_dict",
+        [
+            ('```json\n{"pain_point": "Latency"}\n```', {"pain_point": "Latency"}),
+            ('```\n{"pain_point": "Latency"}\n```', {"pain_point": "Latency"}),
+            ('  {"pain_point": "Latency"}  ', {"pain_point": "Latency"}),
+            ('```json\n{"key": "value"}\n```\n', {"key": "value"}),
+        ],
+    )
     def test_extract_json_markdown_fences_and_clean_json(
         self, raw_input: str, expected_dict: Dict[str, Any]
     ) -> None:
@@ -365,12 +436,15 @@ class TestPhase3ANegativeAndCorruptInputResilience:
         extracted = plugin._extract_json(raw_input)
         assert extracted == expected_dict
 
-    @pytest.mark.parametrize("non_dict_json", [
-        "[1, 2, 3]",
-        '"just a string"',
-        "12345",
-        "true",
-    ])
+    @pytest.mark.parametrize(
+        "non_dict_json",
+        [
+            "[1, 2, 3]",
+            '"just a string"',
+            "12345",
+            "true",
+        ],
+    )
     def test_extract_json_non_dict_fallback(self, non_dict_json: str) -> None:
         """Covers EducationTrackPlugin._extract_json returning empty dict for valid non-dict JSON."""
         plugin = EducationTrackPlugin()
@@ -386,7 +460,9 @@ class TestPhase3ANegativeAndCorruptInputResilience:
     def test_creative_chain_llm_runner_corrupt_json_fails(self) -> None:
         """Verifies that an injected LLM runner returning corrupt JSON raises JSONDecodeError."""
         plugin = EducationTrackPlugin()
-        topic = ProductionTopic(title="Kernel Fusion", raw_context="Notes", status="pinned")
+        topic = ProductionTopic(
+            title="Kernel Fusion", raw_context="Notes", status="pinned"
+        )
 
         def corrupt_llm_runner(user: str, system: str) -> str:
             return "This is conversational text without JSON ```json {broken: yes"
@@ -397,7 +473,9 @@ class TestPhase3ANegativeAndCorruptInputResilience:
     def test_creative_chain_llm_runner_invalid_schema_fails(self) -> None:
         """Verifies that an injected LLM runner returning schema-violating JSON raises ValidationError."""
         plugin = EducationTrackPlugin()
-        topic = ProductionTopic(title="Quantization", raw_context="Notes", status="pinned")
+        topic = ProductionTopic(
+            title="Quantization", raw_context="Notes", status="pinned"
+        )
 
         def invalid_schema_runner(user: str, system: str) -> str:
             # Missing required fields like pain_point, common_belief, hook
@@ -409,7 +487,10 @@ class TestPhase3ANegativeAndCorruptInputResilience:
     def test_education_track_missing_role_prompt_raises(self) -> None:
         """Verifies that requesting a nonexistent role prompt raises FileNotFoundError."""
         plugin = EducationTrackPlugin()
-        with pytest.raises(FileNotFoundError, match="Prompt template for role 'nonexistent_role' not found"):
+        with pytest.raises(
+            FileNotFoundError,
+            match="Prompt template for role 'nonexistent_role' not found",
+        ):
             plugin.get_prompt("nonexistent_role")
 
     def test_education_track_prompt_cache_idempotency(self) -> None:
@@ -442,7 +523,9 @@ class TestPhase3ANegativeAndCorruptInputResilience:
         from content_creation.inputs.manual import ManualInputAdapter
 
         adapter = ManualInputAdapter()
-        with patch("urllib.parse.urlparse", side_effect=ValueError("Mocked URL parse error")):
+        with patch(
+            "urllib.parse.urlparse", side_effect=ValueError("Mocked URL parse error")
+        ):
             topic = adapter.normalize_to_topic(
                 title="Exception URL Topic",
                 raw_context="Context",
@@ -450,15 +533,17 @@ class TestPhase3ANegativeAndCorruptInputResilience:
             )
             assert "manual" in topic.tags
 
-
-    @pytest.mark.parametrize("url,expected_tag", [
-        ("https://arxiv.org/abs/2501.12948", "arxiv.org"),
-        ("http://www.nature.com/articles/s41586-024", "nature.com"),
-        ("https://subdomain.huggingface.co/papers/123", "subdomain.huggingface.co"),
-        ("not a valid url", None),
-        ("", None),
-        (None, None),
-    ])
+    @pytest.mark.parametrize(
+        "url,expected_tag",
+        [
+            ("https://arxiv.org/abs/2501.12948", "arxiv.org"),
+            ("http://www.nature.com/articles/s41586-024", "nature.com"),
+            ("https://subdomain.huggingface.co/papers/123", "subdomain.huggingface.co"),
+            ("not a valid url", None),
+            ("", None),
+            (None, None),
+        ],
+    )
     def test_manual_input_adapter_url_parsing_resilience(
         self, url: Optional[str], expected_tag: Optional[str]
     ) -> None:
@@ -505,15 +590,17 @@ class TestPhase3ANegativeAndCorruptInputResilience:
             stub.get_prompt("strategist")
 
 
-
 # ============================================================================
 # 4. Fault Injection & Concurrency (RISK-007)
 # ============================================================================
 
+
 class TestPhase3AFaultInjectionAndConcurrency:
     """Covers queue persistence degradation, atomic file operations, and concurrent access (RISK-007)."""
 
-    def test_queue_manager_corrupted_json_graceful_degradation(self, tmp_path: Path) -> None:
+    def test_queue_manager_corrupted_json_graceful_degradation(
+        self, tmp_path: Path
+    ) -> None:
         """Covers RISK-007: Verifies ProductionQueueManager gracefully recovers from corrupted JSON on disk."""
         corrupt_file = tmp_path / "production_queue.json"
         corrupt_file.write_text('{"truncated_json": [', encoding="utf-8")
@@ -530,7 +617,9 @@ class TestPhase3AFaultInjectionAndConcurrency:
         assert len(reloaded.list_topics()) == 1
         assert reloaded.get_topic(topic.id) is not None
 
-    def test_queue_manager_zero_byte_file_graceful_degradation(self, tmp_path: Path) -> None:
+    def test_queue_manager_zero_byte_file_graceful_degradation(
+        self, tmp_path: Path
+    ) -> None:
         """Covers 0-byte persistence file handling in ProductionQueueManager."""
         empty_file = tmp_path / "empty_queue.json"
         empty_file.write_text("", encoding="utf-8")
@@ -538,7 +627,9 @@ class TestPhase3AFaultInjectionAndConcurrency:
         queue = ProductionQueueManager(persistence_path=empty_file)
         assert len(queue.list_topics()) == 0
 
-    def test_queue_manager_whitespace_file_graceful_degradation(self, tmp_path: Path) -> None:
+    def test_queue_manager_whitespace_file_graceful_degradation(
+        self, tmp_path: Path
+    ) -> None:
         """Covers whitespace-only persistence file handling in ProductionQueueManager."""
         ws_file = tmp_path / "ws_queue.json"
         ws_file.write_text("   \n\t  ", encoding="utf-8")
@@ -567,22 +658,29 @@ class TestPhase3AFaultInjectionAndConcurrency:
             queue.clear()
             assert len(queue.list_topics()) == 0
 
-
-    def test_queue_manager_non_list_json_graceful_degradation(self, tmp_path: Path) -> None:
+    def test_queue_manager_non_list_json_graceful_degradation(
+        self, tmp_path: Path
+    ) -> None:
         """Covers non-list JSON (e.g. object instead of array) in queue persistence file."""
         invalid_file = tmp_path / "object_queue.json"
-        invalid_file.write_text(json.dumps({"unexpected": "structure"}), encoding="utf-8")
+        invalid_file.write_text(
+            json.dumps({"unexpected": "structure"}), encoding="utf-8"
+        )
 
         queue = ProductionQueueManager(persistence_path=invalid_file)
         assert len(queue.list_topics()) == 0
 
-    def test_queue_manager_atomic_save_and_directory_creation(self, tmp_path: Path) -> None:
+    def test_queue_manager_atomic_save_and_directory_creation(
+        self, tmp_path: Path
+    ) -> None:
         """Covers atomic persistence via temporary file replace and recursive parent directory creation."""
         nested_path = tmp_path / "nested" / "sub" / "queue.json"
         assert not nested_path.parent.exists()
 
         queue = ProductionQueueManager(persistence_path=nested_path)
-        topic = queue.add_topic(title="Nested Directory Topic", raw_context="Context", pinned=True)
+        topic = queue.add_topic(
+            title="Nested Directory Topic", raw_context="Context", pinned=True
+        )
 
         assert nested_path.exists()
         # Verify no orphan .tmp files left in the directory
@@ -595,7 +693,9 @@ class TestPhase3AFaultInjectionAndConcurrency:
         assert data[0]["id"] == topic.id
         assert data[0]["status"] == "pinned"
 
-    def test_queue_manager_pin_unpin_idempotency_and_missing_keys(self, tmp_path: Path) -> None:
+    def test_queue_manager_pin_unpin_idempotency_and_missing_keys(
+        self, tmp_path: Path
+    ) -> None:
         """Verifies pin_topic and unpin_topic state updates, idempotency, and missing ID KeyError."""
         queue_file = tmp_path / "queue.json"
         queue = ProductionQueueManager(persistence_path=queue_file)
@@ -658,7 +758,7 @@ class TestPhase3AFaultInjectionAndConcurrency:
         def worker(thread_idx: int) -> None:
             try:
                 for i in range(topics_per_thread):
-                    should_pin = (i % 2 == 0)
+                    should_pin = i % 2 == 0
                     t = queue.add_topic(
                         title=f"Worker {thread_idx} Topic {i}",
                         raw_context=f"Context from thread {thread_idx}",
@@ -669,7 +769,9 @@ class TestPhase3AFaultInjectionAndConcurrency:
             except Exception as e:
                 errors.append(e)
 
-        threads = [threading.Thread(target=worker, args=(i,)) for i in range(num_threads)]
+        threads = [
+            threading.Thread(target=worker, args=(i,)) for i in range(num_threads)
+        ]
         for t in threads:
             t.start()
         for t in threads:
@@ -698,7 +800,6 @@ class TestPhase3AFaultInjectionAndConcurrency:
         queue.clear()
         assert len(queue.list_topics()) == 0
 
-
     def test_queue_manager_empty_title_validation(self) -> None:
         """Verifies ProductionQueueManager.add_topic rejects empty or whitespace titles."""
         queue = ProductionQueueManager()
@@ -723,10 +824,10 @@ class TestPhase3AFaultInjectionAndConcurrency:
         assert q1 is q2
 
 
-
 # ============================================================================
 # 5. Stage Contract Integration & Drop-In Verification
 # ============================================================================
+
 
 class TestPhase3AContractIntegrationAndDropIn:
     """Covers Viral Reel Studio drop-in contract verification and lazy import isolation (ERR-034)."""
@@ -767,7 +868,12 @@ class TestPhase3AContractIntegrationAndDropIn:
         payload = cue_sheet.to_viral_reel_studio(title="FlashAttention Deep Dive")
 
         # 1. Exact top-level contract keys
-        assert set(payload.keys()) == {"title", "visual_hook", "voiceover_text", "scenes"}
+        assert set(payload.keys()) == {
+            "title",
+            "visual_hook",
+            "voiceover_text",
+            "scenes",
+        }
         assert payload["title"] == "FlashAttention Deep Dive"
         assert payload["visual_hook"] == "ATTENTION MECHANISM EXPLAINED"
 
@@ -781,7 +887,13 @@ class TestPhase3AContractIntegrationAndDropIn:
 
         # 3. Exact scene-level contract keys
         assert len(payload["scenes"]) == 3
-        expected_scene_keys = {"scene_number", "visual_cue", "spoken_line", "sfx_cue", "vocal_energy"}
+        expected_scene_keys = {
+            "scene_number",
+            "visual_cue",
+            "spoken_line",
+            "sfx_cue",
+            "vocal_energy",
+        }
         for idx, scene in enumerate(payload["scenes"], start=1):
             assert set(scene.keys()) == expected_scene_keys
             assert scene["scene_number"] == idx
@@ -803,7 +915,7 @@ class TestPhase3AContractIntegrationAndDropIn:
                 DirectorScene(
                     scene_number=1,
                     visual_cue='Diagram showing "softmax(QKᵀ/√d)V" with em-dash—and arrows →',
-                    spoken_line='Don\'t compute full N×N attention—use linear tiles!',
+                    spoken_line="Don't compute full N×N attention—use linear tiles!",
                     sfx_cue="Laser zap ⚡",
                     vocal_energy="Punchy",
                 )
@@ -811,10 +923,15 @@ class TestPhase3AContractIntegrationAndDropIn:
             target_duration_sec=40,
         )
 
-        payload = cue_sheet.to_viral_reel_studio(title='Transformers: "Scaling" Laws 🚀')
+        payload = cue_sheet.to_viral_reel_studio(
+            title='Transformers: "Scaling" Laws 🚀'
+        )
         assert payload["title"] == 'Transformers: "Scaling" Laws 🚀'
         assert "🔥 O(N²) TO O(N) SPEEDUP 🔥" in payload["visual_hook"]
-        assert 'Don\'t compute full N×N attention—use linear tiles!' in payload["voiceover_text"]
+        assert (
+            "Don't compute full N×N attention—use linear tiles!"
+            in payload["voiceover_text"]
+        )
 
         # Ensure UTF-8 JSON dump / load roundtrip does not corrupt Unicode
         dumped = json.dumps(payload, ensure_ascii=False)
@@ -829,9 +946,27 @@ class TestPhase3AContractIntegrationAndDropIn:
         cue_sheet = DirectorCueSheet(
             visual_hook_overlay="HOOK OVERLAY",
             scenes=[
-                DirectorScene(scene_number=1, visual_cue="V1", spoken_line="First sentence.", sfx_cue="S1", vocal_energy="E1"),
-                DirectorScene(scene_number=2, visual_cue="V2", spoken_line="   ", sfx_cue="S2", vocal_energy="E2"),  # Blank line
-                DirectorScene(scene_number=3, visual_cue="V3", spoken_line="Third sentence.", sfx_cue="S3", vocal_energy="E3"),
+                DirectorScene(
+                    scene_number=1,
+                    visual_cue="V1",
+                    spoken_line="First sentence.",
+                    sfx_cue="S1",
+                    vocal_energy="E1",
+                ),
+                DirectorScene(
+                    scene_number=2,
+                    visual_cue="V2",
+                    spoken_line="   ",
+                    sfx_cue="S2",
+                    vocal_energy="E2",
+                ),  # Blank line
+                DirectorScene(
+                    scene_number=3,
+                    visual_cue="V3",
+                    spoken_line="Third sentence.",
+                    sfx_cue="S3",
+                    vocal_energy="E3",
+                ),
             ],
             target_duration_sec=35,
         )
@@ -862,7 +997,9 @@ class TestPhase3AContractIntegrationAndDropIn:
             text=True,
             check=False,
         )
-        assert proc.returncode == 0, f"Subprocess failed with stderr:\n{proc.stderr}\nstdout:\n{proc.stdout}"
+        assert (
+            proc.returncode == 0
+        ), f"Subprocess failed with stderr:\n{proc.stderr}\nstdout:\n{proc.stdout}"
         assert "LAZY_VERIFIED" in proc.stdout
 
     @pytest.mark.xfail(
@@ -877,7 +1014,9 @@ class TestPhase3AContractIntegrationAndDropIn:
         When briefs have valid topic_ids, 'if not topic_id:' at line 127 evaluates to False
         because topic_id was set in the candidate loop, skipping sorting and slicing.
         """
-        from content_creation.application.content_intelligence_service import ContentIntelligenceService
+        from content_creation.application.content_intelligence_service import (
+            ContentIntelligenceService,
+        )
         from content_creation.models.brief import Brief
         from content_creation.models.topic import ScoredTopicItem
 
@@ -954,12 +1093,15 @@ class TestPhase3AContractIntegrationAndDropIn:
             # Under the bug (ERR-038), generated_count is 2 because candidates were not sliced to top_n=1
             assert result.generated_count == 1
             mock_generator.generate.assert_called_once()
-            assert mock_generator.generate.call_args[1]["brief"].topic_id == "topic-high"
+            assert (
+                mock_generator.generate.call_args[1]["brief"].topic_id == "topic-high"
+            )
 
 
 # ============================================================================
 # 6. Registry Mechanics & Convenience Facades
 # ============================================================================
+
 
 class TestPhase3ARegistriesAndConvenience:
     """Covers dynamic registration, metadata access, caching, and convenience facades for registries."""
@@ -1030,7 +1172,9 @@ class TestPhase3ARegistriesAndConvenience:
             reg.get_adapter("nonexistent")
 
         # Dynamic registration
-        custom_meta = InputMetadata(id="custom", name="Custom Input", description="Desc")
+        custom_meta = InputMetadata(
+            id="custom", name="Custom Input", description="Desc"
+        )
         reg.register(
             adapter_id="custom",
             module_path="content_creation.inputs.manual",
@@ -1052,4 +1196,3 @@ class TestPhase3ARegistriesAndConvenience:
         loaded_adapter = input_reg.get_input_adapter("manual")
         assert input_reg.is_adapter_loaded("manual")
         assert loaded_adapter.metadata.id == "manual"
-

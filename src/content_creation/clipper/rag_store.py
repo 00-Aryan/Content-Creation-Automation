@@ -8,9 +8,9 @@ Provides unified persistent storage for video chunks:
 """
 
 import json
-from pathlib import Path
 import re
 import sqlite3
+from pathlib import Path
 from typing import Any, Protocol, Sequence
 
 from content_creation.clipper.embeddings import (
@@ -182,8 +182,7 @@ class VideoRAGStore:
     def _init_sqlite(self) -> None:
         self.db_path.parent.mkdir(parents=True, exist_ok=True)
         with self._get_connection() as conn:
-            conn.execute(
-                """
+            conn.execute("""
                 CREATE TABLE IF NOT EXISTS rag_chunks (
                     chunk_id TEXT PRIMARY KEY,
                     video_id TEXT,
@@ -205,8 +204,7 @@ class VideoRAGStore:
                     raw_json TEXT,
                     indexed_at TEXT
                 );
-                """
-            )
+                """)
             conn.execute(
                 "CREATE INDEX IF NOT EXISTS idx_rag_chunks_vid ON rag_chunks(video_id);"
             )
@@ -219,14 +217,12 @@ class VideoRAGStore:
             conn.execute(
                 "CREATE INDEX IF NOT EXISTS idx_rag_chunks_energy ON rag_chunks(composite_energy_score);"
             )
-            conn.execute(
-                """
+            conn.execute("""
                 CREATE VIRTUAL TABLE IF NOT EXISTS rag_chunks_fts USING fts5(
                     chunk_id UNINDEXED,
                     text
                 );
-                """
-            )
+                """)
 
     def index_chunks(self, result: ChunkingResult) -> int:
         """Idempotently index parent arcs and micro-beats into SQLite and vector backend."""
@@ -447,12 +443,9 @@ class VideoRAGStore:
             ):
                 continue
             if query.required_entities:
-                chunk_ents_lower = [
-                    e.lower() for e in chunk.reaction.lexical.entities
-                ]
+                chunk_ents_lower = [e.lower() for e in chunk.reaction.lexical.entities]
                 if not all(
-                    req.lower() in chunk_ents_lower
-                    for req in query.required_entities
+                    req.lower() in chunk_ents_lower for req in query.required_entities
                 ):
                     continue
 

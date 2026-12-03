@@ -91,7 +91,7 @@ class BatchIntakeWorkflow:
     def _build_workflow(self) -> None:
         """Construct the LangGraph @task and @entrypoint functions bound to this workflow instance."""
 
-        @task(retry_policy=RetryPolicy(max_attempts=2))
+        @task(retry_policy=RetryPolicy(max_attempts=2))  # type: ignore[arg-type]
         def process_vod_batch_task(batch_spec: dict[str, Any]) -> dict[str, Any]:
             video_id = str(batch_spec["video_id"])
             video_path = Path(batch_spec["video_path"])
@@ -203,7 +203,7 @@ class BatchIntakeWorkflow:
                     if s.get("end_second", 0.0) > start_sec
                     and s.get("start_second", 0.0) < end_sec
                 ]
-                batch_spec = {
+                batch_spec: dict[str, Any] = {
                     "video_id": video_id,
                     "video_path": video_path,
                     "batch_index": idx,
@@ -213,9 +213,9 @@ class BatchIntakeWorkflow:
                     "workspace_dir": workspace_dir,
                     "segments": window_segments,
                 }
-                res = process_vod_batch_task(batch_spec).result()
+                res: Any = process_vod_batch_task(batch_spec).result()  # type: ignore[arg-type]
 
-                if writer:
+                if writer is not None:
                     writer(
                         {
                             "event": "batch_completed",
@@ -230,7 +230,7 @@ class BatchIntakeWorkflow:
 
             return batch_results
 
-        self._task_fn = process_vod_batch_task
+        self._task_fn: Any = process_vod_batch_task
         self.workflow = run_batch_intake
 
     def run_or_resume(
@@ -247,7 +247,7 @@ class BatchIntakeWorkflow:
         thread_id = f"clipper:{video_id}"
         config = {"configurable": {"thread_id": thread_id}}
 
-        checkpoint_tuple = self.checkpointer.get_tuple(config)
+        checkpoint_tuple = self.checkpointer.get_tuple(config)  # type: ignore[arg-type]
         has_pending = checkpoint_tuple is not None and bool(
             checkpoint_tuple.pending_writes
         )
@@ -270,7 +270,7 @@ class BatchIntakeWorkflow:
         if progress_callback is not None:
             final_result = None
             for mode, payload in self.workflow.stream(
-                input_payload, config=config, stream_mode=["custom", "values"]
+                input_payload, config=config, stream_mode=["custom", "values"]  # type: ignore[call-overload]
             ):
                 if mode == "custom":
                     progress_callback(payload)
@@ -278,7 +278,7 @@ class BatchIntakeWorkflow:
                     final_result = payload
             raw_outputs = final_result or []
         else:
-            raw_outputs = self.workflow.invoke(input_payload, config=config)
+            raw_outputs = self.workflow.invoke(input_payload, config=config)  # type: ignore[call-overload]
 
         # Deserialize outputs into list[BatchOutputContract]
         deserialized: list[BatchOutputContract] = []

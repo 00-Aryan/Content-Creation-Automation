@@ -31,15 +31,21 @@ NOTIFICATIONS_INDEXES_SQL = [
 def _migrate_notifications_table(conn: sqlite3.Connection) -> None:
     """Migrate legacy notifications table without seq_id to support autoincrement sequence ID."""
     cur = conn.cursor()
-    cur.execute("SELECT name FROM sqlite_master WHERE type='table' AND name='notifications'")
+    cur.execute(
+        "SELECT name FROM sqlite_master WHERE type='table' AND name='notifications'"
+    )
     if not cur.fetchone():
         return
-    cols = [col[1] for col in cur.execute("PRAGMA table_info(notifications)").fetchall()]
+    cols = [
+        col[1] for col in cur.execute("PRAGMA table_info(notifications)").fetchall()
+    ]
     if "seq_id" not in cols:
         cur.execute("ALTER TABLE notifications RENAME TO notifications_old_migrate")
         cur.execute(NOTIFICATIONS_SCHEMA_SQL)
         common_cols = ", ".join(cols)
-        cur.execute(f"INSERT INTO notifications ({common_cols}) SELECT {common_cols} FROM notifications_old_migrate")
+        cur.execute(
+            f"INSERT INTO notifications ({common_cols}) SELECT {common_cols} FROM notifications_old_migrate"
+        )
         cur.execute("DROP TABLE notifications_old_migrate")
         conn.commit()
 

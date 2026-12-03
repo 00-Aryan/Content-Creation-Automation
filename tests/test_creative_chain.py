@@ -2,6 +2,7 @@
 
 import json
 from typing import Any, Dict
+
 import pytest
 
 from content_creation.tracks.base import ProductionTopic
@@ -80,7 +81,7 @@ def test_creative_chain_fallback_execution() -> None:
 
 
 def test_creative_chain_with_mock_llm_runner() -> None:
-    """Verifies that an injected LLM runner can customize all three stages."""
+    """Verifies that an injected LLM runner can customize every stage."""
     plugin = EducationTrackPlugin()
     topic = ProductionTopic(
         title="Speculative Decoding",
@@ -94,46 +95,55 @@ def test_creative_chain_with_mock_llm_runner() -> None:
         nonlocal call_count
         call_count += 1
         if "Role: Content Strategist" in system_prompt:
-            return json.dumps({
-                "pain_point": "Inference latency is too high.",
-                "common_belief": "Bigger GPUs are the only way to accelerate decoding.",
-                "contrarian_reality": "Speculative decoding 2x throughput on identical hardware.",
-                "proof_hit": "Verified 2.4x speedup on Llama 3 70B.",
-                "target_emotion": "excitement",
-                "hook": {
-                    "context_lean": "If you are running local LLMs,",
-                    "scroll_stop_interjection": "stop waiting on slow tokens.",
-                    "contrarian_snapback": "Speculative decoding doubles your speed without buying new GPUs."
+            return json.dumps(
+                {
+                    "pain_point": "Inference latency is too high.",
+                    "common_belief": "Bigger GPUs are the only way to accelerate decoding.",
+                    "contrarian_reality": "Speculative decoding 2x throughput on identical hardware.",
+                    "proof_hit": "Verified 2.4x speedup on Llama 3 70B.",
+                    "target_emotion": "excitement",
+                    "hook": {
+                        "context_lean": "If you are running local LLMs,",
+                        "scroll_stop_interjection": "stop waiting on slow tokens.",
+                        "contrarian_snapback": "Speculative decoding doubles your speed without buying new GPUs.",
+                    },
                 }
-            })
+            )
         elif "Role: Script Writer" in system_prompt:
-            return json.dumps({
-                "hook_spoken": "Stop waiting on slow tokens.",
-                "body_spoken": "A tiny draft model predicts three tokens ahead, and the big model verifies them all at once.",
-                "call_to_action": "Drop a comment with CODE to get the benchmark notebook.",
-                "estimated_duration_sec": 40,
-                "full_script": "Stop waiting on slow tokens. A tiny draft model predicts three tokens ahead. Drop a comment.",
-                "word_count": 85,
-                "key_takeaway": "Speculative decoding verifies draft predictions in parallel."
-            })
+            return json.dumps(
+                {
+                    "hook_spoken": "Stop waiting on slow tokens.",
+                    "body_spoken": "A tiny draft model predicts three tokens ahead, and the big model verifies them all at once.",
+                    "call_to_action": "Drop a comment with CODE to get the benchmark notebook.",
+                    "estimated_duration_sec": 40,
+                    "full_script": "Stop waiting on slow tokens. A tiny draft model predicts three tokens ahead. Drop a comment.",
+                    "word_count": 85,
+                    "key_takeaway": "Speculative decoding verifies draft predictions in parallel.",
+                }
+            )
         else:
-            return json.dumps({
-                "visual_hook_overlay": "DOUBLE YOUR LLM SPEED",
-                "target_duration_sec": 40,
-                "scenes": [
-                    {
-                        "scene_number": 1,
-                        "visual_cue": "Fast typing terminal comparing token velocities",
-                        "spoken_line": "Stop waiting on slow tokens.",
-                        "sfx_cue": "Digital whoosh",
-                        "vocal_energy": "Punchy / High",
-                        "duration_sec": 3.0
-                    }
-                ]
-            })
+            return json.dumps(
+                {
+                    "visual_hook_overlay": "DOUBLE YOUR LLM SPEED",
+                    "target_duration_sec": 40,
+                    "scenes": [
+                        {
+                            "scene_number": 1,
+                            "visual_cue": "Fast typing terminal comparing token velocities",
+                            "spoken_line": "Stop waiting on slow tokens.",
+                            "sfx_cue": "Digital whoosh",
+                            "vocal_energy": "Punchy / High",
+                            "duration_sec": 3.0,
+                        }
+                    ],
+                }
+            )
 
-    strategist, writer, director = plugin.execute_chain(topic, llm_runner=mock_llm_runner)
-    assert call_count == 3
+    strategist, writer, director = plugin.execute_chain(
+        topic, llm_runner=mock_llm_runner
+    )
+    # strategist -> writer -> strategist critique -> director
+    assert call_count == 4
     assert strategist.target_emotion == "excitement"
     assert "tiny draft model" in writer.body_spoken
     assert director.visual_hook_overlay == "DOUBLE YOUR LLM SPEED"
@@ -185,7 +195,10 @@ def test_viral_reel_studio_export_contract() -> None:
 
     first_scene = payload["scenes"][0]
     assert first_scene["scene_number"] == 1
-    assert first_scene["visual_cue"] == "Split screen showing 1x vs 3x GPU utilization graphs"
+    assert (
+        first_scene["visual_cue"]
+        == "Split screen showing 1x vs 3x GPU utilization graphs"
+    )
     assert first_scene["spoken_line"] == "Stop wasting memory on quadratic attention."
     assert first_scene["sfx_cue"] == "Glitch hit"
     assert first_scene["vocal_energy"] == "Urgent punchy"

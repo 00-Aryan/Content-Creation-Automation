@@ -134,6 +134,7 @@ def compute_pcm_zcr_variance(wav_path: Path, frame_seconds: float = 1.0) -> floa
     except Exception:
         return 0.0
 
+    dtype: Any
     if sampwidth == 2:
         dtype = np.int16
     elif sampwidth == 4:

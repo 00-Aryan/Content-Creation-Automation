@@ -1,8 +1,8 @@
 """SQLite implementation of the JobRepository interface."""
 
-from datetime import datetime, timezone
 import json
 import sqlite3
+from datetime import datetime, timezone
 from typing import Any, Dict, List, Optional
 from uuid import UUID
 
@@ -211,7 +211,9 @@ class SQLiteJobRepository(JobRepository):
             return job
         except sqlite3.IntegrityError as e:
             self.conn.rollback()
-            raise ValueError(f"Job with ID {job.job_id} already exists or integrity violated: {e}")
+            raise ValueError(
+                f"Job with ID {job.job_id} already exists or integrity violated: {e}"
+            )
 
     def get_job(self, job_id: UUID) -> Optional[Job]:
         cursor = self.conn.cursor()
@@ -231,7 +233,9 @@ class SQLiteJobRepository(JobRepository):
 
         db_status = JobStatus(row[0])
         if db_status.is_terminal():
-            raise ValueError("State invariant violation: terminal jobs cannot be modified.")
+            raise ValueError(
+                "State invariant violation: terminal jobs cannot be modified."
+            )
 
         # Serialize updated fields
         row_data = self._to_row(job)
@@ -365,7 +369,9 @@ class SQLiteJobRepository(JobRepository):
                 self.conn.commit()
 
                 # Refresh and load the claimed job model
-                cursor.execute("SELECT * FROM jobs WHERE job_id = ?", (str(candidate.job_id),))
+                cursor.execute(
+                    "SELECT * FROM jobs WHERE job_id = ?", (str(candidate.job_id),)
+                )
                 claimed_job = self._to_model(cursor.fetchone())
                 break
 
@@ -402,7 +408,9 @@ class SQLiteJobRepository(JobRepository):
 
         db_status = JobStatus(row[0])
         if db_status.is_terminal():
-            raise ValueError("State invariant violation: terminal jobs cannot be completed.")
+            raise ValueError(
+                "State invariant violation: terminal jobs cannot be completed."
+            )
 
         now_str = datetime.now(timezone.utc).isoformat()
         result_json = json.dumps(
@@ -437,7 +445,9 @@ class SQLiteJobRepository(JobRepository):
 
         db_status = JobStatus(row[0])
         if db_status.is_terminal():
-            raise ValueError("State invariant violation: terminal jobs cannot be marked failed.")
+            raise ValueError(
+                "State invariant violation: terminal jobs cannot be marked failed."
+            )
 
         now_str = datetime.now(timezone.utc).isoformat()
         cursor.execute(
@@ -478,9 +488,14 @@ class SQLiteJobRepository(JobRepository):
         cursor.execute("SELECT * FROM jobs WHERE job_id = ?", (str(job_id),))
         return self._to_model(cursor.fetchone())
 
-    def schedule_retry(self, job_id: UUID, backoff_seconds: float, error_message: str) -> Job:
+    def schedule_retry(
+        self, job_id: UUID, backoff_seconds: float, error_message: str
+    ) -> Job:
         cursor = self.conn.cursor()
-        cursor.execute("SELECT status, retry_count, max_retries FROM jobs WHERE job_id = ?", (str(job_id),))
+        cursor.execute(
+            "SELECT status, retry_count, max_retries FROM jobs WHERE job_id = ?",
+            (str(job_id),),
+        )
         row = cursor.fetchone()
         if not row:
             raise ValueError(f"Job with ID {job_id} does not exist.")
@@ -497,6 +512,7 @@ class SQLiteJobRepository(JobRepository):
 
         if new_retry_count <= max_retries:
             from datetime import timedelta
+
             run_after_dt = now + timedelta(seconds=backoff_seconds)
             cursor.execute(
                 """
@@ -504,7 +520,13 @@ class SQLiteJobRepository(JobRepository):
                 SET status = ?, retry_count = ?, run_after = ?, error_message = ?
                 WHERE job_id = ?
                 """,
-                (JobStatus.RETRYING.value, new_retry_count, run_after_dt.isoformat(), error_message, str(job_id)),
+                (
+                    JobStatus.RETRYING.value,
+                    new_retry_count,
+                    run_after_dt.isoformat(),
+                    error_message,
+                    str(job_id),
+                ),
             )
         else:
             # Exhausted retries -> Fail job
@@ -514,7 +536,13 @@ class SQLiteJobRepository(JobRepository):
                 SET status = ?, retry_count = ?, completed_at = ?, error_message = ?
                 WHERE job_id = ?
                 """,
-                (JobStatus.FAILED.value, new_retry_count, now.isoformat(), f"Max retries exhausted. {error_message}", str(job_id)),
+                (
+                    JobStatus.FAILED.value,
+                    new_retry_count,
+                    now.isoformat(),
+                    f"Max retries exhausted. {error_message}",
+                    str(job_id),
+                ),
             )
 
         self.conn.commit()
@@ -581,6 +609,7 @@ class SQLiteJobRepository(JobRepository):
         now = datetime.now(timezone.utc)
 
         from datetime import timedelta
+
         # COMPLETED retention: 7 days
         completed_dt = now - timedelta(days=7)
 

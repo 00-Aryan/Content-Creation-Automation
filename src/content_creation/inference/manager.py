@@ -31,6 +31,7 @@ class InferenceManager:
     def is_available() -> bool:
         """Checks if the default generation service is available."""
         from content_creation.inference.credentials import resolve_credential
+
         return bool(resolve_credential("GEMINI_API_KEY"))
 
     def __init__(
@@ -52,8 +53,12 @@ class InferenceManager:
             elif provider == "openrouter":
                 api_key = resolve_credential("OPENROUTER_API_KEY")
 
+        # Missing credentials are tolerated at construction time so that the
+        # application can boot without an API key (e.g. health checks, UI-only
+        # deployments). The failure is raised on first use instead.
+        self._missing_key_error: Optional[str] = None
         if not api_key:
-            raise ValueError(f"API key not found for provider '{provider}'")
+            self._missing_key_error = f"API key not found for provider '{provider}'"
 
         if fallback is None:
             openrouter_key = resolve_credential("OPENROUTER_API_KEY")
@@ -61,15 +66,24 @@ class InferenceManager:
                 fallback = "openrouter"
                 fallback_api_key = openrouter_key
 
-        self._provider = self._build_provider(provider, api_key, model)
+        self._provider: Optional[BaseProvider] = None
         self._fallback: Optional[BaseProvider] = None
-        if fallback:
-            self._fallback = self._build_provider(
-                fallback, fallback_api_key or api_key, fallback_model
-            )
+        if api_key:
+            self._provider = self._build_provider(provider, api_key, model)
+            if fallback:
+                self._fallback = self._build_provider(
+                    fallback, fallback_api_key or api_key, fallback_model
+                )
         free_key = resolve_credential("OPENROUTER_API_KEY")
-        used_models = {self._provider.model_name, getattr(self._fallback, "model_name", None)}
-        free_models = load_models_config().defaults.get("openrouter_free_models", []) if free_key else []
+        used_models = {
+            self._provider.model_name if self._provider else None,
+            getattr(self._fallback, "model_name", None),
+        }
+        free_models = (
+            load_models_config().defaults.get("openrouter_free_models", [])
+            if free_key
+            else []
+        )
         self._free_providers = [
             self._build_provider("openrouter", free_key, free_model)
             for free_model in free_models
@@ -80,9 +94,7 @@ class InferenceManager:
         self._cache = InferenceCache(cache_dir=cache_dir) if enable_cache else None
 
     @staticmethod
-    def _build_provider(
-        name: str, api_key: str, model: Optional[str]
-    ) -> BaseProvider:
+    def _build_provider(name: str, api_key: str, model: Optional[str]) -> BaseProvider:
         provider_cls = _PROVIDER_REGISTRY.get(name)
         if provider_cls is None:
             raise ValueError(
@@ -123,6 +135,11 @@ class InferenceManager:
         Returns:
             InferenceResult from the provider.
         """
+        if self._provider is None:
+            raise ValueError(
+                self._missing_key_error or "Inference provider unavailable"
+            )
+
         # Cache lookup
         if self._cache:
             cached = self._cache.get(
@@ -188,7 +205,10 @@ class InferenceManager:
         )
 
         # A validator means the caller expects JSON, so ask the provider for JSON output.
-        attempt = (lambda: provider.generate_once(prompt, json_mode=True)) if validate else (lambda: provider.generate_once(prompt))
+        if validate:
+            attempt = lambda: provider.generate_once(prompt, json_mode=True)  # noqa: E731
+        else:
+            attempt = lambda: provider.generate_once(prompt)  # noqa: E731
         result = self._retry_manager.execute(attempt) if retry else attempt()
 
         if result.success:

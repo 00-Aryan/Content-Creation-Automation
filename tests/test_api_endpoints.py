@@ -4,6 +4,7 @@ import json
 from pathlib import Path
 from typing import Generator, Tuple
 from unittest.mock import MagicMock, patch
+
 import pytest
 from fastapi.testclient import TestClient
 
@@ -12,7 +13,12 @@ from content_creation.api.dependencies import get_service_client
 from content_creation.application.context import ApplicationContext
 from content_creation.contracts.score import RubricBreakdown, TopicScoreContract
 from content_creation.contracts.topic import TopicItemContract
-from content_creation.models.topic import ScoredTopicItem, TopicCategory, TopicItem, TopicStatus
+from content_creation.models.topic import (
+    ScoredTopicItem,
+    TopicCategory,
+    TopicItem,
+    TopicStatus,
+)
 from content_creation.shared.enums import ReviewStatus
 from content_creation.tracks.base import ProductionTopic
 from content_creation.tracks.education.models import (
@@ -25,11 +31,15 @@ from content_creation.ui.services.client import ServiceClient
 
 
 @pytest.fixture
-def api_test_env(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Generator[Tuple[TestClient, ServiceClient, ApplicationContext], None, None]:
+def api_test_env(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> Generator[Tuple[TestClient, ServiceClient, ApplicationContext], None, None]:
     """Provide an isolated FastAPI TestClient with file and SQLite storage bounded to tmp_path."""
     (tmp_path / "data").mkdir(parents=True, exist_ok=True)
     monkeypatch.setenv("CONTENT_FACTORY_ROOT", str(tmp_path))
-    monkeypatch.setenv("CONTENT_FACTORY_DB_PATH", str(tmp_path / "data" / "content_factory.db"))
+    monkeypatch.setenv(
+        "CONTENT_FACTORY_DB_PATH", str(tmp_path / "data" / "content_factory.db")
+    )
     monkeypatch.delenv("GEMINI_API_KEY", raising=False)
     monkeypatch.delenv("OPENROUTER_API_KEY", raising=False)
     ctx = ApplicationContext.create(base_dir=tmp_path)
@@ -50,7 +60,10 @@ def api_test_env(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Generator[T
     )
     ctx.storage.save_scored(topic_item)
 
-    from content_creation.contracts.evidence import EvidenceBundleContract, EvidenceItemContract
+    from content_creation.contracts.evidence import (
+        EvidenceBundleContract,
+        EvidenceItemContract,
+    )
 
     bundle = EvidenceBundleContract(
         topic_id="api_ml_pipeline",
@@ -79,7 +92,10 @@ def api_test_env(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Generator[T
 # 1. Health and Error Handling Tests
 # ============================================================================
 
-def test_health_endpoint(api_test_env: Tuple[TestClient, ServiceClient, ApplicationContext]) -> None:
+
+def test_health_endpoint(
+    api_test_env: Tuple[TestClient, ServiceClient, ApplicationContext],
+) -> None:
     """Verify /health returns 200, healthy status, service name, and timestamp."""
     test_client, _, _ = api_test_env
     response = test_client.get("/health")
@@ -98,7 +114,11 @@ def test_error_handling_unhandled_traceback_sanitization(
     test_client, client, _ = api_test_env
 
     # Cause an internal error in workflow run
-    with patch.object(client, "run_production_graph", side_effect=Exception("Database lock acquisition failure")):
+    with patch.object(
+        client,
+        "run_production_graph",
+        side_effect=Exception("Database lock acquisition failure"),
+    ):
         resp = test_client.post("/workflow/run", json={"topic_id": "api_ml_pipeline"})
         assert resp.status_code == 400
         data = resp.json()
@@ -133,6 +153,7 @@ def test_workflow_run_validation_error(
 # ============================================================================
 # 2. Stages 3–7 LangGraph Execution, Interrupt, and Resume via API
 # ============================================================================
+
 
 def test_workflow_run_interrupt_and_resume_progression(
     api_test_env: Tuple[TestClient, ServiceClient, ApplicationContext],
@@ -187,7 +208,12 @@ def test_workflow_run_interrupt_and_resume_progression(
     assert resume1_resp.status_code == 200
     resume1_data = resume1_resp.json()
     assert resume1_data["interrupted"] is True
-    assert resume1_data["current_stage"] in ("stage6_collected", "stage6_assets", "stage7_gate", "stage7_review")
+    assert resume1_data["current_stage"] in (
+        "stage6_collected",
+        "stage6_assets",
+        "stage7_gate",
+        "stage7_review",
+    )
     assert resume1_data["pending_interrupt"].get("gate") == "stage7_review"
 
     # Step 4: Resume Stage 7 with final approval -> completes to Stage 8 prep
@@ -219,6 +245,7 @@ def test_workflow_run_interrupt_and_resume_progression(
 # ============================================================================
 # 3. Script Generation & Quality Evaluation Tests
 # ============================================================================
+
 
 def test_script_generation_endpoint(
     api_test_env: Tuple[TestClient, ServiceClient, ApplicationContext],
@@ -303,7 +330,9 @@ def test_script_evaluation_with_mock_llm_faithfulness(
     mock_mgr = MagicMock()
     mock_res = MagicMock()
     mock_res.success = True
-    mock_res.text = json.dumps({"faithfulness_score": 0.96, "rationale": "High technical accuracy."})
+    mock_res.text = json.dumps(
+        {"faithfulness_score": 0.96, "rationale": "High technical accuracy."}
+    )
     mock_mgr.generate.return_value = mock_res
 
     with patch("content_creation.inference.InferenceManager", return_value=mock_mgr):
@@ -322,6 +351,7 @@ def test_script_evaluation_with_mock_llm_faithfulness(
 # ============================================================================
 # 4. Topic Ingestion & Selection Endpoints
 # ============================================================================
+
 
 def test_topics_listing_and_manual_creation(
     api_test_env: Tuple[TestClient, ServiceClient, ApplicationContext],
@@ -362,13 +392,17 @@ def test_topics_listing_and_manual_creation(
 # 5. Evidence Sources and Quality Gate API Tests
 # ============================================================================
 
+
 def test_script_generation_with_evidence_sources_and_quality_gate(
     api_test_env: Tuple[TestClient, ServiceClient, ApplicationContext],
 ) -> None:
     """Verify POST /scripts/generate returns evidence_sources and quality_gate summary."""
     test_client, client, ctx = api_test_env
 
-    from content_creation.contracts.evidence import EvidenceBundleContract, EvidenceItemContract
+    from content_creation.contracts.evidence import (
+        EvidenceBundleContract,
+        EvidenceItemContract,
+    )
 
     # Attach evidence bundle to storage
     bundle = EvidenceBundleContract(
@@ -441,8 +475,12 @@ def test_script_generation_token_budget_exceeded_error_handling(
         "content_creation.inference.token_budget.TokenBudgetGuard.check_budget",
         side_effect=TokenBudgetExceededError("Topic token budget ceiling reached"),
     ):
-        resp = test_client.post("/scripts/generate", json={"topic_id": "api_ml_pipeline"})
+        resp = test_client.post(
+            "/scripts/generate", json={"topic_id": "api_ml_pipeline"}
+        )
         assert resp.status_code == 429
         data = resp.json()
-        assert "Daily/topic token limit reached for this run — you can still edit manually or finalize." in data["detail"]
-
+        assert (
+            "Daily/topic token limit reached for this run — you can still edit manually or finalize."
+            in data["detail"]
+        )

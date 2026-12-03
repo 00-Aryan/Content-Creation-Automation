@@ -408,7 +408,8 @@ class ClipperJobCreateRequest(BaseModel):
         default=None, description="Optional query for targeted highlight search"
     )
     background: bool = Field(
-        default=False, description="Run batch ingestion and scoring asynchronously in background"
+        default=False,
+        description="Run batch ingestion and scoring asynchronously in background",
     )
 
 

@@ -1,6 +1,7 @@
 """Storyboard model supporting extensible per-format planning."""
 
 from typing import Dict, List, Literal, Optional
+
 from pydantic import BaseModel, Field
 
 from content_creation.contracts.storyboard import FormatPlan, StoryboardContract
@@ -51,21 +52,36 @@ class Storyboard(BaseModel):
         """Synchronize legacy fields with formats dictionary."""
         if not self.formats:
             planned_set = set(self.formats_planned) if self.formats_planned else None
-            if self.script_hook or self.script_cta or self.script_claims or (planned_set and "short_video" in planned_set):
+            if (
+                self.script_hook
+                or self.script_cta
+                or self.script_claims
+                or (planned_set and "short_video" in planned_set)
+            ):
                 self.formats["short_video"] = FormatPlan(
                     format_type="short_video",
                     hook=self.script_hook,
                     cta=self.script_cta,
                     allocated_claims=self.script_claims,
                 )
-            if self.carousel_hook or self.carousel_cta or self.carousel_claims or (planned_set and "carousel" in planned_set):
+            if (
+                self.carousel_hook
+                or self.carousel_cta
+                or self.carousel_claims
+                or (planned_set and "carousel" in planned_set)
+            ):
                 self.formats["carousel"] = FormatPlan(
                     format_type="carousel",
                     hook=self.carousel_hook,
                     cta=self.carousel_cta,
                     allocated_claims=self.carousel_claims,
                 )
-            if self.newsletter_hook or self.newsletter_cta or self.newsletter_claims or (planned_set and "newsletter" in planned_set):
+            if (
+                self.newsletter_hook
+                or self.newsletter_cta
+                or self.newsletter_claims
+                or (planned_set and "newsletter" in planned_set)
+            ):
                 self.formats["newsletter"] = FormatPlan(
                     format_type="newsletter",
                     hook=self.newsletter_hook,

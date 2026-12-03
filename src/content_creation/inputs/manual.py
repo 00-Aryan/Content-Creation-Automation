@@ -1,8 +1,8 @@
 """Manual input adapter for user-entered titles, notes, and research excerpts."""
 
 import logging
-from typing import Any, List, Optional
 import urllib.parse
+from typing import Any, List, Optional
 
 from content_creation.inputs.base import InputAdapter, InputMetadata
 from content_creation.tracks.base import ProductionTopic

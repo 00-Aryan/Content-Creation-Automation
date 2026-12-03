@@ -7,8 +7,8 @@ Stitches overlapping batch outputs across 5-minute boundaries, applying:
 - Full-VOD global baseline statistics computation (RMS mean/std, WPS mean/std, mean ZCR variance).
 """
 
-from dataclasses import dataclass
 import re
+from dataclasses import dataclass
 from typing import Sequence
 
 import numpy as np
@@ -96,9 +96,7 @@ def stitch_batch_outputs(
             lower_bound = (
                 sorted_batches[batch_idx - 1].checkpoint.end_second - half_overlap
             )
-            upper_bound = (
-                sorted_batches[batch_idx].checkpoint.end_second - half_overlap
-            )
+            upper_bound = sorted_batches[batch_idx].checkpoint.end_second - half_overlap
             return lower_bound <= ts < upper_bound
 
     # 3. Collect seam-filtered items across batches

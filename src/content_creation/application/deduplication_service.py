@@ -24,7 +24,7 @@ class DeduplicationService:
         threshold: Optional[float] = None,
     ) -> List[DeduplicatedTopicContract]:
         """Cluster duplicate topics and return canonical representatives with merged source provenance.
-        
+
         Guarantees upstream TopicItemContract instances are never mutated in place.
         """
         return self.deduplicator.deduplicate_topics(

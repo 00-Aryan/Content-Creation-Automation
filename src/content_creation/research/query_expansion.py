@@ -19,7 +19,9 @@ class QueryExpander:
 
     def _sanitize_title(self, title: str) -> str:
         """Strip punctuation, excessive whitespace, and common arXiv/RSS prefix tags."""
-        cleaned = re.sub(r"\[.*?\]", "", title)  # Remove bracketed tags like [2405.12345]
+        cleaned = re.sub(
+            r"\[.*?\]", "", title
+        )  # Remove bracketed tags like [2405.12345]
         cleaned = re.sub(r"\(.*?\)", "", cleaned)
         cleaned = re.sub(r"[:\-\|\/]+", " ", cleaned)
         cleaned = re.sub(r"\s+", " ", cleaned).strip()
@@ -36,14 +38,16 @@ class QueryExpander:
         topic_category: Optional[str] = None,
     ) -> Dict[str, str]:
         """Expand a topic into 4 targeted queries covering all essential angles.
-        
+
         Returns:
             Dict mapping angle_tag -> search query string
         """
         clean_title = self._sanitize_title(topic_title)
         tags_suffix = ""
         if topic_tags:
-            first_few = [t for t in topic_tags[:2] if t.lower() not in clean_title.lower()]
+            first_few = [
+                t for t in topic_tags[:2] if t.lower() not in clean_title.lower()
+            ]
             if first_few:
                 tags_suffix = " " + " ".join(first_few)
 

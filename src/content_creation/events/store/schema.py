@@ -41,7 +41,9 @@ def _migrate_events_table(conn: sqlite3.Connection) -> None:
         cur.execute("ALTER TABLE events RENAME TO events_old_migrate")
         cur.execute(EVENT_STORE_SCHEMA_SQL)
         common_cols = ", ".join(cols)
-        cur.execute(f"INSERT INTO events ({common_cols}) SELECT {common_cols} FROM events_old_migrate")
+        cur.execute(
+            f"INSERT INTO events ({common_cols}) SELECT {common_cols} FROM events_old_migrate"
+        )
         cur.execute("DROP TABLE events_old_migrate")
         conn.commit()
 

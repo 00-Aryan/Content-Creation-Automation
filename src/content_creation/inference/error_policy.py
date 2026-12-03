@@ -1,9 +1,9 @@
 """Four-Class Error Policy Taxonomy and Guided Repair for LLM Pipelines."""
 
-from dataclasses import dataclass, field
-from enum import Enum
 import json
 import logging
+from dataclasses import dataclass, field
+from enum import Enum
 from typing import Any, Dict, Optional, Union
 
 logger = logging.getLogger(__name__)
@@ -103,7 +103,12 @@ def classify_error(
     # 2. Check for Schema / Structured Output Errors (Class 2)
     is_json_error = (
         "jsondecodeerror" in lower_type
-        or "json" in lower_msg and ("decode" in lower_msg or "unterminated" in lower_msg or "expecting" in lower_msg)
+        or "json" in lower_msg
+        and (
+            "decode" in lower_msg
+            or "unterminated" in lower_msg
+            or "expecting" in lower_msg
+        )
     )
     is_validation_error = (
         "validationerror" in lower_type

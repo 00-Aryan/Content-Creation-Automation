@@ -9,29 +9,144 @@ Computes:
    - Exact execution latency in milliseconds (ms).
 """
 
-from dataclasses import dataclass, field
 import logging
 import re
 import time
+from dataclasses import dataclass, field
 from typing import Any, Dict, List, Optional, Set, Tuple
 
 logger = logging.getLogger(__name__)
 
 # Common English stop words for lexical overlap analysis
 STOP_WORDS: Set[str] = {
-    "a", "about", "above", "after", "again", "against", "all", "am", "an", "and",
-    "any", "are", "aren't", "as", "at", "be", "because", "been", "before", "being",
-    "below", "between", "both", "but", "by", "can", "can't", "cannot", "could",
-    "did", "do", "does", "doing", "don't", "down", "during", "each", "few", "for",
-    "from", "further", "had", "has", "have", "having", "he", "her", "here", "hers",
-    "herself", "him", "himself", "his", "how", "i", "if", "in", "into", "is", "it",
-    "its", "itself", "just", "me", "more", "most", "my", "myself", "no", "nor",
-    "not", "now", "of", "off", "on", "once", "only", "or", "other", "our", "ours",
-    "out", "over", "own", "same", "she", "should", "so", "some", "such", "than",
-    "that", "the", "their", "theirs", "them", "themselves", "then", "there", "these",
-    "they", "this", "those", "through", "to", "too", "under", "until", "up", "very",
-    "was", "we", "were", "what", "when", "where", "which", "while", "who", "whom",
-    "why", "with", "would", "you", "your", "yours", "yourself", "yourselves",
+    "a",
+    "about",
+    "above",
+    "after",
+    "again",
+    "against",
+    "all",
+    "am",
+    "an",
+    "and",
+    "any",
+    "are",
+    "aren't",
+    "as",
+    "at",
+    "be",
+    "because",
+    "been",
+    "before",
+    "being",
+    "below",
+    "between",
+    "both",
+    "but",
+    "by",
+    "can",
+    "can't",
+    "cannot",
+    "could",
+    "did",
+    "do",
+    "does",
+    "doing",
+    "don't",
+    "down",
+    "during",
+    "each",
+    "few",
+    "for",
+    "from",
+    "further",
+    "had",
+    "has",
+    "have",
+    "having",
+    "he",
+    "her",
+    "here",
+    "hers",
+    "herself",
+    "him",
+    "himself",
+    "his",
+    "how",
+    "i",
+    "if",
+    "in",
+    "into",
+    "is",
+    "it",
+    "its",
+    "itself",
+    "just",
+    "me",
+    "more",
+    "most",
+    "my",
+    "myself",
+    "no",
+    "nor",
+    "not",
+    "now",
+    "of",
+    "off",
+    "on",
+    "once",
+    "only",
+    "or",
+    "other",
+    "our",
+    "ours",
+    "out",
+    "over",
+    "own",
+    "same",
+    "she",
+    "should",
+    "so",
+    "some",
+    "such",
+    "than",
+    "that",
+    "the",
+    "their",
+    "theirs",
+    "them",
+    "themselves",
+    "then",
+    "there",
+    "these",
+    "they",
+    "this",
+    "those",
+    "through",
+    "to",
+    "too",
+    "under",
+    "until",
+    "up",
+    "very",
+    "was",
+    "we",
+    "were",
+    "what",
+    "when",
+    "where",
+    "which",
+    "while",
+    "who",
+    "whom",
+    "why",
+    "with",
+    "would",
+    "you",
+    "your",
+    "yours",
+    "yourself",
+    "yourselves",
 }
 
 # Forbidden CTA regex patterns (carousel, swipe, next slide)
@@ -46,7 +161,10 @@ FORBIDDEN_CTA_PATTERNS: List[re.Pattern[str]] = [
 BANNED_CLICHE_PATTERNS: List[Tuple[str, re.Pattern[str]]] = [
     ("delve", re.compile(r"(?i)\bdelv(?:e|es|ing|ed)?\b")),
     ("game-changer", re.compile(r"(?i)\bgame[- ]chang(?:er|ers|ing)\b")),
-    ("in today's rapidly evolving", re.compile(r"(?i)\bin\s+today'?s\s+rapidly\s+evolving\b")),
+    (
+        "in today's rapidly evolving",
+        re.compile(r"(?i)\bin\s+today'?s\s+rapidly\s+evolving\b"),
+    ),
     ("revolutionary", re.compile(r"(?i)\brevolutionary\b")),
     ("unleash", re.compile(r"(?i)\bunleash(?:ing|es|ed)?\b")),
     ("mind-blowing", re.compile(r"(?i)\bmind[- ]blowing\b")),
@@ -169,7 +287,9 @@ def check_evidence_citations(
         return False, unique_tags, []
 
     bundle_items = getattr(bundle, "items", [])
-    valid_ids: Set[str] = {item.evidence_id for item in bundle_items if hasattr(item, "evidence_id")}
+    valid_ids: Set[str] = {
+        item.evidence_id for item in bundle_items if hasattr(item, "evidence_id")
+    }
 
     valid: List[str] = []
     invalid: List[str] = []
@@ -271,21 +391,33 @@ def evaluate_deterministic_quality_gate(
 
     failures: List[str] = []
     if metrics.has_forbidden_carousel_cta:
-        failures.append(f"Forbidden carousel CTA matches found: {metrics.forbidden_cta_matches}")
+        failures.append(
+            f"Forbidden carousel CTA matches found: {metrics.forbidden_cta_matches}"
+        )
     if metrics.has_banned_cliches:
-        failures.append(f"Banned AI cliché phrases found: {metrics.banned_cliches_found}")
+        failures.append(
+            f"Banned AI cliché phrases found: {metrics.banned_cliches_found}"
+        )
     if metrics.has_invalid_citations:
-        failures.append(f"Invalid evidence citations not in bundle: {metrics.invalid_evidence_citations}")
+        failures.append(
+            f"Invalid evidence citations not in bundle: {metrics.invalid_evidence_citations}"
+        )
     if metrics.word_count < min_words:
         failures.append(f"Word count {metrics.word_count} below minimum {min_words}")
     elif metrics.word_count > max_words:
         failures.append(f"Word count {metrics.word_count} exceeds maximum {max_words}")
     if metrics.estimated_speaking_seconds < min_speaking_seconds:
-        failures.append(f"Duration {metrics.estimated_speaking_seconds}s below minimum {min_speaking_seconds}s")
+        failures.append(
+            f"Duration {metrics.estimated_speaking_seconds}s below minimum {min_speaking_seconds}s"
+        )
     elif metrics.estimated_speaking_seconds > max_speaking_seconds:
-        failures.append(f"Duration {metrics.estimated_speaking_seconds}s exceeds maximum {max_speaking_seconds}s")
+        failures.append(
+            f"Duration {metrics.estimated_speaking_seconds}s exceeds maximum {max_speaking_seconds}s"
+        )
     if not metrics.groundedness_passed:
-        failures.append("Failed lexical grounding overlap check against source material")
+        failures.append(
+            "Failed lexical grounding overlap check against source material"
+        )
 
     metrics.deterministic_gate_failures = failures
     metrics.passed_deterministic_gate = len(failures) == 0
@@ -362,14 +494,18 @@ class ScriptEvaluator:
         estimated_speaking_seconds = round(word_count / 2.25, 1)
 
         # Sentence parsing
-        raw_sentences = [s.strip() for s in re.split(r"[.!?]+", script_text) if s.strip()]
+        raw_sentences = [
+            s.strip() for s in re.split(r"[.!?]+", script_text) if s.strip()
+        ]
         opening_sentence_words = len(raw_sentences[0].split()) if raw_sentences else 0
         avg_sentence_words = (
             round(word_count / max(len(raw_sentences), 1), 1) if raw_sentences else 0.0
         )
 
         # Check for forbidden carousel CTAs across both script and CTA text
-        has_forbidden_script, matches_script = check_forbidden_carousel_ctas(script_text)
+        has_forbidden_script, matches_script = check_forbidden_carousel_ctas(
+            script_text
+        )
         has_forbidden_cta, matches_cta = check_forbidden_carousel_ctas(cta_text or "")
         has_forbidden = has_forbidden_script or has_forbidden_cta
         all_matches = list(set(matches_script + matches_cta))
@@ -383,10 +519,12 @@ class ScriptEvaluator:
         )
 
         # Groundedness & overlap check
-        overlap_score, claims_supported, groundedness_passed = compute_groundedness_overlap(
-            script_text=combined_text,
-            source_text=source_text,
-            claims=claims,
+        overlap_score, claims_supported, groundedness_passed = (
+            compute_groundedness_overlap(
+                script_text=combined_text,
+                source_text=source_text,
+                claims=claims,
+            )
         )
 
         deterministic_failures: List[str] = []
@@ -448,6 +586,7 @@ class ScriptEvaluator:
 
         try:
             from content_creation.inference import InferenceManager
+
             manager = InferenceManager(api_key=self.api_key)
             prompt = (
                 "You are an expert AI content auditor. Evaluate whether this educational video script "
@@ -462,7 +601,10 @@ class ScriptEvaluator:
                 raise ProviderQuotaError(quota_error_message(res.provider_error))
             if res.success and res.text:
                 import json
-                cleaned = res.text.strip().replace("```json", "").replace("```", "").strip()
+
+                cleaned = (
+                    res.text.strip().replace("```json", "").replace("```", "").strip()
+                )
                 data = json.loads(cleaned)
                 score = float(data.get("faithfulness_score", 1.0))
                 rationale = str(data.get("rationale", "LLM verified faithfulness."))

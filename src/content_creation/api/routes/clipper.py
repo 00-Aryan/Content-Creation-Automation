@@ -4,10 +4,10 @@ Provides intake, scoring, ranking, rendering, download, RAG search, and backgrou
 processing capabilities for short-form video clipping, backed by an in-memory job registry.
 """
 
+import tempfile
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from pathlib import Path
-import tempfile
 from typing import Any, Callable, Dict, List, Literal, Optional, Union
 
 from fastapi import (
@@ -41,9 +41,9 @@ from content_creation.clipper import (
     RenderArtifact,
     RenderError,
     ScoredClipResult,
+    VideoRagClipPipeline,
     VideoRAGRetriever,
     VideoRAGStore,
-    VideoRagClipPipeline,
 )
 from content_creation.clipper.batch_intake import compute_batch_windows
 from content_creation.clipper.rag_store import ChromaVectorIndex
@@ -266,8 +266,11 @@ def _execute_background_scoring(
             )
         elif job_state._local_video_path:
             from pathlib import Path as _Path
+
             v_path = _Path(job_state._local_video_path)
-            sub_path = _Path(job_state._subtitle_path) if job_state._subtitle_path else None
+            sub_path = (
+                _Path(job_state._subtitle_path) if job_state._subtitle_path else None
+            )
             source = intake_service.ingest_local_video(
                 video_path=v_path,
                 subtitle_path=sub_path,
@@ -391,7 +394,9 @@ def _execute_background_scoring(
     except Exception as e:
         job_state.status = "failed"
         job_state.stage = "failed"
-        job_state.error_message = str(e).splitlines()[-1] if str(e) else "Internal error"
+        job_state.error_message = (
+            str(e).splitlines()[-1] if str(e) else "Internal error"
+        )
 
 
 @router.post(
@@ -424,6 +429,7 @@ def create_clipper_job(
         # Derive a stable job_id without downloading first
         if payload.youtube_url:
             from content_creation.clipper.intake import extract_youtube_video_id
+
             try:
                 video_id = extract_youtube_video_id(payload.youtube_url)
             except IntakeError as e:
@@ -433,8 +439,9 @@ def create_clipper_job(
                 ) from e
             job_id = f"yt_{video_id}"
         else:
-            from pathlib import Path as _Path
             import uuid
+            from pathlib import Path as _Path
+
             stem = _Path(payload.local_video_path).stem  # type: ignore[arg-type]
             job_id = f"local_{stem}_{uuid.uuid4().hex[:8]}"
 
@@ -443,9 +450,9 @@ def create_clipper_job(
             status="processing",
             stage="downloading",
             completed_batches=0,
-            total_batches=0,          # updated in worker once duration is known
+            total_batches=0,  # updated in worker once duration is known
             clip_mode=payload.clip_mode,
-            source=None,              # populated in background worker
+            source=None,  # populated in background worker
             clips=[],
             _youtube_url=payload.youtube_url,
             _local_video_path=payload.local_video_path,
@@ -770,9 +777,7 @@ def download_clip(
         )
 
     if format == "edl_json":
-        return JSONResponse(
-            content={"edl": target_clip.edl.model_dump(mode="json")}
-        )
+        return JSONResponse(content={"edl": target_clip.edl.model_dump(mode="json")})
 
     # format == "mp4"
     artifact = job.renders.get(clip_id)

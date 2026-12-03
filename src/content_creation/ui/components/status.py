@@ -1,4 +1,5 @@
 from typing import Any, Mapping
+
 import streamlit as st
 
 
@@ -68,7 +69,7 @@ def render_metric_cards(metric_counts: Mapping[str, int]) -> None:
     Expects counts resolved through the UI service adapter.
     """
     st.markdown("### 📊 Pipeline Queue Metrics")
-    
+
     col1, col2, col3, col4, col5 = st.columns(5)
 
     col1.metric("Staged Topics", metric_counts.get("staged", 0))
@@ -158,13 +159,19 @@ def format_timestamp(ts: Any) -> str:
     if not ts:
         return "Not available"
 
-    from datetime import datetime, date
+    from datetime import date, datetime
 
     # Note: datetime is a subclass of date, so check datetime first
     if isinstance(ts, datetime):
         if ts.tzinfo:
             tz_name = ts.tzname() or ts.strftime("%z")
-            if tz_name in ("UTC", "+0000", "GMT", "Coordinated Universal Time", "UTC+00:00"):
+            if tz_name in (
+                "UTC",
+                "+0000",
+                "GMT",
+                "Coordinated Universal Time",
+                "UTC+00:00",
+            ):
                 tz_display = "UTC"
             elif tz_name.startswith("UTC+") or tz_name.startswith("UTC-"):
                 tz_display = tz_name[3:]
@@ -203,5 +210,3 @@ def format_timestamp(ts: Any) -> str:
         return format_timestamp(dt)
     except Exception:
         return str(ts_clean)
-
-

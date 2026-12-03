@@ -4,20 +4,23 @@ import json
 import logging
 import re
 from datetime import datetime, timezone
-from typing import List, Optional
+from typing import Dict, List, Optional
 
-from content_creation.domains.content_intelligence.model import ContentIntelligence, TopicType
+from content_creation.domains.content_intelligence.model import (
+    ContentIntelligence,
+    TopicType,
+)
 from content_creation.inference import InferenceManager
 from content_creation.models.brief import Brief
 from content_creation.prompts import PromptRegistry
 from content_creation.shared.enums import ReviewStatus
 
-from .model import Storyboard
+from .model import Storyboard, VisualStyle
 
 logger = logging.getLogger(__name__)
 
 # Deterministic: topic_type → visual_style
-_STYLE_MAP = {
+_STYLE_MAP: Dict[str, VisualStyle] = {
     TopicType.PAPER: "diagram_overlay",
     TopicType.REPO: "bold_typographic",
     TopicType.RELEASE: "bold_typographic",
@@ -60,7 +63,11 @@ def sanitize_video_cta(cta: Optional[str]) -> str:
     if not cta or not str(cta).strip():
         return "Follow for more breakdowns or drop a comment with your take."
     text = str(cta).strip()
-    text = re.sub(r"(?i)swipe through the carousel( for [^,.]+)?", "Check the notes or drop a comment", text)
+    text = re.sub(
+        r"(?i)swipe through the carousel( for [^,.]+)?",
+        "Check the notes or drop a comment",
+        text,
+    )
     text = re.sub(r"(?i)swipe through[^,.]*", "Drop a comment with your take", text)
     text = re.sub(r"(?i)swipe left[^,.]*", "Save this video for later", text)
     text = re.sub(r"(?i)swipe to[^,.]*", "Follow for more", text)
@@ -96,7 +103,9 @@ def _resolve_visual_metaphor(brief: Brief, ci: ContentIntelligence) -> str:
 class StoryboardGenerator:
     """Generate Storyboard from Brief + ContentIntelligence."""
 
-    def __init__(self, api_key: Optional[str] = None, registry: Optional[PromptRegistry] = None):
+    def __init__(
+        self, api_key: Optional[str] = None, registry: Optional[PromptRegistry] = None
+    ):
         self._manager = InferenceManager(api_key=api_key)
         self._registry = registry
 
@@ -115,7 +124,8 @@ class StoryboardGenerator:
         newsletter_hook = ci.curiosity_gap
 
         # LLM call for: thumbnail_hook, 3 CTAs, claim allocation
-        template = self._registry.get("storyboard", "generate")
+        assert self._registry is not None
+        template = self._registry.get("storyboard", "generate") or ""
         prompt = template.replace("{{ ci.primary_hook }}", ci.primary_hook.hook_text)
         prompt = prompt.replace("{{ ci.story_angle }}", ci.story_angle)
         prompt = prompt.replace("{{ formats_planned }}", ", ".join(formats_planned))
@@ -146,9 +156,13 @@ class StoryboardGenerator:
                     visual_metaphor=visual_metaphor,
                 )
             except Exception as e:
-                logger.warning("Failed to parse Storyboard for %s: %s", brief.topic_id, e)
+                logger.warning(
+                    "Failed to parse Storyboard for %s: %s", brief.topic_id, e
+                )
         else:
-            logger.warning("Storyboard inference failed for %s: %s", brief.topic_id, result.error)
+            logger.warning(
+                "Storyboard inference failed for %s: %s", brief.topic_id, result.error
+            )
 
         # Fallback
         all_claims = brief.plain_english_summary

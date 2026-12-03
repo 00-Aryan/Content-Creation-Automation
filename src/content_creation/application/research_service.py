@@ -39,7 +39,9 @@ class ResearchService:
         topic_to_enrich = topic
         if domain_plugin:
             tags = list(topic.topic_tags or [])
-            domain_name = getattr(domain_plugin, "domain_name", None) or getattr(domain_plugin, "plugin_id", None)
+            domain_name = getattr(domain_plugin, "domain_name", None) or getattr(
+                domain_plugin, "plugin_id", None
+            )
             if domain_name and domain_name not in tags:
                 tags.append(str(domain_name))
             topic_to_enrich = TopicItemContract(
@@ -56,7 +58,9 @@ class ResearchService:
                 source_type=topic.source_type,
             )
 
-        bundle = self.research_engine.assemble_evidence_bundle(topic_to_enrich, max_search_results_per_angle=1)
+        bundle = self.research_engine.assemble_evidence_bundle(
+            topic_to_enrich, max_search_results_per_angle=1
+        )
 
         # Cap external/total sources to max_sources (2-3 high-signal sources)
         if max_sources and len(bundle.items) > max_sources:
@@ -85,7 +89,9 @@ class ResearchService:
                 if hasattr(ctx.storage, "save_evidence_bundle"):
                     ctx.storage.save_evidence_bundle(bundle)
             except Exception as e:
-                logger.warning("Failed to persist EvidenceBundle for %s: %s", topic.id, e)
+                logger.warning(
+                    "Failed to persist EvidenceBundle for %s: %s", topic.id, e
+                )
 
         return bundle
 

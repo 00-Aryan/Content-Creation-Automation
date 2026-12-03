@@ -48,7 +48,9 @@ def _migrate_audit_table(conn: sqlite3.Connection) -> None:
         cur.execute("ALTER TABLE audit RENAME TO audit_old_migrate")
         cur.execute(AUDIT_SCHEMA_SQL)
         common_cols = ", ".join(cols)
-        cur.execute(f"INSERT INTO audit ({common_cols}) SELECT {common_cols} FROM audit_old_migrate")
+        cur.execute(
+            f"INSERT INTO audit ({common_cols}) SELECT {common_cols} FROM audit_old_migrate"
+        )
         cur.execute("DROP TABLE audit_old_migrate")
         conn.commit()
 

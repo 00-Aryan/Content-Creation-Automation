@@ -26,7 +26,9 @@ logger = logging.getLogger(__name__)
 DEFAULT_STYLE_GUIDE_PATH = Path("docs") / "voice-and-style.md"
 
 
-def load_voice_and_style_guide(custom_path: Optional[Union[Path, str]] = None) -> Optional[str]:
+def load_voice_and_style_guide(
+    custom_path: Optional[Union[Path, str]] = None,
+) -> Optional[str]:
     """Load the voice and style guide from disk with explicit UTF-8 encoding.
 
     Args:
@@ -129,9 +131,11 @@ def compose_overlay_prompt(
                 plugin_lines.append(f"- {pain}")
 
         if domain_plugin.banned_patterns:
-            plugin_lines.append("\nBANNED PATTERNS & SLOP PHRASES (STRICTLY FORBIDDEN):")
+            plugin_lines.append(
+                "\nBANNED PATTERNS & SLOP PHRASES (STRICTLY FORBIDDEN):"
+            )
             for banned in domain_plugin.banned_patterns:
-                plugin_lines.append(f"- \"{banned}\"")
+                plugin_lines.append(f'- "{banned}"')
 
         clean_role = (role or "").lower().strip()
         overlays = domain_plugin.role_overlays
@@ -163,7 +167,9 @@ def compose_overlay_prompt(
 
         # Active evaluation weights injection for Strategist
         if clean_role == "strategist" or weights is not None:
-            active_weights = (weights if weights is not None else domain_plugin.default_weights).normalized()
+            active_weights = (
+                weights if weights is not None else domain_plugin.default_weights
+            ).normalized()
             plugin_lines.append(
                 "\nACTIVE EVALUATION WEIGHTAGE SLIDERS (Grading Rubric summing to 1.0):\n"
                 f"- Hook Tension (Curiosity / Scroll-Stop Contrarian Premise): {active_weights.hook_tension:.2f}\n"
@@ -204,7 +210,7 @@ def compose_overlay_prompt(
             "\n\n--- LAYER: OPERATOR INSTRUCTION OVERLAY ---\n"
             "CRITICAL PRIORITY OVERRIDE:\n"
             f"The human operator provided this explicit directive for this run:\n"
-            f"\"{operator_instruction.strip()}\"\n"
+            f'"{operator_instruction.strip()}"\n'
             "You MUST incorporate this direction into your output while adhering to factual accuracy."
         )
 
@@ -225,7 +231,9 @@ def compose_overlay_prompt(
         if gaming_inputs.patch_version:
             gaming_lines.append(f"Patch Version: {gaming_inputs.patch_version}")
         if gaming_inputs.clip_source_timestamp:
-            gaming_lines.append(f"VOD / Clip Timestamp Window: {gaming_inputs.clip_source_timestamp}")
+            gaming_lines.append(
+                f"VOD / Clip Timestamp Window: {gaming_inputs.clip_source_timestamp}"
+            )
         if gaming_inputs.hot_take_angle:
             gaming_lines.append(f"Hot Take Angle: {gaming_inputs.hot_take_angle}")
         gaming_lines.append(
@@ -245,11 +253,15 @@ def compose_overlay_prompt(
             f"- Technical Precision: {critique.technical_precision_score:.1f}/10",
         ]
         if critique.revision_instructions:
-            critique_lines.append(f"\nTop-Level Revision Instructions:\n{critique.revision_instructions}")
+            critique_lines.append(
+                f"\nTop-Level Revision Instructions:\n{critique.revision_instructions}"
+            )
         if critique.failing_sections:
             critique_lines.append("\nFailing Sections to Fix:")
             for item in critique.failing_sections:
-                critique_lines.append(f"- [{item.section.upper()}] Issue: {item.issue} -> Fix: {item.concrete_fix}")
+                critique_lines.append(
+                    f"- [{item.section.upper()}] Issue: {item.issue} -> Fix: {item.concrete_fix}"
+                )
         critique_lines.append(
             "\nREVISION MANDATE:\n"
             "Target your revisions strictly to address the failing sections and low-scoring dimensions above. "

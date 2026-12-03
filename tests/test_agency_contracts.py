@@ -1,6 +1,7 @@
 """Tests for Stage 1.1: Frozen Agency & Rubric Contracts (Lane 0)."""
 
 import math
+
 import pytest
 from pydantic import ValidationError
 
@@ -15,10 +16,10 @@ from content_creation.contracts.agency import (
     VisualCueType,
 )
 
-
 # ==============================================================================
 # 1. EvaluationWeightsContract Tests
 # ==============================================================================
+
 
 class TestEvaluationWeightsContract:
     """Verifies bounds, normalization, validation, and immutability of EvaluationWeightsContract."""
@@ -30,7 +31,12 @@ class TestEvaluationWeightsContract:
         assert weights.info_density == 0.25
         assert weights.value_delta == 0.25
         assert weights.technical_precision == 0.20
-        total = weights.hook_tension + weights.info_density + weights.value_delta + weights.technical_precision
+        total = (
+            weights.hook_tension
+            + weights.info_density
+            + weights.value_delta
+            + weights.technical_precision
+        )
         assert math.isclose(total, 1.0)
 
     @pytest.mark.parametrize(
@@ -54,7 +60,9 @@ class TestEvaluationWeightsContract:
 
     def test_all_zero_weights_rejection(self):
         """All-zero weights (sum <= 0.0) must be rejected."""
-        with pytest.raises(ValidationError, match="Sum of evaluation weights must be > 0.0"):
+        with pytest.raises(
+            ValidationError, match="Sum of evaluation weights must be > 0.0"
+        ):
             EvaluationWeightsContract(
                 hook_tension=0.0,
                 info_density=0.0,
@@ -78,7 +86,12 @@ class TestEvaluationWeightsContract:
 
         # Check normalized instance sums to 1.0
         assert isinstance(norm, EvaluationWeightsContract)
-        norm_sum = norm.hook_tension + norm.info_density + norm.value_delta + norm.technical_precision
+        norm_sum = (
+            norm.hook_tension
+            + norm.info_density
+            + norm.value_delta
+            + norm.technical_precision
+        )
         assert math.isclose(norm_sum, 1.0, abs_tol=1e-4)
         assert norm.hook_tension == 0.25
         assert norm.info_density == 0.25
@@ -94,7 +107,12 @@ class TestEvaluationWeightsContract:
             technical_precision=0.0,
         )
         norm = weights.normalized()
-        norm_sum = norm.hook_tension + norm.info_density + norm.value_delta + norm.technical_precision
+        norm_sum = (
+            norm.hook_tension
+            + norm.info_density
+            + norm.value_delta
+            + norm.technical_precision
+        )
         assert math.isclose(norm_sum, 1.0, abs_tol=1e-4)
         assert norm.technical_precision == 0.0
 
@@ -112,6 +130,7 @@ class TestEvaluationWeightsContract:
 # 2. RoleOverlayContract & DomainPluginContract Tests
 # ==============================================================================
 
+
 class TestDomainPluginContract:
     """Verifies domain profile contracts, validation, and immutability."""
 
@@ -127,8 +146,15 @@ class TestDomainPluginContract:
             domain_name="AI Engineering",
             target_personas=("Senior Python Developer", "MLOps Engineer"),
             audience_pain_points=("GPU memory bottlenecks", "Evaluation latency"),
-            content_formats=("roadmap", "tech_stack_deep_dive", "interview_question", "system_design"),
-            default_weights=EvaluationWeightsContract(hook_tension=0.35, technical_precision=0.25),
+            content_formats=(
+                "roadmap",
+                "tech_stack_deep_dive",
+                "interview_question",
+                "system_design",
+            ),
+            default_weights=EvaluationWeightsContract(
+                hook_tension=0.35, technical_precision=0.25
+            ),
             approval_threshold=7.8,
             banned_patterns=("In this article we will", "Delve into"),
             role_overlays=overlay,
@@ -222,6 +248,7 @@ class TestDomainPluginContract:
 # ==============================================================================
 # 3. SectionRevisionContract & StrategistCritiqueContract Tests
 # ==============================================================================
+
 
 class TestStrategistCritiqueContract:
     """Verifies feedback loop contract, dot-product scoring, and steering sliders."""
@@ -337,7 +364,10 @@ class TestStrategistCritiqueContract:
     def test_rejection_of_approved_false_with_empty_feedback(self):
         """Critique marked approved=False without failing_sections or revision_instructions must be rejected."""
         weights = EvaluationWeightsContract()
-        with pytest.raises(ValidationError, match="Rejected critique .* must have at least one failing_sections"):
+        with pytest.raises(
+            ValidationError,
+            match="Rejected critique .* must have at least one failing_sections",
+        ):
             StrategistCritiqueContract(
                 hook_tension_score=5.0,
                 info_density_score=5.0,
@@ -379,7 +409,9 @@ class TestStrategistCritiqueContract:
     def test_dot_product_mismatch_rejected(self):
         """weighted_score deviating by > 1e-2 from dot product must raise ValidationError."""
         weights = EvaluationWeightsContract()
-        with pytest.raises(ValidationError, match="does not match expected dot product"):
+        with pytest.raises(
+            ValidationError, match="does not match expected dot product"
+        ):
             StrategistCritiqueContract(
                 hook_tension_score=8.0,
                 info_density_score=8.0,
@@ -396,6 +428,7 @@ class TestStrategistCritiqueContract:
 # ==============================================================================
 # 4. DirectorVisualCueContract & DirectorStoryboardContract Tests
 # ==============================================================================
+
 
 class TestDirectorStoryboardContracts:
     """Verifies visual cues, storyboard sequencing, timestamps, and anti-slop rules."""
@@ -469,7 +502,9 @@ class TestDirectorStoryboardContracts:
             )
 
         # Whitespace-only string >= 15 chars must also be rejected by validator
-        with pytest.raises(ValidationError, match="at least 15 non-whitespace characters"):
+        with pytest.raises(
+            ValidationError, match="at least 15 non-whitespace characters"
+        ):
             DirectorVisualCueContract(
                 beat_index=1,
                 start_second=0.0,
@@ -496,7 +531,9 @@ class TestDirectorStoryboardContracts:
             )
 
         # Whitespace-only hook >= 15 chars must also be rejected by validator
-        with pytest.raises(ValidationError, match="at least 15 non-whitespace characters"):
+        with pytest.raises(
+            ValidationError, match="at least 15 non-whitespace characters"
+        ):
             DirectorStoryboardContract(
                 opening_visual_hook="               ",  # 15 spaces
                 cues=(cue,),
@@ -566,7 +603,9 @@ class TestDirectorStoryboardContracts:
             visual_type="code_diff",
             visual_description="Code diff demonstrating the refactored function call.",
         )
-        with pytest.raises(ValidationError, match="beat_index must be strictly increasing"):
+        with pytest.raises(
+            ValidationError, match="beat_index must be strictly increasing"
+        ):
             DirectorStoryboardContract(
                 opening_visual_hook="Dramatic cinematic camera pan across server rack.",
                 cues=(cue1, cue2),

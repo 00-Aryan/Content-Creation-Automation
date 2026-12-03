@@ -4,6 +4,7 @@ import json
 from pathlib import Path
 from typing import Any, Dict, Generator, Tuple
 from unittest.mock import MagicMock, patch
+
 import pytest
 from fastapi.testclient import TestClient
 
@@ -29,10 +30,10 @@ from content_creation.ui.services.client import (
     build_tiered_llm_runner,
 )
 
-
 # ==============================================================================
 # Test Fixtures
 # ==============================================================================
+
 
 @pytest.fixture
 def mock_managers() -> Tuple[MagicMock, MagicMock]:
@@ -66,7 +67,7 @@ def mock_managers() -> Tuple[MagicMock, MagicMock]:
         '"scenes": ['
         '{"scene_number": 1, "visual_cue": "Architecture diagram", "spoken_line": "If you are deploying LLMs,", '
         '"sfx_cue": "digital riser", "vocal_energy": "punchy / high", "duration_sec": 3.5}'
-        '], '
+        "], "
         '"target_duration_sec": 42}'
     )
 
@@ -109,11 +110,15 @@ def mock_managers() -> Tuple[MagicMock, MagicMock]:
 
 
 @pytest.fixture
-def service_env(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Generator[Tuple[ServiceClient, ApplicationContext], None, None]:
+def service_env(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> Generator[Tuple[ServiceClient, ApplicationContext], None, None]:
     """Isolated environment with seeded scored topic."""
     (tmp_path / "data").mkdir(parents=True, exist_ok=True)
     monkeypatch.setenv("CONTENT_FACTORY_ROOT", str(tmp_path))
-    monkeypatch.setenv("CONTENT_FACTORY_DB_PATH", str(tmp_path / "data" / "content_factory.db"))
+    monkeypatch.setenv(
+        "CONTENT_FACTORY_DB_PATH", str(tmp_path / "data" / "content_factory.db")
+    )
     ctx = ApplicationContext.create(base_dir=tmp_path)
 
     topic_item = ScoredTopicItem(
@@ -135,7 +140,9 @@ def service_env(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Generator[Tu
 
 
 @pytest.fixture
-def api_env(service_env: Tuple[ServiceClient, ApplicationContext]) -> Generator[Tuple[TestClient, ServiceClient, ApplicationContext], None, None]:
+def api_env(
+    service_env: Tuple[ServiceClient, ApplicationContext],
+) -> Generator[Tuple[TestClient, ServiceClient, ApplicationContext], None, None]:
     """Isolated FastAPI TestClient utilizing service_env."""
     client, ctx = service_env
     app = create_app()
@@ -147,6 +154,7 @@ def api_env(service_env: Tuple[ServiceClient, ApplicationContext]) -> Generator[
 # ==============================================================================
 # 1. Tiered Live LLM Runner Construction & Routing
 # ==============================================================================
+
 
 def test_build_tiered_llm_runner_offline(monkeypatch: pytest.MonkeyPatch):
     """When no API key is present, build_tiered_llm_runner returns clean offline fallback metadata."""
@@ -166,7 +174,9 @@ def test_build_tiered_llm_runner_offline(monkeypatch: pytest.MonkeyPatch):
     assert fallback_reason == "offline_no_api_key"
 
 
-def test_build_tiered_llm_runner_routes_by_tier(mock_managers: Tuple[MagicMock, MagicMock]):
+def test_build_tiered_llm_runner_routes_by_tier(
+    mock_managers: Tuple[MagicMock, MagicMock],
+):
     """Strategist & Writer route to deep_thinking tier, Director routes to fast_execution tier."""
     deep_mgr, fast_mgr = mock_managers
     runner = build_tiered_llm_runner(deep_manager=deep_mgr, fast_manager=fast_mgr)
@@ -204,6 +214,7 @@ def test_build_tiered_llm_runner_routes_by_tier(mock_managers: Tuple[MagicMock, 
 # ==============================================================================
 # 2. ServiceClient.execute_creative_chain with Tiered Runner
 # ==============================================================================
+
 
 def test_service_client_execute_creative_chain_with_live_runner(
     service_env: Tuple[ServiceClient, ApplicationContext],
@@ -302,6 +313,7 @@ def test_service_client_execute_creative_chain_live_failure_fallback(
 # 3. POST /scripts/generate Endpoint Wiring & Transparency
 # ==============================================================================
 
+
 def test_api_generate_script_with_plugin_and_weights(
     api_env: Tuple[TestClient, ServiceClient, ApplicationContext],
     monkeypatch: pytest.MonkeyPatch,
@@ -345,7 +357,10 @@ def test_api_generate_script_passes_operator_instruction(
     deep_mgr, fast_mgr = mock_managers
     live_runner = build_tiered_llm_runner(deep_manager=deep_mgr, fast_manager=fast_mgr)
 
-    with patch("content_creation.ui.services.client.build_tiered_llm_runner", return_value=live_runner):
+    with patch(
+        "content_creation.ui.services.client.build_tiered_llm_runner",
+        return_value=live_runner,
+    ):
         req_payload = {
             "topic_id": "topic-tiered-live",
             "plugin_id": "ai_engineering",
@@ -363,7 +378,10 @@ def test_api_generate_script_passes_operator_instruction(
         # Verify that deep_mgr received the operator instruction in the prompt overlay
         first_call_prompt = deep_mgr.generate.call_args_list[0].kwargs["prompt"]
         assert "LAYER: OPERATOR INSTRUCTION OVERLAY" in first_call_prompt
-        assert "Emphasize speculative decoding token verification latency" in first_call_prompt
+        assert (
+            "Emphasize speculative decoding token verification latency"
+            in first_call_prompt
+        )
 
 
 def test_api_generate_script_invalid_plugin_id(

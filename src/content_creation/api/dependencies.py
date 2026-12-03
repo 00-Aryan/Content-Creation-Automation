@@ -1,6 +1,7 @@
 """Dependency injection providers for Content Creation Automation API."""
 
 from typing import Optional
+
 from content_creation.ui.services.client import ServiceClient
 
 _service_client_instance: Optional[ServiceClient] = None

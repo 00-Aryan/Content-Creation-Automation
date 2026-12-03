@@ -1,6 +1,7 @@
 """Unit tests for Stage 1.2: Modular AI Engineering Plugin Profile and Registry."""
 
 from pathlib import Path
+
 import pytest
 from pydantic import ValidationError
 
@@ -9,16 +10,16 @@ from content_creation.contracts.agency import (
     EvaluationWeightsContract,
     RoleOverlayContract,
 )
-from content_creation.tracks.education.domain_plugins import DomainPluginRegistry
-from content_creation.tracks.education.prompt_overlay import compose_overlay_prompt
-from content_creation.tracks.education.plugin import EducationTrackPlugin
 from content_creation.tracks.base import ProductionTopic
+from content_creation.tracks.education.domain_plugins import DomainPluginRegistry
+from content_creation.tracks.education.plugin import EducationTrackPlugin
+from content_creation.tracks.education.prompt_overlay import compose_overlay_prompt
 from tests.education_replies import strategist_reply, with_ledger
-
 
 # ==============================================================================
 # 1. Loading ai_engineering.yaml into DomainPluginContract via Registry
 # ==============================================================================
+
 
 def test_load_ai_engineering_plugin_via_registry():
     """DomainPluginRegistry cleanly loads config/domain_plugins/ai_engineering.yaml into DomainPluginContract."""
@@ -31,7 +32,9 @@ def test_load_ai_engineering_plugin_via_registry():
     assert len(plugin.target_personas) == 3
     assert "tutorial hell" in plugin.target_personas[0]
     assert len(plugin.audience_pain_points) == 3
-    assert "latency, cost, and hallucination constraints" in plugin.audience_pain_points[1]
+    assert (
+        "latency, cost, and hallucination constraints" in plugin.audience_pain_points[1]
+    )
     assert "production_postmortem" in plugin.content_formats
     assert plugin.approval_threshold == 7.5
     assert len(plugin.banned_patterns) == 7
@@ -57,6 +60,7 @@ def test_load_ai_engineering_plugin_via_registry():
 # 2. Listing Plugins and Error on Unknown plugin_id
 # ==============================================================================
 
+
 def test_list_plugins_and_unknown_key_error():
     """DomainPluginRegistry lists all plugins and raises clear KeyError for unknown plugin_id."""
     registry = DomainPluginRegistry()
@@ -76,6 +80,7 @@ def test_list_plugins_and_unknown_key_error():
 # ==============================================================================
 # 3. resolve_weights() Normalized Defaults vs Custom Overrides
 # ==============================================================================
+
 
 def test_resolve_weights_default_and_override():
     """resolve_weights() returns normalized domain defaults or normalized slider overrides."""
@@ -109,6 +114,7 @@ def test_resolve_weights_default_and_override():
 # ==============================================================================
 # 4. Plug-and-Play Extensibility via Dropped YAML into tmp_path
 # ==============================================================================
+
 
 def test_plug_and_play_extensibility_with_tmp_path(tmp_path: Path):
     """Confirming new domain profiles load automatically without code changes."""
@@ -157,7 +163,9 @@ role_overlays:
     assert plugin.domain_name == "Gaming & Esports"
     assert len(plugin.target_personas) == 2
     assert plugin.approval_threshold == 8.0
-    assert plugin.role_overlays.writer_rules == ("Always lead with the final round score tension.",)
+    assert plugin.role_overlays.writer_rules == (
+        "Always lead with the final round score tension.",
+    )
 
     weights = registry.resolve_weights("gaming_esports")
     assert weights.hook_tension == 0.50
@@ -166,6 +174,7 @@ role_overlays:
 # ==============================================================================
 # 5. prompt_overlay.py Injection and Backwards Compatibility
 # ==============================================================================
+
 
 def test_prompt_overlay_domain_plugin_injection():
     """prompt_overlay injects personas, pain points, banned patterns, role rules, and weights."""
@@ -196,9 +205,14 @@ def test_prompt_overlay_domain_plugin_injection():
         domain_plugin=plugin,
     )
     assert "ROLE RULES (STRATEGIST):" in strategist_prompt
-    assert "Reject any draft that reads like a generic blog summary" in strategist_prompt
+    assert (
+        "Reject any draft that reads like a generic blog summary" in strategist_prompt
+    )
     assert "ACTIVE EVALUATION WEIGHTAGE SLIDERS" in strategist_prompt
-    assert "Hook Tension (Curiosity / Scroll-Stop Contrarian Premise): 0.30" in strategist_prompt
+    assert (
+        "Hook Tension (Curiosity / Scroll-Stop Contrarian Premise): 0.30"
+        in strategist_prompt
+    )
     assert "Approval Threshold: 7.5 / 10.0" in strategist_prompt
 
     # 3. Director role prompt
@@ -208,7 +222,9 @@ def test_prompt_overlay_domain_plugin_injection():
         domain_plugin=plugin,
     )
     assert "ROLE RULES (DIRECTOR):" in director_prompt
-    assert "Never output a bare 4-word all-caps title as a visual hook." in director_prompt
+    assert (
+        "Never output a bare 4-word all-caps title as a visual hook." in director_prompt
+    )
 
     # 4. Custom slider override passed into strategist overlay
     custom_weights = EvaluationWeightsContract(
@@ -223,8 +239,14 @@ def test_prompt_overlay_domain_plugin_injection():
         domain_plugin=plugin,
         weights=custom_weights,
     )
-    assert "Hook Tension (Curiosity / Scroll-Stop Contrarian Premise): 0.50" in override_prompt
-    assert "Technical Precision (Accurate mechanics and terminology): 0.10" in override_prompt
+    assert (
+        "Hook Tension (Curiosity / Scroll-Stop Contrarian Premise): 0.50"
+        in override_prompt
+    )
+    assert (
+        "Technical Precision (Accurate mechanics and terminology): 0.10"
+        in override_prompt
+    )
 
 
 def test_prompt_overlay_backwards_compatibility():
@@ -283,7 +305,10 @@ def test_education_track_execute_chain_with_domain_plugin():
     )
 
     assert "strategist" in captured_prompts
-    assert "LAYER: DOMAIN PLUGIN PROFILE (AI Engineering)" in captured_prompts["strategist"]
+    assert (
+        "LAYER: DOMAIN PLUGIN PROFILE (AI Engineering)"
+        in captured_prompts["strategist"]
+    )
     assert "ACTIVE EVALUATION WEIGHTAGE SLIDERS" in captured_prompts["strategist"]
 
     assert "writer" in captured_prompts

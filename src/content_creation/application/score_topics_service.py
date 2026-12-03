@@ -59,7 +59,9 @@ class ScoreTopicsService:
             validated_item = validator.validate_item(item)
             ctx.storage.save_scored(validated_item)
             try:
-                score_contract = TopicScoreContract.from_scored_topic_item(validated_item)
+                score_contract = TopicScoreContract.from_scored_topic_item(
+                    validated_item
+                )
                 ctx.storage.save_topic_score(score_contract)
             except Exception:
                 pass

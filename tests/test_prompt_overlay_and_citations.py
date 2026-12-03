@@ -2,9 +2,13 @@
 
 from pathlib import Path
 from typing import Any, Dict
+
 import pytest
 
-from content_creation.contracts.evidence import EvidenceBundleContract, EvidenceItemContract
+from content_creation.contracts.evidence import (
+    EvidenceBundleContract,
+    EvidenceItemContract,
+)
 from content_creation.tracks.base import ProductionTopic
 from content_creation.tracks.education.plugin import EducationTrackPlugin
 from content_creation.tracks.education.prompt_overlay import (
@@ -37,10 +41,14 @@ def sample_evidence_bundle() -> EvidenceBundleContract:
     )
 
 
-def test_compose_overlay_prompt_all_layers(sample_evidence_bundle: EvidenceBundleContract) -> None:
+def test_compose_overlay_prompt_all_layers(
+    sample_evidence_bundle: EvidenceBundleContract,
+) -> None:
     """Verify complete composition of Base + Voice/Style + Evidence + Operator."""
     base_prompt = "You are the Lead Technical Strategist for educational video content."
-    operator_instruction = "Make the hook contrarian and emphasize memory optimizations."
+    operator_instruction = (
+        "Make the hook contrarian and emphasize memory optimizations."
+    )
 
     composed = compose_overlay_prompt(
         base_prompt=base_prompt,
@@ -95,6 +103,14 @@ def test_education_track_execute_chain_forwards_overlay(
                 '"full_script": "Hook Body citing [ev_arxiv_1] Comment below", '
                 '"word_count": 50, "key_takeaway": "Takeaway"}'
             )
+        elif "Strategist Strategic Tension & Hook:" in user_prompt:
+            # Strategist critique stage (added after this test was written): return a
+            # passing audit so the revision loop is skipped and captures stay clean.
+            return (
+                '{"hook_tension_score": 8.5, "info_density_score": 8.5, '
+                '"value_delta_score": 8.5, "technical_precision_score": 8.5, '
+                '"revision_instructions": "", "sentiment_summary": "Solid draft."}'
+            )
         elif "Writer Script & CTA:" in user_prompt:
             captured_prompts["director"] = system_prompt
             return (
@@ -136,7 +152,9 @@ def test_education_track_execute_chain_forwards_overlay(
     assert "Focus on student lab setup" in captured_prompts["writer"]
 
 
-def test_fallback_writer_cites_evidence_id(sample_evidence_bundle: EvidenceBundleContract) -> None:
+def test_fallback_writer_cites_evidence_id(
+    sample_evidence_bundle: EvidenceBundleContract,
+) -> None:
     """Verify offline fallback writer produces valid citation from attached bundle."""
     plugin = EducationTrackPlugin()
     topic = ProductionTopic(

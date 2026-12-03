@@ -41,7 +41,7 @@ class SemanticDeduplicator:
         threshold: Optional[float] = None,
     ) -> List[DeduplicatedTopicContract]:
         """Cluster duplicate topics and return canonical representatives with merged source provenance.
-        
+
         Guarantees upstream TopicItemContract instances are never mutated in place.
         """
         if not topics:
@@ -93,7 +93,7 @@ class SemanticDeduplicator:
             if best_cluster_idx is not None:
                 # Merge into existing cluster
                 cluster = clusters[best_cluster_idx]
-                canonical: TopicItemContract = cluster["canonical"]
+                canonical = cluster["canonical"]
                 canonical_score: float = cluster["canonical_score"]
 
                 # If this new topic has higher priority/composite score or significantly longer text,
@@ -114,7 +114,13 @@ class SemanticDeduplicator:
                         title=canonical.title,
                         source=canonical.source,
                         similarity_score=round(highest_sim, 4),
-                        metadata={"category": canonical.category.value if hasattr(canonical.category, "value") else str(canonical.category)},
+                        metadata={
+                            "category": (
+                                canonical.category.value
+                                if hasattr(canonical.category, "value")
+                                else str(canonical.category)
+                            )
+                        },
                     )
                     cluster["merged"].append(demoted_ref)
                     cluster["canonical"] = topic
@@ -127,17 +133,29 @@ class SemanticDeduplicator:
                         title=topic.title,
                         source=topic.source,
                         similarity_score=round(highest_sim, 4),
-                        metadata={"category": topic.category.value if hasattr(topic.category, "value") else str(topic.category)},
+                        metadata={
+                            "category": (
+                                topic.category.value
+                                if hasattr(topic.category, "value")
+                                else str(topic.category)
+                            )
+                        },
                     )
                     cluster["merged"].append(merged_ref)
             else:
                 # Start new cluster
-                clusters.append({
-                    "canonical": topic,
-                    "canonical_score": topic_score,
-                    "merged": [],
-                    "method": "embedding" if getattr(self.similarity_engine, "_embedder", None) else "lexical",
-                })
+                clusters.append(
+                    {
+                        "canonical": topic,
+                        "canonical_score": topic_score,
+                        "merged": [],
+                        "method": (
+                            "embedding"
+                            if getattr(self.similarity_engine, "_embedder", None)
+                            else "lexical"
+                        ),
+                    }
+                )
 
         # Build immutable DeduplicatedTopicContract objects
         result: List[DeduplicatedTopicContract] = []
@@ -162,7 +180,7 @@ class SemanticDeduplicator:
         threshold: Optional[float] = None,
     ) -> List[Any]:
         """Convenience method to deduplicate ScoredTopicItem models in-place before Stage 3.
-        
+
         Preserves the highest priority score item per cluster and records merged URLs.
         """
         if not items:

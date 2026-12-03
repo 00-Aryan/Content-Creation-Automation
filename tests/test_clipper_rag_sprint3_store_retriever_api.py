@@ -29,9 +29,9 @@ from content_creation.clipper import (
     HashBagEmbeddingProvider,
     InMemoryVectorIndex,
     RagScoredClipResult,
+    VideoRagClipPipeline,
     VideoRAGRetriever,
     VideoRAGStore,
-    VideoRagClipPipeline,
     temporal_iou,
     verify_overlay_numbers,
 )
@@ -203,9 +203,7 @@ class TestHybridStoreAndCrossVodSearch:
             track="ai_tech_edu",
             top_k=5,
         )
-        bm25_hits = store.search_bm25_micro_beats(
-            "Transformer Attention", query_ai
-        )
+        bm25_hits = store.search_bm25_micro_beats("Transformer Attention", query_ai)
         assert len(bm25_hits) >= 1
         assert bm25_hits[0][0].chunk_id == "vid_ai:micro_beat:0000"
 
@@ -229,9 +227,7 @@ class TestHybridStoreAndCrossVodSearch:
             track="gaming_esports",  # Gaming track filter should exclude AI video
             top_k=5,
         )
-        bm25_filtered = store.search_bm25_micro_beats(
-            "Transformer", query_filter_fail
-        )
+        bm25_filtered = store.search_bm25_micro_beats("Transformer", query_filter_fail)
         assert len(bm25_filtered) == 0
 
         query_entities = RetrievalQueryContract(
@@ -496,9 +492,7 @@ class TestOverlayNumericGuardrail:
 
     def test_guardrail_accepts_grounded_cooldown(self) -> None:
         # Transcript states "12 second cooldown"
-        transcript = (
-            "In this balance patch, they nerfed the 12 second cooldown to make it fairer."
-        )
+        transcript = "In this balance patch, they nerfed the 12 second cooldown to make it fairer."
 
         # Cut claims "12s CD Nerf!" (grounded via s/cd mapping to second/cooldown)
         good_cut = ClipCutRangeContract(
@@ -526,9 +520,7 @@ class TestFastAPIAsyncAndRagEndpoints:
     def clean_jobs(self) -> None:
         CLIPPER_JOBS.clear()
 
-    def test_fastapi_async_background_job_and_polling(
-        self, tmp_path: Path
-    ) -> None:
+    def test_fastapi_async_background_job_and_polling(self, tmp_path: Path) -> None:
         # The new background flow derives job_id from the YouTube video ID
         # (yt_mock1234567) before downloading, then calls intake inside the worker.
         mock_source = VideoSourceContract(
@@ -581,9 +573,7 @@ class TestFastAPIAsyncAndRagEndpoints:
             assert poll_resp.status_code == 200
             poll_data = poll_resp.json()
             assert poll_data["status"] == "completed"
-            assert (
-                poll_data["completed_batches"] == poll_data["total_batches"]
-            )
+            assert poll_data["completed_batches"] == poll_data["total_batches"]
         finally:
             app.dependency_overrides.clear()
 
@@ -623,9 +613,7 @@ class TestFastAPIAsyncAndRagEndpoints:
                 end_second=25.0,
                 text="Transformer scaling laws in practice.",
                 segment_indices=(0,),
-                reaction=_make_dummy_reaction(
-                    energy=0.85, entities=("Transformer",)
-                ),
+                reaction=_make_dummy_reaction(energy=0.85, entities=("Transformer",)),
             ),
             rrf_score=0.94,
         )
@@ -662,4 +650,3 @@ class TestFastAPIAsyncAndRagEndpoints:
             assert items[0]["overlay_guardrail"]["passed"] is True
         finally:
             app.dependency_overrides.clear()
-

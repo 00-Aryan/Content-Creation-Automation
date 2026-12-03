@@ -2,14 +2,15 @@
 
 import operator
 from typing import Annotated, Any, Dict, List, Literal, Optional, TypedDict, Union
+
 from pydantic import BaseModel, Field
 
-from content_creation.contracts.topic import TopicItemContract
-from content_creation.contracts.score import TopicScoreContract
-from content_creation.contracts.evidence import EvidenceBundleContract
 from content_creation.contracts.brief import BriefContract
 from content_creation.contracts.content_intelligence import ContentIntelligenceContract
+from content_creation.contracts.evidence import EvidenceBundleContract
+from content_creation.contracts.score import TopicScoreContract
 from content_creation.contracts.storyboard import FormatPlan, StoryboardContract
+from content_creation.contracts.topic import TopicItemContract
 
 RESET_ASSETS: str = "__RESET__"
 
@@ -36,9 +37,13 @@ class CriticVerdict(BaseModel):
     """Quality evaluation verdict from Stage 3 Critic check."""
 
     passed: bool = Field(..., description="Whether artifact passed quality rubric")
-    score: float = Field(default=1.0, ge=0.0, le=1.0, description="Quality rubric score (0.0 to 1.0)")
+    score: float = Field(
+        default=1.0, ge=0.0, le=1.0, description="Quality rubric score (0.0 to 1.0)"
+    )
     feedback: str = Field(default="", description="Detailed rationale or critique")
-    suggested_improvements: List[str] = Field(default_factory=list, description="Targeted improvement suggestions")
+    suggested_improvements: List[str] = Field(
+        default_factory=list, description="Targeted improvement suggestions"
+    )
 
 
 class ProductionGraphState(TypedDict, total=False):

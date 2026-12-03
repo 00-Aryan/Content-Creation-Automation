@@ -2,6 +2,7 @@
 
 import sys
 from pathlib import Path
+
 import streamlit as st
 
 src_dir = str(Path(__file__).resolve().parent.parent.parent.parent)
@@ -9,14 +10,14 @@ if src_dir not in sys.path:
     sys.path.insert(0, src_dir)
 
 from content_creation.ui.components.status import (
+    format_category,
     render_api_health,
     render_track_and_mode_selectors,
-    format_category,
 )
 from content_creation.ui.services.client import ServiceClient
 from content_creation.ui.state.session import (
-    init_session_state,
     get_selected_topic_id,
+    init_session_state,
     set_selected_topic_id,
 )
 
@@ -27,7 +28,7 @@ def main() -> None:
     client = ServiceClient()
     render_api_health(client.is_generation_available())
     render_track_and_mode_selectors()
-    
+
     st.markdown("# 📡 Topic Ingestion & Collection")
     st.markdown("---")
 
@@ -57,8 +58,12 @@ def main() -> None:
                 value="manual",
                 placeholder="e.g. manual, arxiv, twitter",
             )
-            pin_to_prod = st.checkbox("📌 Pin to Production Queue (Phase 3A)", value=True)
-        submit_manual = st.form_submit_button("➕ Add to Staging Queue", type="primary", width="stretch")
+            pin_to_prod = st.checkbox(
+                "📌 Pin to Production Queue (Phase 3A)", value=True
+            )
+        submit_manual = st.form_submit_button(
+            "➕ Add to Staging Queue", type="primary", width="stretch"
+        )
 
         if submit_manual:
             clean_title = manual_title.strip()
@@ -83,19 +88,23 @@ def main() -> None:
                         source_type="manual",
                         pinned=pin_to_prod,
                     )
-                    st.success(f"Added '{created_item.title}' to staging & production queue ({created_item.id[:8]}).")
+                    st.success(
+                        f"Added '{created_item.title}' to staging & production queue ({created_item.id[:8]})."
+                    )
                     st.rerun()
                 except Exception as e:
                     st.error(f"Failed to add manual topic: {e}")
 
     st.markdown("---")
     st.markdown("### 📡 Fetch Candidate Topics")
-    st.caption("Minimal topic fetch populates candidate topics for single-item selection.")
+    st.caption(
+        "Minimal topic fetch populates candidate topics for single-item selection."
+    )
     col1, col2 = st.columns([1, 2])
-    
+
     with col1:
         run_btn = st.button("📥 Fetch Topics", type="primary", width="stretch")
-        
+
     with col2:
         if run_btn:
             with st.status("Fetching candidate topics...", expanded=True) as status:
@@ -118,8 +127,10 @@ def main() -> None:
 
     st.markdown("---")
     st.markdown("### 📥 Candidate Topics (Select 1 Only)")
-    st.caption("Select at most 1 candidate topic to advance. Selecting a topic automatically unchecks any prior selection.")
-    
+    st.caption(
+        "Select at most 1 candidate topic to advance. Selecting a topic automatically unchecks any prior selection."
+    )
+
     # Deduplicate staged items by id / topic_id
     deduped_staged = []
     seen_ids = set()
@@ -147,7 +158,7 @@ def main() -> None:
         set_selected_topic_id(new_selection)
         for item in deduped_staged:
             tid = getattr(item, "id", None) or getattr(item, "topic_id", None)
-            st.session_state[f"select_topic_{tid}"] = (tid == new_selection)
+            st.session_state[f"select_topic_{tid}"] = tid == new_selection
     elif (
         current_selected_id
         and f"select_topic_{current_selected_id}" in st.session_state
@@ -160,7 +171,7 @@ def main() -> None:
         for item in deduped_staged:
             chk_key = f"select_topic_{item.id}"
             if chk_key not in st.session_state:
-                st.session_state[chk_key] = (item.id == current_selected_id)
+                st.session_state[chk_key] = item.id == current_selected_id
             col_chk, col_info = st.columns([1, 9])
             with col_chk:
                 st.checkbox(
@@ -170,29 +181,37 @@ def main() -> None:
                 )
             with col_info:
                 cat_name = format_category(item.category)
-                st.markdown(f"**{item.title}** (`{item.id[:8]}`) — *{cat_name}* | Source: `{item.source}`")
+                st.markdown(
+                    f"**{item.title}** (`{item.id[:8]}`) — *{cat_name}* | Source: `{item.source}`"
+                )
                 if getattr(item, "excerpt", None):
                     st.caption(f"{item.excerpt[:140]}...")
 
         st.markdown("---")
         data = []
         for item in deduped_staged:
-            data.append({
-                "Selected": "✅" if item.id == get_selected_topic_id() else "",
-                "ID": item.id[:8],
-                "Title": item.title,
-                "Source": item.source,
-                "Category": format_category(item.category),
-                "Published At": item.published_at,
-                "Author": item.author,
-            })
+            data.append(
+                {
+                    "Selected": "✅" if item.id == get_selected_topic_id() else "",
+                    "ID": item.id[:8],
+                    "Title": item.title,
+                    "Source": item.source,
+                    "Category": format_category(item.category),
+                    "Published At": item.published_at,
+                    "Author": item.author,
+                }
+            )
         st.dataframe(data, width="stretch")
     else:
-        st.info("No staged topics found in pipeline storage. Trigger feed collection above to ingest topics.")
+        st.info(
+            "No staged topics found in pipeline storage. Trigger feed collection above to ingest topics."
+        )
 
     st.markdown("---")
     st.markdown("### 📌 Phase 3A Pinned Production Queue")
-    st.caption("Only topics with **PINNED** status can enter the convergent LLM creative chain.")
+    st.caption(
+        "Only topics with **PINNED** status can enter the convergent LLM creative chain."
+    )
 
     prod_topics = client.list_production_topics()
     # Deduplicate production queue by id / topic_id
@@ -225,20 +244,30 @@ def main() -> None:
                         client.pin_production_topic(p_topic.id)
                         st.rerun()
     else:
-        st.info("No production topics enqueued yet. Add a custom topic above to enqueue.")
+        st.info(
+            "No production topics enqueued yet. Add a custom topic above to enqueue."
+        )
 
     st.markdown("---")
     # Enforce strict single-topic advance
     active_selected_topic = get_selected_topic_id()
     if active_selected_topic:
-        st.success(f"✓ 1 Topic Selected: `{active_selected_topic[:8]}` ready to advance.")
+        st.success(
+            f"✓ 1 Topic Selected: `{active_selected_topic[:8]}` ready to advance."
+        )
         try:
-            st.page_link("pages/2_topic_pipeline.py", label="Next: Score Topics in Pipeline ➡️", icon="⚖️")
+            st.page_link(
+                "pages/2_topic_pipeline.py",
+                label="Next: Score Topics in Pipeline ➡️",
+                icon="⚖️",
+            )
         except Exception:
             st.caption("Next: Score Topics in Pipeline ➡️ (pages/2_topic_pipeline.py)")
     else:
         st.warning("⚠️ Select 1 candidate topic above to advance to scoring.")
-        st.button("Next: Score Topics in Pipeline ➡️", disabled=True, key="next_disabled_btn")
+        st.button(
+            "Next: Score Topics in Pipeline ➡️", disabled=True, key="next_disabled_btn"
+        )
 
 
 if __name__ == "__main__":

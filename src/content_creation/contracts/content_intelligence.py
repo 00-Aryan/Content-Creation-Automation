@@ -1,6 +1,7 @@
 """Content Intelligence contract."""
 
 from typing import List, Literal
+
 from pydantic import Field
 
 from content_creation.contracts.base import BaseContract
@@ -32,6 +33,11 @@ class ContentIntelligenceContract(BaseContract):
     topic_id: str = Field(..., description="Topic identifier")
     hooks: List[HookContract] = Field(..., min_length=1, description="Generated hooks")
     contrast_pairs: List[ContrastPairContract] = Field(default_factory=list)
-    primary_emotion: str = Field(default="clarity", description="Target emotional register: awe, urgency, clarity, surprise")
+    primary_emotion: str = Field(
+        default="clarity",
+        description="Target emotional register: awe, urgency, clarity, surprise",
+    )
     counter_intuitive_angle: str = Field(default="", description="Narrative angle")
-    target_personas: List[str] = Field(default_factory=list, description="Target audience personas")
+    target_personas: List[str] = Field(
+        default_factory=list, description="Target audience personas"
+    )

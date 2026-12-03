@@ -42,9 +42,7 @@ class VideoRAGRetriever:
         self.store = store
         self.embedding_provider = embedding_provider
 
-    def retrieve(
-        self, query: RetrievalQueryContract
-    ) -> list[RetrievedArcCandidate]:
+    def retrieve(self, query: RetrievalQueryContract) -> list[RetrievedArcCandidate]:
         """Execute hybrid search, RRF rank fusion, parent expansion, and temporal NMS."""
         ranked_lists: list[list[VideoChunkContract]] = []
 
@@ -89,7 +87,9 @@ class VideoRAGRetriever:
 
         if not ranked_lists:
             # Fallback to filtered micro-beats if searches returned empty
-            fallback = self.store.list_filtered_micro_beats(query, limit=query.top_k * 4)
+            fallback = self.store.list_filtered_micro_beats(
+                query, limit=query.top_k * 4
+            )
             if fallback:
                 ranked_lists.append(fallback)
             else:
@@ -155,9 +155,7 @@ class VideoRAGRetriever:
             # Base score from top micro-beat + multi-beat coverage bonus
             coverage_bonus = 0.05 * (len(matched_beats) - 1)
             total_arc_score = parent_max_score[pid] + coverage_bonus
-            parent_candidates.append(
-                (p_chunk, total_arc_score, tuple(matched_beats))
-            )
+            parent_candidates.append((p_chunk, total_arc_score, tuple(matched_beats)))
 
         # Sort candidate parent arcs descending by score
         parent_candidates.sort(key=lambda item: item[1], reverse=True)

@@ -8,8 +8,8 @@ from content_creation.inference.error_policy import (
 )
 from content_creation.inference.manager import InferenceManager
 from content_creation.inference.models_config import (
-    ModelTier,
     ModelsConfigFile,
+    ModelTier,
     TierConfig,
     estimate_cost_usd,
     get_tier_for_stage,

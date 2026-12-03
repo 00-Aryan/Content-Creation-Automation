@@ -1,9 +1,9 @@
 """Base abstractions, data models, and contracts for Tracks and Production Topics."""
 
+import uuid
 from abc import ABC, abstractmethod
 from datetime import datetime, timezone
 from typing import Any, Literal
-import uuid
 
 from pydantic import BaseModel, Field
 
@@ -15,11 +15,21 @@ class TrackMetadata(BaseModel):
     """Metadata describing a content track plugin."""
 
     id: str = Field(description="Unique track identifier e.g. 'education', 'gaming'")
-    name: str = Field(description="Human-readable track name e.g. 'Education', 'Gaming'")
-    description: str = Field(description="Summary of the track's content domain and target audience")
-    status: TrackStatus = Field(default="active", description="Availability status of the track")
-    version: str = Field(default="1.0.0", description="Semantic version of the track plugin")
-    default_mode: str = Field(default="manual", description="Default input mode e.g. 'manual', 'rss'")
+    name: str = Field(
+        description="Human-readable track name e.g. 'Education', 'Gaming'"
+    )
+    description: str = Field(
+        description="Summary of the track's content domain and target audience"
+    )
+    status: TrackStatus = Field(
+        default="active", description="Availability status of the track"
+    )
+    version: str = Field(
+        default="1.0.0", description="Semantic version of the track plugin"
+    )
+    default_mode: str = Field(
+        default="manual", description="Default input mode e.g. 'manual', 'rss'"
+    )
     supported_modes: list[str] = Field(
         default_factory=lambda: ["manual"],
         description="List of supported input modes for this track",
@@ -37,18 +47,28 @@ class ProductionTopic(BaseModel):
     follow the standard pattern: [Track] Title (Date).
     """
 
-    id: str = Field(default_factory=lambda: uuid.uuid4().hex, description="Internal unique topic ID")
+    id: str = Field(
+        default_factory=lambda: uuid.uuid4().hex, description="Internal unique topic ID"
+    )
     title: str = Field(description="Clean, normalized topic headline")
     track_id: str = Field(default="education", description="Target track identifier")
-    source_type: str = Field(default="manual", description="Source ingestion type e.g. 'manual', 'rss'")
-    raw_context: str = Field(default="", description="Freeform context, notes, bullets, or source URL")
+    source_type: str = Field(
+        default="manual", description="Source ingestion type e.g. 'manual', 'rss'"
+    )
+    raw_context: str = Field(
+        default="", description="Freeform context, notes, bullets, or source URL"
+    )
     tags: list[str] = Field(default_factory=list, description="Categorization tags")
-    status: TopicQueueStatus = Field(default="draft", description="Queue status: draft, pinned, in_progress, etc.")
+    status: TopicQueueStatus = Field(
+        default="draft", description="Queue status: draft, pinned, in_progress, etc."
+    )
     created_at: datetime = Field(
         default_factory=lambda: datetime.now(timezone.utc),
         description="Topic creation UTC timestamp",
     )
-    pinned_at: datetime | None = Field(default=None, description="Timestamp when topic was pinned")
+    pinned_at: datetime | None = Field(
+        default=None, description="Timestamp when topic was pinned"
+    )
 
     @property
     def display_label(self) -> str:
@@ -56,7 +76,9 @@ class ProductionTopic(BaseModel):
 
         Hides internal UUIDs from operator UI selectors and badges.
         """
-        date_str = self.created_at.strftime("%Y-%m-%d") if self.created_at else "Unknown Date"
+        date_str = (
+            self.created_at.strftime("%Y-%m-%d") if self.created_at else "Unknown Date"
+        )
         track_name = self.track_id.capitalize()
         return f"[{track_name}] {self.title} ({date_str})"
 

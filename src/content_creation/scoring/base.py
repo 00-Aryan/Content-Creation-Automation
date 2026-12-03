@@ -56,7 +56,9 @@ class ScoringRule(ABC):
         try:
             raw_score = self.score(item)
             weighted_score = raw_score * self.weight
-            logger.debug(f"{self.get_rule_name()}: raw={raw_score:.2f}, weighted={weighted_score:.2f}")
+            logger.debug(
+                f"{self.get_rule_name()}: raw={raw_score:.2f}, weighted={weighted_score:.2f}"
+            )
             return weighted_score
         except Exception as e:
             logger.warning(f"Failed to apply {self.get_rule_name()} to {item.id}: {e}")
@@ -116,10 +118,14 @@ class Scorer(ABC):
         for rule_name, score in scores.items():
             setattr(scored_item, f"{rule_name}_score", round(score, 2))
 
-        logger.info(f"Scored item {item.id}: total={total_score:.2f}, rules={rules_fired}")
+        logger.info(
+            f"Scored item {item.id}: total={total_score:.2f}, rules={rules_fired}"
+        )
         return scored_item
 
-    def score_topic(self, item: Union[TopicItem, TopicItemContract]) -> TopicScoreContract:
+    def score_topic(
+        self, item: Union[TopicItem, TopicItemContract]
+    ) -> TopicScoreContract:
         """Score an immutable topic item and return an explicit TopicScoreContract."""
         total_score = 0.0
         scores: Dict[str, float] = {

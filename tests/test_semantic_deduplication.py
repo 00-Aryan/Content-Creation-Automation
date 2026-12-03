@@ -2,7 +2,10 @@
 
 import pytest
 
-from content_creation.contracts.deduplication import DeduplicatedTopicContract, MergedSourceRefContract
+from content_creation.contracts.deduplication import (
+    DeduplicatedTopicContract,
+    MergedSourceRefContract,
+)
 from content_creation.contracts.score import RubricBreakdown, TopicScoreContract
 from content_creation.contracts.topic import TopicItemContract
 from content_creation.deduplication.deduplicator import SemanticDeduplicator
@@ -46,12 +49,16 @@ def test_similarity_engine_lexical_fallback_and_url_canonicalization():
 
     # 2. High lexical overlap (same underlying event covered by different outlets)
     text_techcrunch = "DeepSeek releases V3 open source model with 671B parameters and MoE architecture"
-    text_hackernews = "DeepSeek-V3 Open Source 671B MoE Language Model Architecture Released"
+    text_hackernews = (
+        "DeepSeek-V3 Open Source 671B MoE Language Model Architecture Released"
+    )
     sim_high = engine.compute_similarity(text_techcrunch, text_hackernews)
     assert sim_high >= 0.65
 
     # 3. Completely distinct topics
-    text_unrelated = "Quantum Computing Breakthrough in Superconducting Qubits at Low Temperatures"
+    text_unrelated = (
+        "Quantum Computing Breakthrough in Superconducting Qubits at Low Temperatures"
+    )
     sim_low = engine.compute_similarity(text_techcrunch, text_unrelated)
     assert sim_low < 0.20
 
@@ -112,7 +119,9 @@ def test_semantic_deduplication_merges_near_duplicates_with_full_provenance():
     assert len(deduped) == 2
 
     # Cluster 1: DeepSeek merged
-    deepseek_cluster = next((d for d in deduped if "deepseek" in d.canonical_topic_id.lower()), None)
+    deepseek_cluster = next(
+        (d for d in deduped if "deepseek" in d.canonical_topic_id.lower()), None
+    )
     assert deepseek_cluster is not None
     assert deepseek_cluster.cluster_size == 3
     assert len(deepseek_cluster.merged_sources) == 2
@@ -127,7 +136,9 @@ def test_semantic_deduplication_merges_near_duplicates_with_full_provenance():
         assert ref.source in {"venturebeat", "hackernews"}
 
     # Cluster 2: Distinct RAG paper
-    rag_cluster = next((d for d in deduped if "rag" in d.canonical_topic_id.lower()), None)
+    rag_cluster = next(
+        (d for d in deduped if "rag" in d.canonical_topic_id.lower()), None
+    )
     assert rag_cluster is not None
     assert rag_cluster.cluster_size == 1
     assert len(rag_cluster.merged_sources) == 0
@@ -135,8 +146,12 @@ def test_semantic_deduplication_merges_near_duplicates_with_full_provenance():
 
 def test_semantic_deduplication_preserves_topic_item_immutability():
     """Verify upstream TopicItemContract instances are never mutated in place."""
-    t1 = make_topic("t1", "Llama 3.3 70B Release", "https://ai.meta.com/blog/llama-3-3/")
-    t2 = make_topic("t2", "Meta Releases Llama 3.3 70B Model", "https://techcrunch.com/llama-3-3/")
+    t1 = make_topic(
+        "t1", "Llama 3.3 70B Release", "https://ai.meta.com/blog/llama-3-3/"
+    )
+    t2 = make_topic(
+        "t2", "Meta Releases Llama 3.3 70B Model", "https://techcrunch.com/llama-3-3/"
+    )
 
     # Keep snapshots of attributes
     t1_dict = t1.model_dump()
@@ -155,8 +170,14 @@ def test_semantic_deduplication_preserves_topic_item_immutability():
 
 def test_semantic_deduplication_promotes_higher_scoring_topic():
     """Verify that when a duplicate has a higher priority score, it is promoted to canonical."""
-    t_low = make_topic("t_low", "Gemini 2.0 Flash Announcement", "https://blog.google/gemini-2-0/")
-    t_high = make_topic("t_high", "Google Announces Gemini 2.0 Flash with Ultra-Fast Inference", "https://deepmind.google/gemini-2-0/")
+    t_low = make_topic(
+        "t_low", "Gemini 2.0 Flash Announcement", "https://blog.google/gemini-2-0/"
+    )
+    t_high = make_topic(
+        "t_high",
+        "Google Announces Gemini 2.0 Flash with Ultra-Fast Inference",
+        "https://deepmind.google/gemini-2-0/",
+    )
 
     scores = {
         "t_low": TopicScoreContract(

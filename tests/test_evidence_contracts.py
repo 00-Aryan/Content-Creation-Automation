@@ -4,7 +4,11 @@ import pytest
 from pydantic import ValidationError
 
 from content_creation.contracts.base import BaseContract
-from content_creation.contracts.evidence import EvidenceBundle, EvidenceBundleContract, EvidenceItemContract
+from content_creation.contracts.evidence import (
+    EvidenceBundle,
+    EvidenceBundleContract,
+    EvidenceItemContract,
+)
 
 
 def test_evidence_item_contract_immutability_and_validation():

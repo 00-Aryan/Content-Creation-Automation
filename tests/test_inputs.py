@@ -1,6 +1,7 @@
 """Tests for Phase 3A Lazy Input Adapters and Normalization."""
 
 import sys
+
 import pytest
 
 import content_creation.inputs.registry as input_reg

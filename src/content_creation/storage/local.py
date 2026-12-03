@@ -8,29 +8,32 @@ from typing import Any, Dict, List, Optional
 
 from pydantic import ValidationError
 
-from content_creation.models.brief import Brief
-from content_creation.models.script import Script
-from content_creation.models.carousel import Carousel
-from content_creation.models.newsletter import Newsletter
-from content_creation.models.thumbnail import ThumbnailPrompt
-from content_creation.models.manifest import TopicManifest
-from content_creation.models.calendar import WeeklyCalendar
-from content_creation.models.dryrun import DryRunReport
-from content_creation.models.analytics import PostAnalytics
-from content_creation.models.review_history import ReviewHistoryEntry
 from content_creation.contracts.evidence import EvidenceBundleContract
 from content_creation.contracts.review import ReviewHistoryEntryContract
 from content_creation.contracts.score import TopicScoreContract
+from content_creation.domains.brief.repository import BriefRepository
+from content_creation.domains.carousel.repository import CarouselRepository
+from content_creation.domains.content_intelligence import (
+    ContentIntelligence,
+    ContentIntelligenceRepository,
+)
+from content_creation.domains.newsletter.repository import NewsletterRepository
+from content_creation.domains.script.repository import ScriptRepository
+from content_creation.domains.storyboard import Storyboard, StoryboardRepository
+from content_creation.domains.thumbnail.repository import ThumbnailRepository
+from content_creation.models.analytics import PostAnalytics
+from content_creation.models.brief import Brief
+from content_creation.models.calendar import WeeklyCalendar
+from content_creation.models.carousel import Carousel
+from content_creation.models.dryrun import DryRunReport
+from content_creation.models.manifest import TopicManifest
+from content_creation.models.newsletter import Newsletter
+from content_creation.models.review_history import ReviewHistoryEntry
+from content_creation.models.script import Script
+from content_creation.models.thumbnail import ThumbnailPrompt
 from content_creation.models.topic import ScoredTopicItem, TopicItem
 from content_creation.platform.storage.local_backend import LocalBackend
 from content_creation.shared.enums import ReviewStatus
-from content_creation.domains.brief.repository import BriefRepository
-from content_creation.domains.script.repository import ScriptRepository
-from content_creation.domains.carousel.repository import CarouselRepository
-from content_creation.domains.newsletter.repository import NewsletterRepository
-from content_creation.domains.thumbnail.repository import ThumbnailRepository
-from content_creation.domains.content_intelligence import ContentIntelligence, ContentIntelligenceRepository
-from content_creation.domains.storyboard import Storyboard, StoryboardRepository
 
 logger = logging.getLogger(__name__)
 
@@ -62,13 +65,24 @@ class LocalStorage:
         self._backend = LocalBackend(
             base_dir=base_dir,
             directories=[
-                self.raw_dir, self.staged_dir, self.scored_dir,
-                self.briefs_dir, self.scripts_dir, self.carousels_dir,
-                self.newsletters_dir, self.thumbnails_dir, self.manifests_dir,
-                self.calendars_dir, self.dryruns_dir, self.analytics_dir,
-                self.content_intelligence_dir, self.storyboards_dir,
-                self.review_history_dir, self.topic_scores_dir,
-                self.evidence_bundles_dir, self.logs_dir,
+                self.raw_dir,
+                self.staged_dir,
+                self.scored_dir,
+                self.briefs_dir,
+                self.scripts_dir,
+                self.carousels_dir,
+                self.newsletters_dir,
+                self.thumbnails_dir,
+                self.manifests_dir,
+                self.calendars_dir,
+                self.dryruns_dir,
+                self.analytics_dir,
+                self.content_intelligence_dir,
+                self.storyboards_dir,
+                self.review_history_dir,
+                self.topic_scores_dir,
+                self.evidence_bundles_dir,
+                self.logs_dir,
             ],
         )
 
@@ -77,7 +91,9 @@ class LocalStorage:
         self._carousel_repo = CarouselRepository(directory=self.carousels_dir)
         self._newsletter_repo = NewsletterRepository(directory=self.newsletters_dir)
         self._thumbnail_repo = ThumbnailRepository(directory=self.thumbnails_dir)
-        self._content_intelligence_repo = ContentIntelligenceRepository(directory=self.content_intelligence_dir)
+        self._content_intelligence_repo = ContentIntelligenceRepository(
+            directory=self.content_intelligence_dir
+        )
         self._storyboard_repo = StoryboardRepository(directory=self.storyboards_dir)
 
     def _read_json(self, file_path: Path) -> Any:
@@ -108,7 +124,7 @@ class LocalStorage:
 
     def save_staged(self, item: TopicItem) -> None:
         """Save a normalized TopicItem to data/staged/.
-        
+
         Uses mode 'x' for atomic creation to prevent race conditions during concurrent ingestion.
         Note: Atomic deduplication is guaranteed for writes on the same local filesystem target;
         other storage backends may require a different locking strategy.
@@ -162,7 +178,9 @@ class LocalStorage:
         """Load all briefs from data/briefs/ with effective review status."""
         items = self._brief_repo.list_all()
         for b in items:
-            b.review_status = self.get_effective_review_status("brief", b.topic_id, b.review_status)
+            b.review_status = self.get_effective_review_status(
+                "brief", b.topic_id, b.review_status
+            )
             notes = self.get_effective_review_notes("brief", b.topic_id)
             if notes is not None:
                 b.review_notes = notes
@@ -172,7 +190,9 @@ class LocalStorage:
         """Get a specific brief by topic ID with effective review status."""
         brief = self._brief_repo.get(topic_id)
         if brief:
-            brief.review_status = self.get_effective_review_status("brief", topic_id, brief.review_status)
+            brief.review_status = self.get_effective_review_status(
+                "brief", topic_id, brief.review_status
+            )
             notes = self.get_effective_review_notes("brief", topic_id)
             if notes is not None:
                 brief.review_notes = notes
@@ -194,7 +214,9 @@ class LocalStorage:
         """Get a specific storyboard by topic ID with effective review status."""
         sb = self._storyboard_repo.get(topic_id)
         if sb:
-            sb.review_status = self.get_effective_review_status("storyboard", topic_id, sb.review_status)
+            sb.review_status = self.get_effective_review_status(
+                "storyboard", topic_id, sb.review_status
+            )
             notes = self.get_effective_review_notes("storyboard", topic_id)
             if notes is not None:
                 sb.review_notes = notes
@@ -204,7 +226,9 @@ class LocalStorage:
         """Load all storyboards from data/storyboards/ with effective review status."""
         items = self._storyboard_repo.list_all()
         for sb in items:
-            sb.review_status = self.get_effective_review_status("storyboard", sb.topic_id, sb.review_status)
+            sb.review_status = self.get_effective_review_status(
+                "storyboard", sb.topic_id, sb.review_status
+            )
             notes = self.get_effective_review_notes("storyboard", sb.topic_id)
             if notes is not None:
                 sb.review_notes = notes
@@ -218,7 +242,9 @@ class LocalStorage:
         """Load all scripts from data/scripts/ with effective review status."""
         items = self._script_repo.list_all()
         for s in items:
-            s.review_status = self.get_effective_review_status("script", s.topic_id, s.review_status)
+            s.review_status = self.get_effective_review_status(
+                "script", s.topic_id, s.review_status
+            )
         return items
 
     def save_carousel(self, carousel: Carousel) -> Path:
@@ -229,7 +255,9 @@ class LocalStorage:
         """Load all carousels from data/carousels/ with effective review status."""
         items = self._carousel_repo.list_all()
         for c in items:
-            c.review_status = self.get_effective_review_status("carousel", c.topic_id, c.review_status)
+            c.review_status = self.get_effective_review_status(
+                "carousel", c.topic_id, c.review_status
+            )
         return items
 
     def save_newsletter(self, newsletter: Newsletter) -> Path:
@@ -240,7 +268,9 @@ class LocalStorage:
         """Load all newsletters from data/newsletters/ with effective review status."""
         items = self._newsletter_repo.list_all()
         for n in items:
-            n.review_status = self.get_effective_review_status("newsletter", n.topic_id, n.review_status)
+            n.review_status = self.get_effective_review_status(
+                "newsletter", n.topic_id, n.review_status
+            )
         return items
 
     def save_thumbnail(self, thumbnail: ThumbnailPrompt) -> Path:
@@ -251,7 +281,9 @@ class LocalStorage:
         """Load all thumbnails from data/thumbnails/ with effective review status."""
         items = self._thumbnail_repo.list_all()
         for t in items:
-            t.review_status = self.get_effective_review_status("thumbnail", t.topic_id, t.review_status)
+            t.review_status = self.get_effective_review_status(
+                "thumbnail", t.topic_id, t.review_status
+            )
         return items
 
     def save_manifest(self, manifest: TopicManifest) -> Path:
@@ -360,7 +392,7 @@ class LocalStorage:
         file_path = self.staged_dir / f"{item_id}.json"
         if not file_path.exists():
             return None
-        
+
         try:
             data = self._read_json(file_path)
             return TopicItem(**data)
@@ -370,14 +402,17 @@ class LocalStorage:
 
     def get_scored(self, item_id: str) -> Optional[ScoredTopicItem]:
         """Get a specific scored item by ID.
-        
+
         Supports both legacy ScoredTopicItem JSON and decoupled TopicScoreContract.
         """
         file_path = self.scored_dir / f"{item_id}.json"
         if file_path.exists():
             try:
                 data = self._read_json(file_path)
-                if isinstance(data, dict) and data.get("schema_id") == "contract:topic_score":
+                if (
+                    isinstance(data, dict)
+                    and data.get("schema_id") == "contract:topic_score"
+                ):
                     score_contract = TopicScoreContract(**data)
                     staged = self.get_staged(item_id)
                     if staged:
@@ -435,7 +470,10 @@ class LocalStorage:
             return None
         try:
             data = self._read_json(file_path)
-            if isinstance(data, dict) and data.get("schema_id") == "contract:topic_score":
+            if (
+                isinstance(data, dict)
+                and data.get("schema_id") == "contract:topic_score"
+            ):
                 return TopicScoreContract(**data)
             legacy_item = ScoredTopicItem(**data)
             return TopicScoreContract.from_scored_topic_item(legacy_item)
@@ -487,7 +525,7 @@ class LocalStorage:
         fallback_status: ReviewStatus = ReviewStatus.DRAFT,
     ) -> ReviewStatus:
         """Resolve effective review status from the latest append-only review history entry.
-        
+
         Falls back to initial artifact status when no review history entry exists.
         """
         history = self.get_review_history(topic_id)
@@ -509,10 +547,7 @@ class LocalStorage:
         return None
 
     def update_asset_status(
-        self,
-        asset_type: str,
-        topic_id: str,
-        new_status: ReviewStatus
+        self, asset_type: str, topic_id: str, new_status: ReviewStatus
     ) -> bool:
         """Update review_status for an asset by appending to review history.
 
@@ -527,7 +562,9 @@ class LocalStorage:
         Raises:
             ValueError: If asset_type is not recognized
         """
-        return self.update_asset_status_with_notes(asset_type, topic_id, new_status, notes=None)
+        return self.update_asset_status_with_notes(
+            asset_type, topic_id, new_status, notes=None
+        )
 
     def update_asset_status_with_notes(
         self,
@@ -537,7 +574,7 @@ class LocalStorage:
         notes: Optional[str] = None,
     ) -> bool:
         """Update review_status and review_notes for an asset by appending to review history.
-        
+
         Treats generated asset artifacts as immutable build outputs: the asset's
         JSON file on disk is NOT mutated. The state change is preserved in
         data/review_history/{topic_id}.json.
@@ -564,7 +601,9 @@ class LocalStorage:
         }
 
         if asset_type not in asset_dirs:
-            raise ValueError(f"Unknown asset_type: {asset_type}. Must be one of: {list(asset_dirs.keys())}")
+            raise ValueError(
+                f"Unknown asset_type: {asset_type}. Must be one of: {list(asset_dirs.keys())}"
+            )
 
         file_path = asset_dirs[asset_type] / f"{topic_id}.json"
 
@@ -583,7 +622,9 @@ class LocalStorage:
                 notes=notes,
             )
             self.save_review_history_entry(entry)
-            logger.info(f"Appended review history for {asset_type} {topic_id}: {prev_status} -> {new_status.value}")
+            logger.info(
+                f"Appended review history for {asset_type} {topic_id}: {prev_status} -> {new_status.value}"
+            )
             return True
         except Exception as e:
             logger.error(f"Failed to record review history for {file_path}: {e}")
@@ -609,7 +650,9 @@ class LocalStorage:
                 if isinstance(loaded, list):
                     existing = loaded
             except (json.JSONDecodeError, Exception) as e:
-                logger.warning(f"Failed to load existing review history for {entry.topic_id}: {e}")
+                logger.warning(
+                    f"Failed to load existing review history for {entry.topic_id}: {e}"
+                )
                 existing = []
 
         existing.append(entry.model_dump())
@@ -642,7 +685,9 @@ class LocalStorage:
             logger.error(f"Failed to load review history for {topic_id}: {e}")
             return []
 
-    def get_review_history_contracts(self, topic_id: str) -> List[ReviewHistoryEntryContract]:
+    def get_review_history_contracts(
+        self, topic_id: str
+    ) -> List[ReviewHistoryEntryContract]:
         """Load all review history entries as immutable ReviewHistoryEntryContract instances."""
         history_file = self.review_history_dir / f"{topic_id}.json"
         if not history_file.exists():

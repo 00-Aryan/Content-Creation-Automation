@@ -1,7 +1,8 @@
 """Integration tests for Stage 1.5 Research & Query Expansion + Pre-Stage-3 Semantic Deduplication."""
 
-import pytest
 from pathlib import Path
+
+import pytest
 
 from content_creation.application.context import ApplicationContext
 from content_creation.application.deduplication_service import DeduplicationService
@@ -50,6 +51,7 @@ def test_end_to_end_stage1_5_research_and_pre_stage_3_deduplication(tmp_path):
     """End-to-end test combining teaser research enrichment and multi-feed deduplication."""
     # 1. Setup mock environment and storage
     from content_creation.storage.local import LocalStorage
+
     storage = LocalStorage(tmp_path)
 
     # 2. Candidate Topics:
@@ -156,7 +158,9 @@ def test_end_to_end_stage1_5_research_and_pre_stage_3_deduplication(tmp_path):
     assert len(clusters) == 2
 
     # Verify MoE cluster merged topic_a and enriched_topic_b
-    moe_cluster = next((c for c in clusters if "moe" in c.canonical_topic_id.lower()), None)
+    moe_cluster = next(
+        (c for c in clusters if "moe" in c.canonical_topic_id.lower()), None
+    )
     assert moe_cluster is not None
     assert moe_cluster.cluster_size == 2
     # Because top_arxiv_moe had higher composite score (95 vs 75), it was promoted to canonical
@@ -166,7 +170,9 @@ def test_end_to_end_stage1_5_research_and_pre_stage_3_deduplication(tmp_path):
     assert moe_cluster.merged_sources[0].url == "https://techcrunch.com/deepseek-v3-moe"
 
     # Distinct cluster
-    distinct_cluster = next((c for c in clusters if "rag" in c.canonical_topic_id.lower()), None)
+    distinct_cluster = next(
+        (c for c in clusters if "rag" in c.canonical_topic_id.lower()), None
+    )
     assert distinct_cluster is not None
     assert distinct_cluster.cluster_size == 1
     assert len(distinct_cluster.merged_sources) == 0

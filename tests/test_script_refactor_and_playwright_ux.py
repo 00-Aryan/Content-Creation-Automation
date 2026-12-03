@@ -4,6 +4,7 @@ import json
 from pathlib import Path
 from typing import Any
 from unittest.mock import MagicMock
+
 import pytest
 from streamlit.testing.v1 import AppTest
 
@@ -12,15 +13,22 @@ from content_creation.domains.storyboard.generator import sanitize_video_cta
 from content_creation.metrics.kpi import KPICatalog
 from content_creation.metrics.models import MetricRecord
 from content_creation.metrics.sqlite_repository import SQLiteMetricRepository
-from content_creation.models.topic import TopicCategory, TopicItem, TopicStatus, TopicMetadata
+from content_creation.models.topic import (
+    TopicCategory,
+    TopicItem,
+    TopicMetadata,
+    TopicStatus,
+)
 from content_creation.shared.enums import ReviewStatus
 from content_creation.ui.components.status import format_category, format_source_url
 from content_creation.ui.services.client import (
     ServiceClient,
-    sanitize_video_cta as client_sanitize_video_cta,
     get_context,
     get_notification_db,
     get_sse_infrastructure,
+)
+from content_creation.ui.services.client import (
+    sanitize_video_cta as client_sanitize_video_cta,
 )
 
 
@@ -148,7 +156,9 @@ def test_topic_deduplication(tmp_path: Path) -> None:
         topic_tags=["manual"],
         status=TopicStatus.STAGED,
     )
-    (staged_dir / "dup-topic-1.json").write_text(item1.model_dump_json(indent=2), encoding="utf-8")
+    (staged_dir / "dup-topic-1.json").write_text(
+        item1.model_dump_json(indent=2), encoding="utf-8"
+    )
 
     staged_list = client.list_staged_topics()
     assert len(staged_list) == 1
@@ -180,14 +190,18 @@ def test_cue_sheet_sanitizes_carousel_swipe_cta(tmp_path: Path) -> None:
         "review_status": "draft",
         "generated_at": "2026-11-22T00:00:00Z",
     }
-    (storyboards_dir / f"{topic_id}.json").write_text(json.dumps(sb_dict), encoding="utf-8")
+    (storyboards_dir / f"{topic_id}.json").write_text(
+        json.dumps(sb_dict), encoding="utf-8"
+    )
 
     cue_sheet = client.format_production_cue_sheet(topic_id)
     assert "Swipe through the carousel" not in cue_sheet
     assert "swipe" not in cue_sheet.lower()
 
 
-def test_brief_viewer_review_button_always_visible_and_disabled_on_no_action(tmp_path: Path) -> None:
+def test_brief_viewer_review_button_always_visible_and_disabled_on_no_action(
+    tmp_path: Path,
+) -> None:
     """Brief viewer must always render the review button, disabled when No Action is selected."""
     topic_id = "topic-brief-btn"
     (tmp_path / "data" / "staged").mkdir(parents=True, exist_ok=True)
@@ -215,7 +229,9 @@ def test_brief_viewer_review_button_always_visible_and_disabled_on_no_action(tmp
         "scoring_rules_fired": [],
         "validation_flags": [],
     }
-    (tmp_path / "data" / "scored" / f"{topic_id}.json").write_text(json.dumps(scored_item), encoding="utf-8")
+    (tmp_path / "data" / "scored" / f"{topic_id}.json").write_text(
+        json.dumps(scored_item), encoding="utf-8"
+    )
 
     brief_item = {
         "topic_id": topic_id,
@@ -231,9 +247,13 @@ def test_brief_viewer_review_button_always_visible_and_disabled_on_no_action(tmp
         "review_notes": "",
         "generated_at": "2026-11-22T00:00:00Z",
     }
-    (tmp_path / "data" / "briefs" / f"{topic_id}.json").write_text(json.dumps(brief_item), encoding="utf-8")
+    (tmp_path / "data" / "briefs" / f"{topic_id}.json").write_text(
+        json.dumps(brief_item), encoding="utf-8"
+    )
 
-    at = AppTest.from_file("src/content_creation/ui/pages/3_brief_viewer.py", default_timeout=15)
+    at = AppTest.from_file(
+        "src/content_creation/ui/pages/3_brief_viewer.py", default_timeout=15
+    )
     at.run()
     assert len(at.exception) == 0, f"Page crashed with: {at.exception}"
 
@@ -250,7 +270,9 @@ def test_brief_viewer_review_button_always_visible_and_disabled_on_no_action(tmp
     assert apply_btn_after.disabled is False
 
 
-def test_storyboard_review_button_always_visible_and_disabled_on_no_action(tmp_path: Path) -> None:
+def test_storyboard_review_button_always_visible_and_disabled_on_no_action(
+    tmp_path: Path,
+) -> None:
     """Storyboard page must always render the review button, disabled when No Action is selected."""
     topic_id = "topic-sb-btn"
     (tmp_path / "data" / "briefs").mkdir(parents=True, exist_ok=True)
@@ -270,7 +292,9 @@ def test_storyboard_review_button_always_visible_and_disabled_on_no_action(tmp_p
         "review_notes": "",
         "generated_at": "2026-11-22T00:00:00Z",
     }
-    (tmp_path / "data" / "briefs" / f"{topic_id}.json").write_text(json.dumps(brief_item), encoding="utf-8")
+    (tmp_path / "data" / "briefs" / f"{topic_id}.json").write_text(
+        json.dumps(brief_item), encoding="utf-8"
+    )
 
     sb_item = {
         "topic_id": topic_id,
@@ -290,9 +314,13 @@ def test_storyboard_review_button_always_visible_and_disabled_on_no_action(tmp_p
         "review_notes": "",
         "generated_at": "2026-11-22T00:00:00Z",
     }
-    (tmp_path / "data" / "storyboards" / f"{topic_id}.json").write_text(json.dumps(sb_item), encoding="utf-8")
+    (tmp_path / "data" / "storyboards" / f"{topic_id}.json").write_text(
+        json.dumps(sb_item), encoding="utf-8"
+    )
 
-    at = AppTest.from_file("src/content_creation/ui/pages/4_storyboard.py", default_timeout=15)
+    at = AppTest.from_file(
+        "src/content_creation/ui/pages/4_storyboard.py", default_timeout=15
+    )
     at.run()
     assert len(at.exception) == 0, f"Page crashed with: {at.exception}"
 
@@ -329,7 +357,9 @@ def test_asset_workshop_scoped_decision_keys(tmp_path: Path) -> None:
         "status": "scored",
         "priority_score": 90.0,
     }
-    (tmp_path / "data" / "scored" / f"{topic_id}.json").write_text(json.dumps(scored_dict), encoding="utf-8")
+    (tmp_path / "data" / "scored" / f"{topic_id}.json").write_text(
+        json.dumps(scored_dict), encoding="utf-8"
+    )
 
     brief_dict = {
         "topic_id": topic_id,
@@ -344,7 +374,9 @@ def test_asset_workshop_scoped_decision_keys(tmp_path: Path) -> None:
         "review_status": "approved",
         "generated_at": "2026-11-22T00:00:00Z",
     }
-    (tmp_path / "data" / "briefs" / f"{topic_id}.json").write_text(json.dumps(brief_dict), encoding="utf-8")
+    (tmp_path / "data" / "briefs" / f"{topic_id}.json").write_text(
+        json.dumps(brief_dict), encoding="utf-8"
+    )
 
     manifest_dict = {
         "topic_id": topic_id,
@@ -354,12 +386,22 @@ def test_asset_workshop_scoped_decision_keys(tmp_path: Path) -> None:
         "ready_for_planner": True,
         "blocking_reasons": [],
         "assets": {
-            "script": {"path": f"data/scripts/{topic_id}.json", "status": "draft", "generated_at": "2026-11-22T00:00:00Z"},
-            "thumbnail": {"path": f"data/thumbnails/{topic_id}.json", "status": "draft", "generated_at": "2026-11-22T00:00:00Z"},
+            "script": {
+                "path": f"data/scripts/{topic_id}.json",
+                "status": "draft",
+                "generated_at": "2026-11-22T00:00:00Z",
+            },
+            "thumbnail": {
+                "path": f"data/thumbnails/{topic_id}.json",
+                "status": "draft",
+                "generated_at": "2026-11-22T00:00:00Z",
+            },
         },
         "generated_at": "2026-11-22T00:00:00Z",
     }
-    (tmp_path / "data" / "manifests" / f"{topic_id}.json").write_text(json.dumps(manifest_dict), encoding="utf-8")
+    (tmp_path / "data" / "manifests" / f"{topic_id}.json").write_text(
+        json.dumps(manifest_dict), encoding="utf-8"
+    )
 
     script_dict = {
         "topic_id": topic_id,
@@ -372,7 +414,9 @@ def test_asset_workshop_scoped_decision_keys(tmp_path: Path) -> None:
         "review_status": "draft",
         "generated_at": "2026-11-22T00:00:00Z",
     }
-    (tmp_path / "data" / "scripts" / f"{topic_id}.json").write_text(json.dumps(script_dict), encoding="utf-8")
+    (tmp_path / "data" / "scripts" / f"{topic_id}.json").write_text(
+        json.dumps(script_dict), encoding="utf-8"
+    )
 
     thumb_dict = {
         "topic_id": topic_id,
@@ -385,9 +429,13 @@ def test_asset_workshop_scoped_decision_keys(tmp_path: Path) -> None:
         "review_status": "draft",
         "generated_at": "2026-11-22T00:00:00Z",
     }
-    (tmp_path / "data" / "thumbnails" / f"{topic_id}.json").write_text(json.dumps(thumb_dict), encoding="utf-8")
+    (tmp_path / "data" / "thumbnails" / f"{topic_id}.json").write_text(
+        json.dumps(thumb_dict), encoding="utf-8"
+    )
 
-    at = AppTest.from_file("src/content_creation/ui/pages/5_asset_workshop.py", default_timeout=15)
+    at = AppTest.from_file(
+        "src/content_creation/ui/pages/5_asset_workshop.py", default_timeout=15
+    )
     at.run()
     assert len(at.exception) == 0, f"Page crashed with: {at.exception}"
 
@@ -401,7 +449,9 @@ def test_asset_workshop_scoped_decision_keys(tmp_path: Path) -> None:
 
 def test_operations_dashboard_refresh_status_button() -> None:
     """Verify operations dashboard renders Refresh Status button."""
-    at = AppTest.from_file("src/content_creation/ui/pages/6_operations_dashboard.py", default_timeout=15)
+    at = AppTest.from_file(
+        "src/content_creation/ui/pages/6_operations_dashboard.py", default_timeout=15
+    )
     at.run()
     assert len(at.exception) == 0, f"Page crashed with: {at.exception}"
 
@@ -410,7 +460,9 @@ def test_operations_dashboard_refresh_status_button() -> None:
     assert "Refresh Status" in refresh_btn.label
 
 
-def test_single_topic_checkbox_selection_and_disabled_advance_when_empty(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+def test_single_topic_checkbox_selection_and_disabled_advance_when_empty(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
     """Verify single-checkbox selection enforces max_selected <= 1 and disables next when 0 selected."""
     monkeypatch.setenv("CONTENT_FACTORY_ROOT", str(tmp_path))
     staged_dir = tmp_path / "data" / "staged"
@@ -438,10 +490,16 @@ def test_single_topic_checkbox_selection_and_disabled_advance_when_empty(tmp_pat
         category=TopicCategory.CONCEPT,
         status=TopicStatus.STAGED,
     )
-    (staged_dir / "topic-a-1111.json").write_text(topic_a.model_dump_json(indent=2), encoding="utf-8")
-    (staged_dir / "topic-b-2222.json").write_text(topic_b.model_dump_json(indent=2), encoding="utf-8")
+    (staged_dir / "topic-a-1111.json").write_text(
+        topic_a.model_dump_json(indent=2), encoding="utf-8"
+    )
+    (staged_dir / "topic-b-2222.json").write_text(
+        topic_b.model_dump_json(indent=2), encoding="utf-8"
+    )
 
-    at = AppTest.from_file("src/content_creation/ui/pages/1_topic_collection.py", default_timeout=15)
+    at = AppTest.from_file(
+        "src/content_creation/ui/pages/1_topic_collection.py", default_timeout=15
+    )
     at.run()
     assert len(at.exception) == 0, f"Page crashed with: {at.exception}"
 
@@ -463,4 +521,3 @@ def test_single_topic_checkbox_selection_and_disabled_advance_when_empty(tmp_pat
     chk_b.check().run()
     assert len(at.exception) == 0
     assert at.session_state["selected_topic_id"] == "topic-b-2222"
-

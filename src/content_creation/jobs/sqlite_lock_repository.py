@@ -1,8 +1,8 @@
 """SQLite implementation of the LockRepository interface."""
 
-from datetime import datetime, timezone
 import json
 import sqlite3
+from datetime import datetime, timezone
 from typing import Any, Dict, List, Optional
 from uuid import UUID
 
@@ -92,6 +92,7 @@ class SQLiteLockRepository(LockRepository):
 
     def _to_row(self, lock: ResourceLock) -> tuple:
         """Map a ResourceLock domain model to a database row tuple."""
+
         def format_dt(dt: Optional[datetime]) -> Optional[str]:
             if not dt:
                 return None
@@ -146,7 +147,9 @@ class SQLiteLockRepository(LockRepository):
 
         except sqlite3.IntegrityError as e:
             self.conn.rollback()
-            raise ValueError(f"Concurrency lock failure: Resource is already locked (IntegrityError): {e}")
+            raise ValueError(
+                f"Concurrency lock failure: Resource is already locked (IntegrityError): {e}"
+            )
         except Exception:
             self.conn.rollback()
             raise
@@ -244,7 +247,9 @@ class SQLiteLockRepository(LockRepository):
                         (LockStatus.EXPIRED.value, now_str, str(lock.lock_id)),
                     )
                     expired_count += 1
-                    released_resources.append(f"{lock.lock_type.value}:{lock.resource_id}")
+                    released_resources.append(
+                        f"{lock.lock_type.value}:{lock.resource_id}"
+                    )
 
             self.conn.commit()
             return {

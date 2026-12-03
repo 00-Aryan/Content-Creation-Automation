@@ -1,7 +1,7 @@
 """Pluggable search adapters supporting ddgs (zero-key) with graceful offline fallback."""
 
-from dataclasses import dataclass
 import logging
+from dataclasses import dataclass
 from typing import Callable, Dict, List, Optional, Protocol
 
 logger = logging.getLogger(__name__)
@@ -10,6 +10,7 @@ logger = logging.getLogger(__name__)
 @dataclass(frozen=True)
 class SearchResult:
     """Individual web search hit."""
+
     title: str
     url: str
     snippet: str
@@ -17,6 +18,7 @@ class SearchResult:
 
 class SearchAdapterPort(Protocol):
     """Protocol for pluggable search adapters."""
+
     def search(self, query: str, max_results: int = 3) -> List[SearchResult]: ...
 
 
@@ -24,7 +26,9 @@ class OfflineSearchAdapter:
     """Fallback search adapter for offline or network-disabled test environments."""
 
     def search(self, query: str, max_results: int = 3) -> List[SearchResult]:
-        logger.debug("OfflineSearchAdapter invoked for query: %s (returning empty).", query)
+        logger.debug(
+            "OfflineSearchAdapter invoked for query: %s (returning empty).", query
+        )
         return []
 
 
