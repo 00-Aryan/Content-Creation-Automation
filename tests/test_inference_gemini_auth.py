@@ -360,10 +360,12 @@ def test_brief_generation_topic_id_mismatch_records_failure_and_continues(
     # Both items had topic_id mismatch; both recorded as failures
     assert len(result.failures) == 2
     assert result.generated_count == 0
-    assert (
-        "mismatch: expected topic-mismatch-1, got completely-different-id"
-        in result.failures[0].error
-    )
+    for topic_id in ("topic-mismatch-1", "topic-mismatch-2"):
+        assert any(
+            f"mismatch: expected {topic_id}, got completely-different-id"
+            in failure.error
+            for failure in result.failures
+        )
 
 
 def test_classify_client_error_api_key_invalid() -> None:  # type: ignore[no-redef]
