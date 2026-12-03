@@ -4,8 +4,12 @@ Implements Kallaway's 8 Short-Form Storytelling Principles and the Viral Reel St
 """
 
 import re
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List, Literal, Optional
 from pydantic import BaseModel, Field, field_validator
+
+StrategistAngle = Literal["mechanism", "failure_case", "surprising_fact", "tradeoff", "myth_bust", "news_explained"]
+ClaimType = Literal["source_fact", "analogy", "editorial"]
+FactVerdict = Literal["supported", "overstated", "unsupported"]
 
 
 def sanitize_video_cta(cta: Optional[str]) -> str:
@@ -47,20 +51,50 @@ class ThreeStepHook(BaseModel):
 class StrategistOutput(BaseModel):
     """Output schema for Role 1: Content Strategist.
 
-    Identifies the core tension, contrarian angle, proof hit, and 3-step hook.
+    Gaming uses the contrarian fields and 3-step hook. AI Engineering uses a
+    source-supported angle instead, so the contrarian fields are optional there.
     """
 
-    pain_point: str = Field(description="Core student or developer struggle / confusion point")
-    common_belief: str = Field(description="The intuitive but suboptimal assumption people hold")
-    contrarian_reality: str = Field(description="The counter-intuitive reality supported by research or benchmarks")
+    pain_point: str = Field(default="", description="Core student or developer struggle / confusion point")
+    common_belief: str = Field(default="", description="The intuitive but suboptimal assumption people hold")
+    contrarian_reality: str = Field(default="", description="The counter-intuitive reality supported by research or benchmarks")
     proof_hit: str = Field(description="Concrete benchmark, paper metric, or verifiable engineering evidence")
     target_emotion: str = Field(description="Primary viewer reaction (e.g., 'revelation', 'urgency', 'relief')")
-    hook: ThreeStepHook = Field(description="Structured 3-step hook")
+    hook: Optional[ThreeStepHook] = Field(default=None, description="Structured 3-step hook")
+    teachable_point: Optional[str] = Field(default=None, description="One thing the viewer will understand")
+    angle: Optional[StrategistAngle] = Field(default=None, description="Source-supported angle for AI Engineering")
+    angle_evidence: Optional[str] = Field(default=None, description="Exact source quote that justifies the angle")
+    viewer_question: Optional[str] = Field(default=None, description="The question the hook opens")
+    payoff: Optional[str] = Field(default=None, description="The answer delivered by the end")
+    must_not_claim: List[str] = Field(default_factory=list, description="Tempting overstatements the source does not support")
 
     @property
     def full_hook(self) -> str:
         """Returns the full combined spoken hook."""
-        return self.hook.full_hook
+        return self.hook.full_hook if self.hook else (self.viewer_question or "")
+
+
+class ClaimLedgerItem(BaseModel):
+    """One spoken sentence and the source quote that supports it."""
+
+    sentence: str
+    type: ClaimType
+    quote: Optional[str] = None
+
+
+class VerifierClaim(BaseModel):
+    """Independent fact-check verdict for one spoken sentence."""
+
+    sentence: str
+    verdict: FactVerdict
+    reason: str = ""
+    correction: str = ""
+
+
+class VerifierOutput(BaseModel):
+    """Output schema for the AI Engineering Verifier role."""
+
+    claims: List[VerifierClaim] = Field(min_length=1)
 
 
 class WriterOutput(BaseModel):
@@ -82,6 +116,9 @@ class WriterOutput(BaseModel):
     full_script: str = Field(description="Complete voiceover transcript ready for audio generation")
     word_count: int = Field(default=0, description="Word count of the voiceover transcript")
     key_takeaway: str = Field(description="Single actionable takeaway student can apply immediately")
+    claim_ledger: List[ClaimLedgerItem] = Field(
+        default_factory=list, description="AI Engineering only: every spoken sentence with its support"
+    )
 
     @field_validator("call_to_action")
     @classmethod

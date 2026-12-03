@@ -14,6 +14,8 @@ export interface TopicItem {
   excerpt?: string | null;
   priority_score?: number | null;
   status: string;
+  teachability?: "ready" | "weak" | "blocked" | null;
+  teachability_reason?: string | null;
 }
 
 export interface ManualTopicRequest {

@@ -19,6 +19,7 @@ from content_creation.contracts.agency import (
     StrategistCritiqueContract,
 )
 from content_creation.contracts.evidence import EvidenceBundleContract
+from content_creation.tracks.education.teachability import most_relevant
 
 logger = logging.getLogger(__name__)
 
@@ -63,8 +64,12 @@ def compose_overlay_prompt(
     weights: Optional[EvaluationWeightsContract] = None,
     critique: Optional[StrategistCritiqueContract] = None,
     gaming_inputs: Optional[GamingInputsContract] = None,
+    focus_text: Optional[str] = None,
 ) -> str:
     """Compose a multi-layered prompt cleanly without mutating the base template.
+
+    focus_text, when given, keeps only the persona and pain point most related to the topic,
+    so generic audience pain points do not leak into an unrelated script.
 
     Layers:
     1. Base Role Prompt.
@@ -107,14 +112,20 @@ def compose_overlay_prompt(
             f"Domain ID: {domain_plugin.plugin_id}",
         ]
 
-        if domain_plugin.target_personas:
+        personas = list(domain_plugin.target_personas)
+        pains = list(domain_plugin.audience_pain_points)
+        if focus_text:
+            personas = [p for p in [most_relevant(personas, focus_text)] if p]
+            pains = [p for p in [most_relevant(pains, focus_text)] if p]
+
+        if personas:
             plugin_lines.append("\nTARGET AUDIENCE PERSONAS:")
-            for persona in domain_plugin.target_personas:
+            for persona in personas:
                 plugin_lines.append(f"- {persona}")
 
-        if domain_plugin.audience_pain_points:
+        if pains:
             plugin_lines.append("\nAUDIENCE PAIN POINTS:")
-            for pain in domain_plugin.audience_pain_points:
+            for pain in pains:
                 plugin_lines.append(f"- {pain}")
 
         if domain_plugin.banned_patterns:

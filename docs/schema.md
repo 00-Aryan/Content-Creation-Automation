@@ -50,6 +50,39 @@ The following schemas will be formalized in Weeks 2 and 3:
 - **Script Schema:** Multi-format content drafts.
 - **Asset Schema:** Thumbnail prompts and metadata.
 
+## Education Script Grounding (AI Engineering)
+
+Approved by the owner on 2026-11-24. These fields apply when `plugin_id` is `ai_engineering` and source material exists. Gaming and older stored runs keep their existing fields.
+
+### StrategistOutput additions
+`pain_point`, `common_belief`, and `contrarian_reality` now default to `""`, and `hook` is optional. AI Engineering returns a source-supported angle instead of a forced contrarian frame.
+
+```json
+{
+  "teachable_point": "string",
+  "angle": "mechanism | failure_case | surprising_fact | tradeoff | myth_bust | news_explained",
+  "angle_evidence": "exact source quote",
+  "viewer_question": "string",
+  "payoff": "string",
+  "proof_hit": "string",
+  "target_emotion": "string",
+  "must_not_claim": ["string"]
+}
+```
+`angle_evidence` must appear in the source after quote and whitespace normalization. `myth_bust` is allowed only when that quote states the myth.
+
+### WriterOutput addition
+```json
+{"claim_ledger": [{"sentence": "string", "type": "source_fact | analogy | editorial", "quote": "string | null"}]}
+```
+Ledger sentences must match `full_script` in order. Each `source_fact` quote must appear in the source, and qualifiers such as "likely", "about", or "initial" must be kept. Citation tags such as `[ev_123]` are removed from spoken text.
+
+### VerifierOutput (new role)
+```json
+{"claims": [{"sentence": "string", "verdict": "supported | overstated | unsupported", "reason": "string", "correction": "string"}]}
+```
+The Verifier sees only the source, script, and ledger. Any `overstated` or `unsupported` claim blocks approval and becomes a `Fact check:` revision item. If the Verifier is unavailable, the draft shows `Not fact-checked` and cannot be approved.
+
 ## Brief Schema
 
 ```json

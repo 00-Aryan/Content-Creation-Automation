@@ -189,6 +189,102 @@ def sanitize_video_cta(cta: Optional[str]) -> str:
     return text.strip()
 
 
+# Validators for Education (ai_engineering) cache entries.
+# Each validator attempts the same JSON extraction and Pydantic parse that the
+# Education plugin uses so that any reply the plugin would reject is also
+# rejected at cache read/write time.
+# Applied ONLY when TieredLLMRunner.validate_education is True (set by
+# execute_creative_chain for plugin_id == "ai_engineering").
+
+
+def _strip_md_fence(text: str) -> str:
+    """Remove optional markdown code fences, matching plugin._extract_json."""
+    cleaned = text.strip()
+    if cleaned.startswith("```json"):
+        cleaned = cleaned[7:]
+    elif cleaned.startswith("```"):
+        cleaned = cleaned[3:]
+    if cleaned.endswith("```"):
+        cleaned = cleaned[:-3]
+    return cleaned.strip()
+
+
+def _education_role_validator(role: str) -> Optional[Callable[[str], bool]]:
+    """Return a Pydantic-backed validator for the given Education role, or None.
+
+    Returns None for any non-Education role (gaming, unknown) so those callers
+    always pass validate=None to InferenceManager.generate.
+    """
+    import json as _json
+
+    if role == "strategist":
+        def _v(text: str) -> bool:
+            try:
+                from content_creation.tracks.education.models import StrategistOutput
+                obj = _json.loads(_strip_md_fence(text))
+                output = StrategistOutput(**obj)
+                # AI Engineering strategists must return a source-backed angle.
+                return bool(output.teachable_point and output.angle and output.angle_evidence)
+            except Exception:
+                return False
+        return _v
+
+    if role == "writer":
+        def _v(text: str) -> bool:
+            try:
+                from content_creation.tracks.education.models import WriterOutput
+                obj = _json.loads(_strip_md_fence(text))
+                return bool(WriterOutput(**obj).claim_ledger)
+            except Exception:
+                return False
+        return _v
+
+    if role == "director":
+        def _v(text: str) -> bool:
+            try:
+                obj = _json.loads(_strip_md_fence(text))
+                if not isinstance(obj, dict):
+                    return False
+                if "cues" in obj:
+                    from content_creation.contracts.agency import DirectorStoryboardContract
+                    DirectorStoryboardContract(**obj)
+                elif "scenes" in obj:
+                    from content_creation.tracks.education.models import DirectorCueSheet
+                    DirectorCueSheet(**obj)
+                else:
+                    return False
+                return True
+            except Exception:
+                return False
+        return _v
+
+    if role == "verifier":
+        def _v(text: str) -> bool:
+            try:
+                from content_creation.tracks.education.models import VerifierOutput
+                VerifierOutput(**_json.loads(_strip_md_fence(text)))
+                return True
+            except Exception:
+                return False
+        return _v
+
+    if role == "strategist_critique":
+        def _v(text: str) -> bool:
+            try:
+                obj = _json.loads(_strip_md_fence(text))
+                if not isinstance(obj, dict):
+                    return False
+                # The plugin reads these numeric fields; both must be present and numeric.
+                hook = obj.get("hook_tension_score", obj.get("hook_tension"))
+                sentiment = obj.get("sentiment_summary")
+                return hook is not None and sentiment is not None
+            except Exception:
+                return False
+        return _v
+
+    return None
+
+
 class TieredLLMRunner:
     """Tiered LLM Runner routing Strategist/Writer to deep_thinking and Director to fast_execution."""
 
@@ -198,11 +294,13 @@ class TieredLLMRunner:
         fast_manager: Optional[Any] = None,
         used_fallback: bool = False,
         fallback_reason: Optional[str] = None,
+        validate_education: bool = False,
     ) -> None:
         self.deep_manager = deep_manager
         self.fast_manager = fast_manager
         self.used_fallback = used_fallback
         self.fallback_reason = fallback_reason
+        self.validate_education = validate_education
 
     @property
     def is_available(self) -> bool:
@@ -252,7 +350,12 @@ class TieredLLMRunner:
             if system_instruction
             else prompt
         )
-        res = mgr.generate(prompt=full_prompt, task_type=task_type)
+
+        # Validate Education (ai_engineering) replies via Pydantic before caching.
+        # For gaming and all other callers validate_education is False → validate=None.
+        validate = _education_role_validator(target_role) if self.validate_education else None
+
+        res = mgr.generate(prompt=full_prompt, task_type=task_type, validate=validate)
         if res.success and res.text:
             return res.text
 
@@ -1601,6 +1704,9 @@ class ServiceClient:
                     fallback_reason = tiered.fallback_reason
                     active_runner = None
                 else:
+                    # Enable Pydantic-backed cache validation for Education only.
+                    if plugin_id == "ai_engineering":
+                        tiered.validate_education = True
                     active_runner = tiered
 
         started_at = time.perf_counter()
@@ -1620,15 +1726,21 @@ class ServiceClient:
                 used_fallback = False
                 fallback_reason = None
             except Exception as exc:
-                from content_creation.inference.models import ProviderQuotaError, ProviderUnavailableError
+                from content_creation.inference.models import (
+                    ProviderInvalidResponseError,
+                    ProviderQuotaError,
+                    ProviderUnavailableError,
+                )
 
                 if plugin_id != "gaming_esports":
                     if isinstance(exc, ProviderQuotaError):
                         raise
                     logger.warning("Live generation failed for topic %s: %s", topic_id, exc)
-                    raise ProviderUnavailableError(
-                        "AI providers are busy or returned an unusable response. Your topic is saved. Try again."
-                    ) from exc
+                    if isinstance(exc, ProviderInvalidResponseError):
+                        raise ProviderInvalidResponseError(
+                            "Couldn't finish this script. The AI returned an invalid response. Your topic is saved."
+                        ) from exc
+                    raise ProviderUnavailableError("AI is busy right now. Your topic is saved. Try again.") from exc
                 logger.warning(
                     "Live tiered runner failed for topic %s: %s. Falling back to deterministic generation.",
                     topic_id,

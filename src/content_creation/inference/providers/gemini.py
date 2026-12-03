@@ -99,12 +99,14 @@ class GeminiProvider(BaseProvider):
         """
         return self.generate_once(prompt)
 
-    def generate_once(self, prompt: str) -> InferenceResult:
+    def generate_once(self, prompt: str, json_mode: bool = False) -> InferenceResult:
         """Send a single request to Gemini. No retry logic."""
         try:
+            config = types.GenerateContentConfig(response_mime_type="application/json") if json_mode else None
             response = self._client.models.generate_content(
                 model=self._model,
                 contents=prompt,
+                config=config,
             )
             raw = (response.text or "").strip().removeprefix("```json").removesuffix("```").strip()
             return InferenceResult(

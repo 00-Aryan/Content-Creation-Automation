@@ -2,7 +2,7 @@
 
 import logging
 from pathlib import Path
-from typing import Optional
+from typing import Callable, Optional
 
 from content_creation.inference.cache import InferenceCache
 from content_creation.inference.health import HealthTracker
@@ -99,12 +99,26 @@ class InferenceManager:
         """Expose health tracker for external queries."""
         return self._health
 
-    def generate(self, prompt: str, task_type: str = "general") -> InferenceResult:
+    def generate(
+        self,
+        prompt: str,
+        task_type: str = "general",
+        validate: Optional[Callable[[str], bool]] = None,
+    ) -> InferenceResult:
         """Generate a response via the active provider, with optional failover.
 
         Args:
             prompt: Full prompt string.
             task_type: Label for logging (e.g. 'brief_generation').
+            validate: Optional callable that returns True when the reply text is
+                acceptable.  When supplied:
+                - A cached reply that fails validation is ignored; the provider
+                  is called instead (old poisoned entries are bypassed at read
+                  time without deleting cache files).
+                - A fresh reply is written to cache only after it passes.
+                - A failing fresh reply is not cached so the next fallback model
+                  can try.
+                Existing callers that pass no validator are unaffected.
 
         Returns:
             InferenceResult from the provider.
@@ -115,7 +129,14 @@ class InferenceManager:
                 prompt, self._provider.provider_name, self._provider.model_name
             )
             if cached is not None:
-                return cached
+                if validate is None or validate(cached.text):
+                    return cached
+                logger.info(
+                    "[cache] bypass key=%.12s reason=validation_failed",
+                    self._cache._cache_key(
+                        prompt, self._provider.provider_name, self._provider.model_name
+                    ),
+                )
 
         primary = self._provider
         primary_health = self._health.get(primary.provider_name)
@@ -126,13 +147,13 @@ class InferenceManager:
                 f"[failover] provider={primary.provider_name} reason=cooldown "
                 f"fallback={self._fallback.provider_name}"
             )
-            result = self._execute_with(self._fallback, prompt, task_type, retry=not self._free_providers)
-            return self._try_free_models(result, prompt, task_type)
+            result = self._execute_with(self._fallback, prompt, task_type, retry=not self._free_providers, validate=validate)
+            return self._try_free_models(result, prompt, task_type, validate=validate)
 
         # Normal primary execution
         # With another model ready, waiting on this one only burns free-tier time.
         result = self._execute_with(
-            primary, prompt, task_type, retry=self._fallback is None and not self._free_providers
+            primary, prompt, task_type, retry=self._fallback is None and not self._free_providers, validate=validate
         )
 
         # If primary failed and fallback is configured, attempt single-step failover
@@ -141,23 +162,24 @@ class InferenceManager:
                 f"[failover] provider={primary.provider_name} reason=retry_exhausted "
                 f"fallback={self._fallback.provider_name}"
             )
-            result = self._execute_with(self._fallback, prompt, task_type, retry=not self._free_providers)
+            result = self._execute_with(self._fallback, prompt, task_type, retry=not self._free_providers, validate=validate)
 
-        return self._try_free_models(result, prompt, task_type)
+        return self._try_free_models(result, prompt, task_type, validate=validate)
 
-    def _try_free_models(self, failed: InferenceResult, prompt: str, task_type: str) -> InferenceResult:
+    def _try_free_models(self, failed: InferenceResult, prompt: str, task_type: str, validate: Optional[Callable[[str], bool]] = None) -> InferenceResult:
         """Try free models after quota or outage errors, preserving the original error if all fail."""
         if failed.success or not failed.provider_error or failed.provider_error.category not in _FAILOVER_CATEGORIES:
             return failed
         for provider in self._free_providers:
             logger.warning(f"[failover] provider=openrouter model={provider.model_name}")
-            result = self._execute_with(provider, prompt, task_type, retry=False)
+            result = self._execute_with(provider, prompt, task_type, retry=False, validate=validate)
             if result.success and result.text.strip():
                 return result
         return failed
 
     def _execute_with(
-        self, provider: BaseProvider, prompt: str, task_type: str, retry: bool = True
+        self, provider: BaseProvider, prompt: str, task_type: str, retry: bool = True,
+        validate: Optional[Callable[[str], bool]] = None,
     ) -> InferenceResult:
         """Execute inference with a specific provider through retry infrastructure."""
         logger.info(
@@ -165,13 +187,22 @@ class InferenceManager:
             f"model={provider.model_name}"
         )
 
-        attempt = lambda: provider.generate_once(prompt)
+        # A validator means the caller expects JSON, so ask the provider for JSON output.
+        attempt = (lambda: provider.generate_once(prompt, json_mode=True)) if validate else (lambda: provider.generate_once(prompt))
         result = self._retry_manager.execute(attempt) if retry else attempt()
 
         if result.success:
             self._health.record_success(result.provider)
             if self._cache:
-                self._cache.put(prompt, result)
+                # Only cache when the reply passes the caller's validator (if any).
+                if validate is None or validate(result.text):
+                    self._cache.put(prompt, result)
+                else:
+                    logger.info(
+                        "[inference] task=%s validation_failed provider=%s — skipping cache write",
+                        task_type,
+                        provider.provider_name,
+                    )
         else:
             self._health.record_failure(result.provider)
 

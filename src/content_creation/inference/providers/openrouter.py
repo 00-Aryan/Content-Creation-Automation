@@ -86,8 +86,12 @@ class OpenRouterProvider(BaseProvider):
         """Generate — delegates to generate_once (retry owned by InferenceManager)."""
         return self.generate_once(prompt)
 
-    def generate_once(self, prompt: str) -> InferenceResult:
-        """Send a single request to OpenRouter. No retry logic."""
+    def generate_once(self, prompt: str, json_mode: bool = False) -> InferenceResult:
+        """Send a single request to OpenRouter. No retry logic.
+
+        json_mode is accepted but not sent: free models differ in JSON-mode support,
+        so the caller's validator and repair step handle format errors instead.
+        """
         try:
             resp = requests.post(
                 _API_URL,

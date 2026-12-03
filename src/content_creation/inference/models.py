@@ -40,6 +40,10 @@ class ProviderUnavailableError(RuntimeError):
     """Raised when no configured model can produce a usable response."""
 
 
+class ProviderInvalidResponseError(RuntimeError):
+    """Raised when a model reply still breaks the required JSON contract after one repair."""
+
+
 def quota_error_message(error: ProviderError) -> str:
     """Build the operator-facing message for a 429 without exposing the raw payload."""
     raw = error.raw_error or ""

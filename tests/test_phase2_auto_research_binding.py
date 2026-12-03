@@ -16,6 +16,7 @@ from content_creation.research.research_engine import ResearchEngine
 from content_creation.research.search_adapter import MockSearchAdapter, SearchResult
 from content_creation.tracks.education.models import StrategistOutput, WriterOutput, DirectorCueSheet
 from content_creation.ui.services.client import ServiceClient
+from tests.education_replies import strategist_reply, with_ledger
 
 
 @pytest.fixture
@@ -81,11 +82,13 @@ def test_custom_topic_triggers_auto_research_binding(
 
     def spy_runner(prompt: str, system: str, role: str = "") -> str:
         captured_systems[role] = system
+        if role == "verifier":
+            return "{}"
         if "Strategist Tension & Hook:" in prompt:
-            return (
-                '{"hook_spoken": "Hook with benchmark facts", "body_spoken": "Body", '
+            return with_ledger(
+                '{"hook_spoken": "Hook", "body_spoken": "Body", '
                 '"call_to_action": "CTA", "estimated_duration_sec": 40, '
-                '"full_script": "Full script", "word_count": 50, "key_takeaway": "Takeaway"}'
+                '"full_script": "Hook Body CTA", "word_count": 50, "key_takeaway": "Takeaway"}'
             )
         elif "Writer Script & CTA:" in prompt:
             return (
@@ -95,11 +98,7 @@ def test_custom_topic_triggers_auto_research_binding(
                 '], "target_duration_sec": 40}'
             )
         else:
-            return (
-                '{"pain_point": "P", "common_belief": "B", "contrarian_reality": "R", '
-                '"proof_hit": "Hit", "target_emotion": "revelation", '
-                '"hook": {"context_lean": "L", "scroll_stop_interjection": "I", "contrarian_snapback": "S"}}'
-            )
+            return strategist_reply('reduce agent eval variance')
 
     original_ensure = client.ensure_evidence_bundle
 

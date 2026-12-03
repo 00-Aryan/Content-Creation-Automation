@@ -19,6 +19,7 @@ from content_creation.tracks.base import ProductionTopic
 from content_creation.tracks.education.domain_plugins import DomainPluginRegistry
 from content_creation.tracks.education.plugin import EducationTrackPlugin, verify_source_numbers
 from content_creation.ui.services.client import TieredLLMRunner
+from tests.education_replies import strategist_reply, verifier_reply, with_ledger
 
 SOURCE = "A demo app reduced median latency by 31% across 200 requests."
 GOOD_BODY = " ".join(["Caching reuses the same prompt prefix."] * 17)
@@ -29,7 +30,7 @@ def _topic() -> ProductionTopic:
 
 
 def _writer(script: str) -> str:
-    return json.dumps({
+    return with_ledger(json.dumps({
         "hook_spoken": "Your prompt is doing repeat work.",
         "body_spoken": script,
         "call_to_action": "Save this video.",
@@ -37,7 +38,7 @@ def _writer(script: str) -> str:
         "full_script": script,
         "word_count": 1,
         "key_takeaway": "Reuse identical prefixes.",
-    })
+    }))
 
 
 def test_verify_source_numbers_flags_drift_and_invented_multiples() -> None:
@@ -69,14 +70,12 @@ def test_strategist_rejects_ungrounded_number_and_writer_revises() -> None:
 
     def runner(prompt: str, system: str, role: str = "") -> str:
         if role == "strategist":
-            return json.dumps({
-                "pain_point": "Slow apps", "common_belief": "Need bigger GPUs",
-                "contrarian_reality": "Reuse the prefix", "proof_hit": "31%", "target_emotion": "clarity",
-                "hook": {"context_lean": "Your app is slow.", "scroll_stop_interjection": "Stop.", "contrarian_snapback": "Reuse it."},
-            })
+            return strategist_reply(SOURCE)
         if role == "writer":
             writer_prompts.append(prompt)
             return _writer(next(drafts))
+        if role == "verifier":
+            return verifier_reply(prompt.split("<script>")[1].split("</script>")[0])
         if role == "strategist_critique":
             return json.dumps({
                 "hook_tension_score": 9, "info_density_score": 9, "value_delta_score": 9,
@@ -112,17 +111,15 @@ def test_director_outage_keeps_written_script() -> None:
             raise RuntimeError("503 UNAVAILABLE")
         if role == "writer":
             return _writer(script)
+        if role == "verifier":
+            return verifier_reply(script)
         if role == "strategist_critique":
             return json.dumps({
                 "hook_tension_score": 9, "info_density_score": 9, "value_delta_score": 9,
                 "technical_precision_score": 9, "sentiment_summary": "Strong", "failing_sections": [],
                 "revision_instructions": "",
             })
-        return json.dumps({
-            "pain_point": "Slow apps", "common_belief": "Need bigger GPUs",
-            "contrarian_reality": "Reuse the prefix", "proof_hit": "31%", "target_emotion": "clarity",
-            "hook": {"context_lean": "Your app is slow.", "scroll_stop_interjection": "Stop.", "contrarian_snapback": "Reuse it."},
-        })
+        return strategist_reply(SOURCE)
 
     result = EducationTrackPlugin().execute_chain(_topic(), llm_runner=runner, domain_plugin=plugin)
 
@@ -145,11 +142,7 @@ def test_critique_outage_keeps_script_as_not_evaluated() -> None:
             return _writer(script)
         if role == "director":
             return "{}"
-        return json.dumps({
-            "pain_point": "Slow apps", "common_belief": "Need bigger GPUs",
-            "contrarian_reality": "Reuse the prefix", "proof_hit": "31%", "target_emotion": "clarity",
-            "hook": {"context_lean": "Your app is slow.", "scroll_stop_interjection": "Stop.", "contrarian_snapback": "Reuse it."},
-        })
+        return strategist_reply(SOURCE)
 
     result = EducationTrackPlugin().execute_chain(_topic(), llm_runner=runner, domain_plugin=plugin)
 
