@@ -582,6 +582,12 @@ class ScriptEvaluator:
         if not source_text:
             return 1.0, "Source context empty; lexical overlap check applied."
 
+        from content_creation.inference.models import (
+            ErrorCategory,
+            ProviderQuotaError,
+            quota_error_message,
+        )
+
         try:
             from content_creation.inference import InferenceManager
 
@@ -595,6 +601,11 @@ class ScriptEvaluator:
                 "and 'rationale' (string)."
             )
             res = manager.generate(prompt=prompt, task_type="verification")
+            if (
+                res.provider_error
+                and res.provider_error.category == ErrorCategory.RATE_LIMIT
+            ):
+                raise ProviderQuotaError(quota_error_message(res.provider_error))
             if res.success and res.text:
                 import json
 
@@ -605,6 +616,8 @@ class ScriptEvaluator:
                 score = float(data.get("faithfulness_score", 1.0))
                 rationale = str(data.get("rationale", "LLM verified faithfulness."))
                 return score, rationale
+        except ProviderQuotaError:
+            raise
         except Exception as ex:
             logger.debug("On-demand LLM evaluation fallback: %s", ex)
 

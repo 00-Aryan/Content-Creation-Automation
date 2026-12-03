@@ -302,4 +302,6 @@ def test_api_generates_and_serializes_loss_and_confidence(phase5_env):
     assert math.isclose(
         critique["total_loss"], 10.0 - critique["effective_score"], abs_tol=1e-4
     )
-    assert critique["publish_confidence"] >= 0.5
+    # Offline Education drafts are not evaluated, so they must not look publish-ready.
+    assert critique["approved"] is False
+    assert critique["publish_confidence"] < 0.5

@@ -50,7 +50,7 @@ export function ContentStrategyScreen({
             </div>
 
             <div className="mt-6 pt-4 border-t border-white/20 flex items-center justify-between text-xs font-semibold uppercase tracking-wider text-white/95">
-              <span>Format: 60s Educational Video</span>
+              <span>Format: 35-55s Educational Video</span>
               <ArrowRight className="w-4 h-4 transform group-hover:translate-x-1 transition-transform" />
             </div>
           </button>

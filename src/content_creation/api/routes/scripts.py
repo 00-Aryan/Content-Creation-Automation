@@ -23,6 +23,11 @@ from content_creation.evaluation.script_evaluator import (
     evaluate_deterministic_quality_gate,
     evaluate_script,
 )
+from content_creation.inference.models import (
+    ProviderInvalidResponseError,
+    ProviderQuotaError,
+    ProviderUnavailableError,
+)
 from content_creation.inference.token_budget import (
     TokenBudgetExceededError,
     TokenBudgetGuard,
@@ -172,6 +177,16 @@ def generate_script(
             operator_instruction=operator_instruction,
             gaming_inputs=req.gaming_inputs,
         )
+    except ProviderQuotaError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_429_TOO_MANY_REQUESTS, detail=str(exc)
+        )
+    except ProviderUnavailableError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE, detail=str(exc)
+        )
+    except ProviderInvalidResponseError as exc:
+        raise HTTPException(status_code=status.HTTP_502_BAD_GATEWAY, detail=str(exc))
     except (KeyError, ValueError) as exc:
         logger.warning(
             "Script generation validation failed for topic %s: %s", topic_id, exc
@@ -195,7 +210,9 @@ def generate_script(
         director = getattr(chain_res, "director", chain_res)
 
     storyboard = getattr(result, "storyboard", None)
-    if storyboard is not None and getattr(storyboard, "opening_visual_hook", None):
+    if plugin_id != "gaming_esports" and getattr(director, "visual_hook_overlay", ""):
+        opening_visual_hook = director.visual_hook_overlay
+    elif storyboard is not None and getattr(storyboard, "opening_visual_hook", None):
         opening_visual_hook = storyboard.opening_visual_hook
     else:
         opening_visual_hook = getattr(
@@ -301,6 +318,10 @@ def evaluate_script_route(
                 topic_id=req.topic_id.strip(),
                 on_demand_llm=req.use_llm,
             )
+        except ProviderQuotaError as exc:
+            raise HTTPException(
+                status_code=status.HTTP_429_TOO_MANY_REQUESTS, detail=str(exc)
+            )
         except Exception as exc:
             logger.warning(
                 "Script evaluation failed for topic %s: %s", req.topic_id, exc
@@ -328,6 +349,10 @@ def evaluate_script_route(
                 claims=req.claims,
                 evidence_bundle=bundle,
                 on_demand_llm=req.use_llm,
+            )
+        except ProviderQuotaError as exc:
+            raise HTTPException(
+                status_code=status.HTTP_429_TOO_MANY_REQUESTS, detail=str(exc)
             )
         except Exception as exc:
             logger.warning("Script evaluation failed: %s", exc)

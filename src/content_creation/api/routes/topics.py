@@ -12,6 +12,7 @@ from content_creation.api.schemas import (
     TopicItemSchema,
 )
 from content_creation.models.topic import TopicCategory
+from content_creation.tracks.education.teachability import assess_topic
 from content_creation.ui.services.client import ServiceClient
 
 logger = logging.getLogger("content_creation.api.topics")
@@ -149,6 +150,10 @@ def list_topics(
             ]
         elif strat == "education":
             results = [it for it in results if it.category != "gaming"]
+            for it in results:
+                it.teachability, it.teachability_reason = assess_topic(
+                    it.title, it.excerpt, it.url
+                )
 
     return results
 

@@ -15,3 +15,10 @@ body {
   margin: 0;
   padding: 0;
 }
+
+/* Education review: thumb-sized buttons on phones. */
+@media (max-width: 639px) {
+  .edu-review button {
+    min-height: 40px;
+  }
+}

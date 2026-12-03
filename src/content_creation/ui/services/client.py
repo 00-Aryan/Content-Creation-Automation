@@ -209,6 +209,123 @@ def sanitize_video_cta(cta: Optional[str]) -> str:
     return text.strip()
 
 
+# Validators for Education (ai_engineering) cache entries.
+# Each validator attempts the same JSON extraction and Pydantic parse that the
+# Education plugin uses so that any reply the plugin would reject is also
+# rejected at cache read/write time.
+# Applied ONLY when TieredLLMRunner.validate_education is True (set by
+# execute_creative_chain for plugin_id == "ai_engineering").
+
+
+def _strip_md_fence(text: str) -> str:
+    """Remove optional markdown code fences, matching plugin._extract_json."""
+    cleaned = text.strip()
+    if cleaned.startswith("```json"):
+        cleaned = cleaned[7:]
+    elif cleaned.startswith("```"):
+        cleaned = cleaned[3:]
+    if cleaned.endswith("```"):
+        cleaned = cleaned[:-3]
+    return cleaned.strip()
+
+
+def _education_role_validator(role: str) -> Optional[Callable[[str], bool]]:
+    """Return a Pydantic-backed validator for the given Education role, or None.
+
+    Returns None for any non-Education role (gaming, unknown) so those callers
+    always pass validate=None to InferenceManager.generate.
+    """
+    import json as _json
+
+    if role == "strategist":
+
+        def _v(text: str) -> bool:
+            try:
+                from content_creation.tracks.education.models import StrategistOutput
+
+                obj = _json.loads(_strip_md_fence(text))
+                output = StrategistOutput(**obj)
+                # AI Engineering strategists must return a source-backed angle.
+                return bool(
+                    output.teachable_point and output.angle and output.angle_evidence
+                )
+            except Exception:
+                return False
+
+        return _v
+
+    if role == "writer":
+
+        def _v(text: str) -> bool:
+            try:
+                from content_creation.tracks.education.models import WriterOutput
+
+                obj = _json.loads(_strip_md_fence(text))
+                return bool(WriterOutput(**obj).claim_ledger)
+            except Exception:
+                return False
+
+        return _v
+
+    if role == "director":
+
+        def _v(text: str) -> bool:
+            try:
+                obj = _json.loads(_strip_md_fence(text))
+                if not isinstance(obj, dict):
+                    return False
+                if "cues" in obj:
+                    from content_creation.contracts.agency import (
+                        DirectorStoryboardContract,
+                    )
+
+                    DirectorStoryboardContract(**obj)
+                elif "scenes" in obj:
+                    from content_creation.tracks.education.models import (
+                        DirectorCueSheet,
+                    )
+
+                    DirectorCueSheet(**obj)
+                else:
+                    return False
+                return True
+            except Exception:
+                return False
+
+        return _v
+
+    if role == "verifier":
+
+        def _v(text: str) -> bool:
+            try:
+                from content_creation.tracks.education.models import VerifierOutput
+
+                VerifierOutput(**_json.loads(_strip_md_fence(text)))
+                return True
+            except Exception:
+                return False
+
+        return _v
+
+    if role == "strategist_critique":
+
+        def _v(text: str) -> bool:
+            try:
+                obj = _json.loads(_strip_md_fence(text))
+                if not isinstance(obj, dict):
+                    return False
+                # The plugin reads these numeric fields; both must be present and numeric.
+                hook = obj.get("hook_tension_score", obj.get("hook_tension"))
+                sentiment = obj.get("sentiment_summary")
+                return hook is not None and sentiment is not None
+            except Exception:
+                return False
+
+        return _v
+
+    return None
+
+
 class TieredLLMRunner:
     """Tiered LLM Runner routing Strategist/Writer to deep_thinking and Director to fast_execution."""
 
@@ -218,11 +335,13 @@ class TieredLLMRunner:
         fast_manager: Optional[Any] = None,
         used_fallback: bool = False,
         fallback_reason: Optional[str] = None,
+        validate_education: bool = False,
     ) -> None:
         self.deep_manager = deep_manager
         self.fast_manager = fast_manager
         self.used_fallback = used_fallback
         self.fallback_reason = fallback_reason
+        self.validate_education = validate_education
 
     @property
     def is_available(self) -> bool:
@@ -276,9 +395,28 @@ class TieredLLMRunner:
             if system_instruction
             else prompt
         )
-        res = mgr.generate(prompt=full_prompt, task_type=task_type)
+
+        # Validate Education (ai_engineering) replies via Pydantic before caching.
+        # For gaming and all other callers validate_education is False → validate=None.
+        validate = (
+            _education_role_validator(target_role) if self.validate_education else None
+        )
+
+        res = mgr.generate(prompt=full_prompt, task_type=task_type, validate=validate)
         if res.success and res.text:
             return res.text
+
+        from content_creation.inference.models import (
+            ErrorCategory,
+            ProviderQuotaError,
+            quota_error_message,
+        )
+
+        if (
+            res.provider_error
+            and res.provider_error.category == ErrorCategory.RATE_LIMIT
+        ):
+            raise ProviderQuotaError(quota_error_message(res.provider_error))
 
         err_msg = res.error or "Empty response received from provider"
         raise RuntimeError(f"Live LLM generation failed for {target_role}: {err_msg}")
@@ -320,69 +458,55 @@ def build_tiered_llm_runner(
         from content_creation.inference.models_config import (
             ModelTier,
             load_models_config,
+            resolve_model,
         )
 
         cfg = load_models_config(config_path)
-        deep_tier_cfg = cfg.tiers.get(ModelTier.DEEP_THINKING.value) or cfg.tiers.get(
-            "deep_thinking"
+        deep_primary = resolve_model(
+            ModelTier.DEEP_THINKING, require_live_key=True, config=cfg
         )
-        fast_tier_cfg = cfg.tiers.get(ModelTier.FAST_EXECUTION.value) or cfg.tiers.get(
-            "fast_execution"
+        fast_primary = resolve_model(
+            ModelTier.FAST_EXECUTION, require_live_key=True, config=cfg
         )
+        deep_fallback = cfg.tiers[ModelTier.DEEP_THINKING.value].fallback_model
+        fast_fallback = cfg.tiers[ModelTier.FAST_EXECUTION.value].fallback_model
 
-        deep_primary = (
-            deep_tier_cfg.primary_model if deep_tier_cfg else "gemini-3.1-pro-preview"
-        )
-        deep_fallback = (
-            deep_tier_cfg.fallback_model
-            if deep_tier_cfg
-            else "openrouter/anthropic/claude-3.5-sonnet"
-        )
-        fast_primary = (
-            fast_tier_cfg.primary_model if fast_tier_cfg else "gemini-2.5-flash"
-        )
-        fast_fallback = (
-            fast_tier_cfg.fallback_model
-            if fast_tier_cfg
-            else "openrouter/meta-llama/llama-3.3-70b-instruct"
-        )
+        def fallback_route(
+            model: Optional[str], primary: str
+        ) -> Tuple[Optional[str], Optional[str], Optional[str]]:
+            """Route a configured fallback to the provider named by its model ID."""
+            if not model or model == primary:
+                return None, None, None
+            if model.startswith("openrouter/"):
+                if openrouter_key:
+                    return (
+                        "openrouter",
+                        openrouter_key,
+                        model.removeprefix("openrouter/"),
+                    )
+                return None, None, None
+            return ("gemini", gemini_key, model) if gemini_key else (None, None, None)
 
-        if gemini_key:
-            provider = "gemini"
-            api_key = gemini_key
-            if openrouter_key:
-                fallback_prov = "openrouter"
-                fallback_key = openrouter_key
-                dm_fallback_model = deep_fallback
-                fm_fallback_model = fast_fallback
-            else:
-                fallback_prov = "gemini"
-                fallback_key = gemini_key
-                dm_fallback_model = "gemini-2.5-flash"
-                fm_fallback_model = "gemini-2.5-flash"
-        else:
-            provider = "openrouter"
-            api_key = openrouter_key
-            fallback_prov = None
-            fallback_key = None
-            dm_fallback_model = deep_fallback
-            fm_fallback_model = fast_fallback
+        provider = "gemini" if gemini_key else "openrouter"
+        api_key = gemini_key or openrouter_key
+        deep_route = fallback_route(deep_fallback, deep_primary)
+        fast_route = fallback_route(fast_fallback, fast_primary)
 
         dm = InferenceManager(
             api_key=api_key,
             provider=provider,
             model=deep_primary,
-            fallback=fallback_prov,
-            fallback_api_key=fallback_key,
-            fallback_model=dm_fallback_model,
+            fallback=deep_route[0],
+            fallback_api_key=deep_route[1],
+            fallback_model=deep_route[2],
         )
         fm = InferenceManager(
             api_key=api_key,
             provider=provider,
             model=fast_primary,
-            fallback=fallback_prov,
-            fallback_api_key=fallback_key,
-            fallback_model=fm_fallback_model,
+            fallback=fast_route[0],
+            fallback_api_key=fast_route[1],
+            fallback_model=fast_route[2],
         )
         return TieredLLMRunner(
             deep_manager=dm, fast_manager=fm, used_fallback=False, fallback_reason=None
@@ -1872,6 +1996,9 @@ class ServiceClient:
                     fallback_reason = tiered.fallback_reason
                     active_runner = None
                 else:
+                    # Enable Pydantic-backed cache validation for Education only.
+                    if plugin_id == "ai_engineering":
+                        tiered.validate_education = True
                     active_runner = tiered
 
         started_at = time.perf_counter()
@@ -1891,6 +2018,25 @@ class ServiceClient:
                 used_fallback = False
                 fallback_reason = None
             except Exception as exc:
+                from content_creation.inference.models import (
+                    ProviderInvalidResponseError,
+                    ProviderQuotaError,
+                    ProviderUnavailableError,
+                )
+
+                if plugin_id != "gaming_esports":
+                    if isinstance(exc, ProviderQuotaError):
+                        raise
+                    logger.warning(
+                        "Live generation failed for topic %s: %s", topic_id, exc
+                    )
+                    if isinstance(exc, ProviderInvalidResponseError):
+                        raise ProviderInvalidResponseError(
+                            "Couldn't finish this script. The AI returned an invalid response. Your topic is saved."
+                        ) from exc
+                    raise ProviderUnavailableError(
+                        "AI is busy right now. Your topic is saved. Try again."
+                    ) from exc
                 logger.warning(
                     "Live tiered runner failed for topic %s: %s. Falling back to deterministic generation.",
                     topic_id,

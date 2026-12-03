@@ -1,5 +1,6 @@
 """Unit and integration tests for Stage 1.3: Live Tiered Runner Wiring and Fallback Transparency."""
 
+import json
 from pathlib import Path
 from typing import Any, Dict, Generator, Tuple
 from unittest.mock import MagicMock, patch
@@ -14,6 +15,7 @@ from content_creation.contracts.agency import (
     DomainPluginContract,
     EvaluationWeightsContract,
 )
+from content_creation.inference.models import ProviderUnavailableError
 from content_creation.inference.providers.base import InferenceResult
 from content_creation.models.topic import ScoredTopicItem, TopicCategory, TopicStatus
 from content_creation.tracks.education.models import (
@@ -26,6 +28,7 @@ from content_creation.ui.services.client import (
     TieredLLMRunner,
     build_tiered_llm_runner,
 )
+from tests.education_replies import strategist_payload, verifier_reply, with_ledger
 
 # ==============================================================================
 # Test Fixtures
@@ -68,9 +71,22 @@ def mock_managers() -> Tuple[MagicMock, MagicMock]:
         '"target_duration_sec": 42}'
     )
 
-    def deep_generate(prompt: str, task_type: str = "general") -> InferenceResult:
+    # AI Engineering contract: a source-backed angle, a claim ledger, and a Verifier reply.
+    strategist_json = json.dumps(
+        {**strategist_payload("latency by 60 percent"), **json.loads(strategist_json)}
+    )
+    writer_data = json.loads(writer_json)
+    writer_data["call_to_action"] = "Save this before your next deploy."
+    writer_json = json.dumps(writer_data)
+    writer_json = with_ledger(writer_json)
+
+    def deep_generate(
+        prompt: str, task_type: str = "general", **kwargs: Any
+    ) -> InferenceResult:
         if "writer" in task_type:
             text = writer_json
+        elif "verifier" in task_type:
+            text = verifier_reply(json.loads(writer_json)["full_script"])
         else:
             text = strategist_json
         return InferenceResult(
@@ -82,7 +98,9 @@ def mock_managers() -> Tuple[MagicMock, MagicMock]:
             success=True,
         )
 
-    def fast_generate(prompt: str, task_type: str = "general") -> InferenceResult:
+    def fast_generate(
+        prompt: str, task_type: str = "general", **kwargs: Any
+    ) -> InferenceResult:
         return InferenceResult(
             text=director_json,
             provider="mock_fast",
@@ -233,8 +251,9 @@ def test_service_client_execute_creative_chain_with_live_runner(
     assert result.plugin_id == "ai_engineering"
     assert result.duration_seconds > 0.0
 
-    # Verify both tiers were invoked (deep tier handles Strategist hook, Writer, and Strategist critique)
-    assert deep_mgr.generate.call_count in (2, 3)
+    # Deep tier: Strategist, Writer, Verifier, critique, and one critique repair
+    # (this mock returns no critique scores, so the draft is marked unevaluated).
+    assert deep_mgr.generate.call_count == 5
     assert fast_mgr.generate.call_count == 1  # Director
 
     strat, writer, director = result.result
@@ -272,7 +291,7 @@ def test_service_client_execute_creative_chain_offline_fallback(
 def test_service_client_execute_creative_chain_live_failure_fallback(
     service_env: Tuple[ServiceClient, ApplicationContext],
 ):
-    """Live LLM provider failure triggers clean fallback to deterministic chain with safe fallback_reason."""
+    """Live Education failure asks for a retry instead of presenting a template script."""
     client, ctx = service_env
 
     failing_mgr = MagicMock()
@@ -288,20 +307,12 @@ def test_service_client_execute_creative_chain_live_failure_fallback(
 
     runner = build_tiered_llm_runner(deep_manager=failing_mgr, fast_manager=failing_mgr)
 
-    result = client.execute_creative_chain(
-        topic_id="topic-tiered-live",
-        llm_runner=runner,
-        plugin_id="ai_engineering",
-    )
-
-    assert result.used_fallback is True
-    assert result.fallback_reason == "provider_unavailable"
-    assert result.plugin_id == "ai_engineering"
-
-    strat, writer, director = result.result
-    assert isinstance(strat, StrategistOutput)
-    assert isinstance(writer, WriterOutput)
-    assert isinstance(director, DirectorCueSheet)
+    with pytest.raises(ProviderUnavailableError, match="Try again"):
+        client.execute_creative_chain(
+            topic_id="topic-tiered-live",
+            llm_runner=runner,
+            plugin_id="ai_engineering",
+        )
 
 
 # ==============================================================================

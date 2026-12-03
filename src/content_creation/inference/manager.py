@@ -2,10 +2,12 @@
 
 import logging
 from pathlib import Path
-from typing import Optional
+from typing import Callable, Optional
 
 from content_creation.inference.cache import InferenceCache
 from content_creation.inference.health import HealthTracker
+from content_creation.inference.models import ErrorCategory
+from content_creation.inference.models_config import load_models_config
 from content_creation.inference.providers.base import BaseProvider, InferenceResult
 from content_creation.inference.providers.gemini import GeminiProvider
 from content_creation.inference.providers.openrouter import OpenRouterProvider
@@ -19,6 +21,11 @@ _PROVIDER_REGISTRY: dict[str, type[BaseProvider]] = {
 }
 
 _DEFAULT_PROVIDER = "gemini"
+_FAILOVER_CATEGORIES = {
+    ErrorCategory.RATE_LIMIT,
+    ErrorCategory.SERVER_ERROR,
+    ErrorCategory.NETWORK,
+}
 
 
 class InferenceManager:
@@ -71,6 +78,21 @@ class InferenceManager:
                 self._fallback = self._build_provider(
                     fallback, fallback_api_key or api_key, fallback_model
                 )
+        free_key = resolve_credential("OPENROUTER_API_KEY")
+        used_models = {
+            self._provider.model_name if self._provider else None,
+            getattr(self._fallback, "model_name", None),
+        }
+        free_models = (
+            load_models_config().defaults.get("openrouter_free_models", [])
+            if free_key
+            else []
+        )
+        self._free_providers = [
+            self._build_provider("openrouter", free_key, free_model)
+            for free_model in free_models
+            if free_model not in used_models
+        ]
         self._retry_manager = RetryManager()
         self._health = HealthTracker()
         self._cache = InferenceCache(cache_dir=cache_dir) if enable_cache else None
@@ -93,12 +115,26 @@ class InferenceManager:
         """Expose health tracker for external queries."""
         return self._health
 
-    def generate(self, prompt: str, task_type: str = "general") -> InferenceResult:
+    def generate(
+        self,
+        prompt: str,
+        task_type: str = "general",
+        validate: Optional[Callable[[str], bool]] = None,
+    ) -> InferenceResult:
         """Generate a response via the active provider, with optional failover.
 
         Args:
             prompt: Full prompt string.
             task_type: Label for logging (e.g. 'brief_generation').
+            validate: Optional callable that returns True when the reply text is
+                acceptable.  When supplied:
+                - A cached reply that fails validation is ignored; the provider
+                  is called instead (old poisoned entries are bypassed at read
+                  time without deleting cache files).
+                - A fresh reply is written to cache only after it passes.
+                - A failing fresh reply is not cached so the next fallback model
+                  can try.
+                Existing callers that pass no validator are unaffected.
 
         Returns:
             InferenceResult from the provider.
@@ -114,7 +150,14 @@ class InferenceManager:
                 prompt, self._provider.provider_name, self._provider.model_name
             )
             if cached is not None:
-                return cached
+                if validate is None or validate(cached.text):
+                    return cached
+                logger.info(
+                    "[cache] bypass key=%.12s reason=validation_failed",
+                    self._cache._cache_key(
+                        prompt, self._provider.provider_name, self._provider.model_name
+                    ),
+                )
 
         primary = self._provider
         primary_health = self._health.get(primary.provider_name)
@@ -125,10 +168,24 @@ class InferenceManager:
                 f"[failover] provider={primary.provider_name} reason=cooldown "
                 f"fallback={self._fallback.provider_name}"
             )
-            return self._execute_with(self._fallback, prompt, task_type)
+            result = self._execute_with(
+                self._fallback,
+                prompt,
+                task_type,
+                retry=not self._free_providers,
+                validate=validate,
+            )
+            return self._try_free_models(result, prompt, task_type, validate=validate)
 
         # Normal primary execution
-        result = self._execute_with(primary, prompt, task_type)
+        # With another model ready, waiting on this one only burns free-tier time.
+        result = self._execute_with(
+            primary,
+            prompt,
+            task_type,
+            retry=self._fallback is None and not self._free_providers,
+            validate=validate,
+        )
 
         # If primary failed and fallback is configured, attempt single-step failover
         if not result.success and self._fallback:
@@ -136,12 +193,48 @@ class InferenceManager:
                 f"[failover] provider={primary.provider_name} reason=retry_exhausted "
                 f"fallback={self._fallback.provider_name}"
             )
-            return self._execute_with(self._fallback, prompt, task_type)
+            result = self._execute_with(
+                self._fallback,
+                prompt,
+                task_type,
+                retry=not self._free_providers,
+                validate=validate,
+            )
 
-        return result
+        return self._try_free_models(result, prompt, task_type, validate=validate)
+
+    def _try_free_models(
+        self,
+        failed: InferenceResult,
+        prompt: str,
+        task_type: str,
+        validate: Optional[Callable[[str], bool]] = None,
+    ) -> InferenceResult:
+        """Try free models after quota or outage errors, preserving the original error if all fail."""
+        if (
+            failed.success
+            or not failed.provider_error
+            or failed.provider_error.category not in _FAILOVER_CATEGORIES
+        ):
+            return failed
+        for provider in self._free_providers:
+            logger.warning(
+                f"[failover] provider=openrouter model={provider.model_name}"
+            )
+            result = self._execute_with(
+                provider, prompt, task_type, retry=False, validate=validate
+            )
+            if result.success and result.text.strip():
+                return result
+        return failed
 
     def _execute_with(
-        self, provider: BaseProvider, prompt: str, task_type: str
+        self,
+        provider: BaseProvider,
+        prompt: str,
+        task_type: str,
+        retry: bool = True,
+        validate: Optional[Callable[[str], bool]] = None,
     ) -> InferenceResult:
         """Execute inference with a specific provider through retry infrastructure."""
         logger.info(
@@ -149,12 +242,27 @@ class InferenceManager:
             f"model={provider.model_name}"
         )
 
-        result = self._retry_manager.execute(lambda: provider.generate_once(prompt))
+        # A validator means the caller expects JSON, so ask the provider for JSON output.
+        if validate:
+            attempt = lambda: provider.generate_once(
+                prompt, json_mode=True
+            )  # noqa: E731
+        else:
+            attempt = lambda: provider.generate_once(prompt)  # noqa: E731
+        result = self._retry_manager.execute(attempt) if retry else attempt()
 
         if result.success:
             self._health.record_success(result.provider)
             if self._cache:
-                self._cache.put(prompt, result)
+                # Only cache when the reply passes the caller's validator (if any).
+                if validate is None or validate(result.text):
+                    self._cache.put(prompt, result)
+                else:
+                    logger.info(
+                        "[inference] task=%s validation_failed provider=%s — skipping cache write",
+                        task_type,
+                        provider.provider_name,
+                    )
         else:
             self._health.record_failure(result.provider)
 

@@ -14,6 +14,7 @@ from content_creation.tracks.base import ProductionTopic
 from content_creation.tracks.education.domain_plugins import DomainPluginRegistry
 from content_creation.tracks.education.plugin import EducationTrackPlugin
 from content_creation.tracks.education.prompt_overlay import compose_overlay_prompt
+from tests.education_replies import strategist_reply, with_ledger
 
 # ==============================================================================
 # 1. Loading ai_engineering.yaml into DomainPluginContract via Registry
@@ -40,9 +41,9 @@ def test_load_ai_engineering_plugin_via_registry():
     assert "delve into" in plugin.banned_patterns
 
     # Role overlays check
-    assert len(plugin.role_overlays.writer_rules) == 4
-    assert len(plugin.role_overlays.strategist_rules) == 3
-    assert len(plugin.role_overlays.director_rules) == 3
+    assert len(plugin.role_overlays.writer_rules) == 9
+    assert len(plugin.role_overlays.strategist_rules) == 7
+    assert len(plugin.role_overlays.director_rules) == 5
 
     # Default weights check
     assert plugin.default_weights.hook_tension == 0.30
@@ -269,7 +270,7 @@ def test_education_track_execute_chain_with_domain_plugin():
     def mock_runner(user_prompt: str, system_prompt: str) -> str:
         if "Strategist Tension & Hook:" in user_prompt:
             captured_prompts["writer"] = system_prompt
-            return (
+            return with_ledger(
                 '{"hook_spoken": "Hook", "body_spoken": "Body", '
                 '"call_to_action": "CTA", "estimated_duration_sec": 40, '
                 '"full_script": "Hook Body CTA", "word_count": 50, "key_takeaway": "Takeaway"}'
@@ -282,13 +283,11 @@ def test_education_track_execute_chain_with_domain_plugin():
                 '"sfx_cue": "Whoosh", "vocal_energy": "Punchy", "duration_sec": 4.0}'
                 '], "target_duration_sec": 40}'
             )
+        elif "Role: Fact Verifier" in system_prompt:
+            return "{}"
         else:
             captured_prompts["strategist"] = system_prompt
-            return (
-                '{"pain_point": "P", "common_belief": "B", "contrarian_reality": "R", '
-                '"proof_hit": "Hit", "target_emotion": "revelation", '
-                '"hook": {"context_lean": "L", "scroll_stop_interjection": "I", "contrarian_snapback": "S"}}'
-            )
+            return strategist_reply("Context notes")
 
     track_plugin = EducationTrackPlugin()
     topic = ProductionTopic(

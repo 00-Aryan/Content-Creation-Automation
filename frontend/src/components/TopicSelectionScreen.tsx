@@ -696,6 +696,20 @@ export function TopicSelectionScreen({
                             <span className="capitalize px-2 py-0.5 bg-neutral-100 rounded text-neutral-700 font-medium">
                               {item.category || "General"}
                             </span>
+                            {item.teachability && (
+                              <span
+                                title={item.teachability_reason || undefined}
+                                className={`px-2 py-0.5 rounded font-semibold ${
+                                  item.teachability === "ready"
+                                    ? "bg-emerald-50 text-emerald-700"
+                                    : item.teachability === "weak"
+                                      ? "bg-amber-50 text-amber-700"
+                                      : "bg-red-50 text-red-700"
+                                }`}
+                              >
+                                {item.teachability === "ready" ? "Good to teach" : item.teachability === "weak" ? "Weak for teaching" : "Needs notes"}
+                              </span>
+                            )}
                             <span>Source: {item.source}</span>
                             {item.url && item.url.startsWith("http") && (
                               <a
@@ -772,11 +786,20 @@ export function TopicSelectionScreen({
                   <p className="text-sm font-semibold text-neutral-900 truncate">
                     {selectedTopic.title}
                   </p>
+                  {selectedTopic.teachability && selectedTopic.teachability !== "ready" && (
+                    <p
+                      className={`text-xs mt-0.5 ${selectedTopic.teachability === "blocked" ? "text-red-700" : "text-amber-700"}`}
+                    >
+                      {selectedTopic.teachability_reason}
+                      {selectedTopic.teachability === "weak" ? " You can still use it." : ""}
+                    </p>
+                  )}
                 </div>
               </div>
 
               <button
                 data-testid="proceed-to-studio-btn"
+                disabled={selectedTopic.teachability === "blocked"}
                 onClick={() => {
                   if (selectedTopic) {
                     onProceed(
@@ -785,7 +808,7 @@ export function TopicSelectionScreen({
                     );
                   }
                 }}
-                className="w-full sm:w-auto px-6 py-2.5 bg-[#C2C944] hover:bg-[#B5BC38] text-white font-semibold text-sm rounded-lg shadow transition flex items-center justify-center space-x-2 cursor-pointer flex-shrink-0"
+                className="w-full sm:w-auto px-6 py-2.5 bg-[#C2C944] hover:bg-[#B5BC38] text-white font-semibold text-sm rounded-lg shadow transition flex items-center justify-center space-x-2 cursor-pointer flex-shrink-0 disabled:opacity-40 disabled:cursor-not-allowed"
               >
                 <span>Proceed to Script Studio</span>
                 <ArrowRight className="w-4 h-4" />
