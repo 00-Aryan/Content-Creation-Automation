@@ -28,11 +28,31 @@ class TestTopicManifest:
     def test_overall_status_complete(self):
         """Test overall_status 'complete' when all 5 assets are draft."""
         assets = {
-            "brief": AssetEntry(path="data/briefs/t1.json", status="draft", generated_at="2026-05-14T10:00:00Z"),
-            "script": AssetEntry(path="data/scripts/t1.json", status="draft", generated_at="2026-05-14T10:01:00Z"),
-            "carousel": AssetEntry(path="data/carousels/t1.json", status="draft", generated_at="2026-05-14T10:02:00Z"),
-            "newsletter": AssetEntry(path="data/newsletters/t1.json", status="draft", generated_at="2026-05-14T10:03:00Z"),
-            "thumbnail": AssetEntry(path="data/thumbnails/t1.json", status="draft", generated_at="2026-05-14T10:04:00Z"),
+            "brief": AssetEntry(
+                path="data/briefs/t1.json",
+                status="draft",
+                generated_at="2026-05-14T10:00:00Z",
+            ),
+            "script": AssetEntry(
+                path="data/scripts/t1.json",
+                status="draft",
+                generated_at="2026-05-14T10:01:00Z",
+            ),
+            "carousel": AssetEntry(
+                path="data/carousels/t1.json",
+                status="draft",
+                generated_at="2026-05-14T10:02:00Z",
+            ),
+            "newsletter": AssetEntry(
+                path="data/newsletters/t1.json",
+                status="draft",
+                generated_at="2026-05-14T10:03:00Z",
+            ),
+            "thumbnail": AssetEntry(
+                path="data/thumbnails/t1.json",
+                status="draft",
+                generated_at="2026-05-14T10:04:00Z",
+            ),
         }
 
         manifest = TopicManifest(
@@ -52,11 +72,29 @@ class TestTopicManifest:
     def test_overall_status_blocked(self):
         """Test overall_status 'blocked' when any asset is missing."""
         assets = {
-            "brief": AssetEntry(path="data/briefs/t1.json", status="draft", generated_at="2026-05-14T10:00:00Z"),
-            "script": AssetEntry(path="data/scripts/t1.json", status="missing", generated_at=None),
-            "carousel": AssetEntry(path="data/carousels/t1.json", status="draft", generated_at="2026-05-14T10:02:00Z"),
-            "newsletter": AssetEntry(path="data/newsletters/t1.json", status="draft", generated_at="2026-05-14T10:03:00Z"),
-            "thumbnail": AssetEntry(path="data/thumbnails/t1.json", status="draft", generated_at="2026-05-14T10:04:00Z"),
+            "brief": AssetEntry(
+                path="data/briefs/t1.json",
+                status="draft",
+                generated_at="2026-05-14T10:00:00Z",
+            ),
+            "script": AssetEntry(
+                path="data/scripts/t1.json", status="missing", generated_at=None
+            ),
+            "carousel": AssetEntry(
+                path="data/carousels/t1.json",
+                status="draft",
+                generated_at="2026-05-14T10:02:00Z",
+            ),
+            "newsletter": AssetEntry(
+                path="data/newsletters/t1.json",
+                status="draft",
+                generated_at="2026-05-14T10:03:00Z",
+            ),
+            "thumbnail": AssetEntry(
+                path="data/thumbnails/t1.json",
+                status="draft",
+                generated_at="2026-05-14T10:04:00Z",
+            ),
         }
 
         manifest = TopicManifest(
@@ -76,11 +114,31 @@ class TestTopicManifest:
     def test_overall_status_partial(self):
         """Test overall_status 'partial' when mix of draft and needs_review."""
         assets = {
-            "brief": AssetEntry(path="data/briefs/t1.json", status="draft", generated_at="2026-05-14T10:00:00Z"),
-            "script": AssetEntry(path="data/scripts/t1.json", status="draft", generated_at="2026-05-14T10:01:00Z"),
-            "carousel": AssetEntry(path="data/carousels/t1.json", status="needs_review", generated_at="2026-05-14T10:02:00Z"),
-            "newsletter": AssetEntry(path="data/newsletters/t1.json", status="draft", generated_at="2026-05-14T10:03:00Z"),
-            "thumbnail": AssetEntry(path="data/thumbnails/t1.json", status="draft", generated_at="2026-05-14T10:04:00Z"),
+            "brief": AssetEntry(
+                path="data/briefs/t1.json",
+                status="draft",
+                generated_at="2026-05-14T10:00:00Z",
+            ),
+            "script": AssetEntry(
+                path="data/scripts/t1.json",
+                status="draft",
+                generated_at="2026-05-14T10:01:00Z",
+            ),
+            "carousel": AssetEntry(
+                path="data/carousels/t1.json",
+                status="needs_review",
+                generated_at="2026-05-14T10:02:00Z",
+            ),
+            "newsletter": AssetEntry(
+                path="data/newsletters/t1.json",
+                status="draft",
+                generated_at="2026-05-14T10:03:00Z",
+            ),
+            "thumbnail": AssetEntry(
+                path="data/thumbnails/t1.json",
+                status="draft",
+                generated_at="2026-05-14T10:04:00Z",
+            ),
         }
 
         manifest = TopicManifest(
@@ -100,11 +158,31 @@ class TestTopicManifest:
     def test_blocking_reasons_empty_when_complete(self):
         """Test blocking_reasons is empty when complete."""
         assets = {
-            "brief": AssetEntry(path="data/briefs/t1.json", status="draft", generated_at="2026-05-14T10:00:00Z"),
-            "script": AssetEntry(path="data/scripts/t1.json", status="draft", generated_at="2026-05-14T10:01:00Z"),
-            "carousel": AssetEntry(path="data/carousels/t1.json", status="draft", generated_at="2026-05-14T10:02:00Z"),
-            "newsletter": AssetEntry(path="data/newsletters/t1.json", status="draft", generated_at="2026-05-14T10:03:00Z"),
-            "thumbnail": AssetEntry(path="data/thumbnails/t1.json", status="draft", generated_at="2026-05-14T10:04:00Z"),
+            "brief": AssetEntry(
+                path="data/briefs/t1.json",
+                status="draft",
+                generated_at="2026-05-14T10:00:00Z",
+            ),
+            "script": AssetEntry(
+                path="data/scripts/t1.json",
+                status="draft",
+                generated_at="2026-05-14T10:01:00Z",
+            ),
+            "carousel": AssetEntry(
+                path="data/carousels/t1.json",
+                status="draft",
+                generated_at="2026-05-14T10:02:00Z",
+            ),
+            "newsletter": AssetEntry(
+                path="data/newsletters/t1.json",
+                status="draft",
+                generated_at="2026-05-14T10:03:00Z",
+            ),
+            "thumbnail": AssetEntry(
+                path="data/thumbnails/t1.json",
+                status="draft",
+                generated_at="2026-05-14T10:04:00Z",
+            ),
         }
 
         manifest = TopicManifest(
@@ -123,11 +201,29 @@ class TestTopicManifest:
     def test_blocking_reasons_contains_correct_entries_when_blocked(self):
         """Test blocking_reasons contains correct entries when blocked."""
         assets = {
-            "brief": AssetEntry(path="data/briefs/t1.json", status="needs_review", generated_at="2026-05-14T10:00:00Z"),
-            "script": AssetEntry(path="data/scripts/t1.json", status="missing", generated_at=None),
-            "carousel": AssetEntry(path="data/carousels/t1.json", status="draft", generated_at="2026-05-14T10:02:00Z"),
-            "newsletter": AssetEntry(path="data/newsletters/t1.json", status="draft", generated_at="2026-05-14T10:03:00Z"),
-            "thumbnail": AssetEntry(path="data/thumbnails/t1.json", status="draft", generated_at="2026-05-14T10:04:00Z"),
+            "brief": AssetEntry(
+                path="data/briefs/t1.json",
+                status="needs_review",
+                generated_at="2026-05-14T10:00:00Z",
+            ),
+            "script": AssetEntry(
+                path="data/scripts/t1.json", status="missing", generated_at=None
+            ),
+            "carousel": AssetEntry(
+                path="data/carousels/t1.json",
+                status="draft",
+                generated_at="2026-05-14T10:02:00Z",
+            ),
+            "newsletter": AssetEntry(
+                path="data/newsletters/t1.json",
+                status="draft",
+                generated_at="2026-05-14T10:03:00Z",
+            ),
+            "thumbnail": AssetEntry(
+                path="data/thumbnails/t1.json",
+                status="draft",
+                generated_at="2026-05-14T10:04:00Z",
+            ),
         }
 
         manifest = TopicManifest(
@@ -149,11 +245,31 @@ class TestTopicManifest:
         """Test ready_for_planner is True only when complete."""
         # Complete - True
         assets_complete = {
-            "brief": AssetEntry(path="data/briefs/t1.json", status="draft", generated_at="2026-05-14T10:00:00Z"),
-            "script": AssetEntry(path="data/scripts/t1.json", status="draft", generated_at="2026-05-14T10:01:00Z"),
-            "carousel": AssetEntry(path="data/carousels/t1.json", status="draft", generated_at="2026-05-14T10:02:00Z"),
-            "newsletter": AssetEntry(path="data/newsletters/t1.json", status="draft", generated_at="2026-05-14T10:03:00Z"),
-            "thumbnail": AssetEntry(path="data/thumbnails/t1.json", status="draft", generated_at="2026-05-14T10:04:00Z"),
+            "brief": AssetEntry(
+                path="data/briefs/t1.json",
+                status="draft",
+                generated_at="2026-05-14T10:00:00Z",
+            ),
+            "script": AssetEntry(
+                path="data/scripts/t1.json",
+                status="draft",
+                generated_at="2026-05-14T10:01:00Z",
+            ),
+            "carousel": AssetEntry(
+                path="data/carousels/t1.json",
+                status="draft",
+                generated_at="2026-05-14T10:02:00Z",
+            ),
+            "newsletter": AssetEntry(
+                path="data/newsletters/t1.json",
+                status="draft",
+                generated_at="2026-05-14T10:03:00Z",
+            ),
+            "thumbnail": AssetEntry(
+                path="data/thumbnails/t1.json",
+                status="draft",
+                generated_at="2026-05-14T10:04:00Z",
+            ),
         }
         manifest_complete = TopicManifest(
             topic_id="t1",
@@ -169,11 +285,31 @@ class TestTopicManifest:
 
         # Partial - False
         assets_partial = {
-            "brief": AssetEntry(path="data/briefs/t1.json", status="draft", generated_at="2026-05-14T10:00:00Z"),
-            "script": AssetEntry(path="data/scripts/t1.json", status="draft", generated_at="2026-05-14T10:01:00Z"),
-            "carousel": AssetEntry(path="data/carousels/t1.json", status="needs_review", generated_at="2026-05-14T10:02:00Z"),
-            "newsletter": AssetEntry(path="data/newsletters/t1.json", status="draft", generated_at="2026-05-14T10:03:00Z"),
-            "thumbnail": AssetEntry(path="data/thumbnails/t1.json", status="draft", generated_at="2026-05-14T10:04:00Z"),
+            "brief": AssetEntry(
+                path="data/briefs/t1.json",
+                status="draft",
+                generated_at="2026-05-14T10:00:00Z",
+            ),
+            "script": AssetEntry(
+                path="data/scripts/t1.json",
+                status="draft",
+                generated_at="2026-05-14T10:01:00Z",
+            ),
+            "carousel": AssetEntry(
+                path="data/carousels/t1.json",
+                status="needs_review",
+                generated_at="2026-05-14T10:02:00Z",
+            ),
+            "newsletter": AssetEntry(
+                path="data/newsletters/t1.json",
+                status="draft",
+                generated_at="2026-05-14T10:03:00Z",
+            ),
+            "thumbnail": AssetEntry(
+                path="data/thumbnails/t1.json",
+                status="draft",
+                generated_at="2026-05-14T10:04:00Z",
+            ),
         }
         manifest_partial = TopicManifest(
             topic_id="t1",
@@ -189,11 +325,29 @@ class TestTopicManifest:
 
         # Blocked - False
         assets_blocked = {
-            "brief": AssetEntry(path="data/briefs/t1.json", status="missing", generated_at=None),
-            "script": AssetEntry(path="data/scripts/t1.json", status="draft", generated_at="2026-05-14T10:01:00Z"),
-            "carousel": AssetEntry(path="data/carousels/t1.json", status="draft", generated_at="2026-05-14T10:02:00Z"),
-            "newsletter": AssetEntry(path="data/newsletters/t1.json", status="draft", generated_at="2026-05-14T10:03:00Z"),
-            "thumbnail": AssetEntry(path="data/thumbnails/t1.json", status="draft", generated_at="2026-05-14T10:04:00Z"),
+            "brief": AssetEntry(
+                path="data/briefs/t1.json", status="missing", generated_at=None
+            ),
+            "script": AssetEntry(
+                path="data/scripts/t1.json",
+                status="draft",
+                generated_at="2026-05-14T10:01:00Z",
+            ),
+            "carousel": AssetEntry(
+                path="data/carousels/t1.json",
+                status="draft",
+                generated_at="2026-05-14T10:02:00Z",
+            ),
+            "newsletter": AssetEntry(
+                path="data/newsletters/t1.json",
+                status="draft",
+                generated_at="2026-05-14T10:03:00Z",
+            ),
+            "thumbnail": AssetEntry(
+                path="data/thumbnails/t1.json",
+                status="draft",
+                generated_at="2026-05-14T10:04:00Z",
+            ),
         }
         manifest_blocked = TopicManifest(
             topic_id="t1",
@@ -232,8 +386,8 @@ class TestManifestBuilder:
 
     def test_build_reads_status_from_existing_files(self, tmp_path):
         """Test ManifestBuilder.build() correctly reads status from existing asset JSON files."""
-        from content_creation.storage.local import LocalStorage
         from content_creation.manifest import ManifestBuilder
+        from content_creation.storage.local import LocalStorage
 
         storage = LocalStorage(tmp_path)
 
@@ -284,8 +438,8 @@ class TestManifestBuilder:
 
     def test_build_all_returns_one_manifest_per_brief(self, tmp_path):
         """Test ManifestBuilder.build_all() returns one manifest per brief."""
-        from content_creation.storage.local import LocalStorage
         from content_creation.manifest import ManifestBuilder
+        from content_creation.storage.local import LocalStorage
 
         storage = LocalStorage(tmp_path)
 
@@ -294,7 +448,11 @@ class TestManifestBuilder:
             brief_data = {
                 "topic_id": topic_id,
                 "why_it_matters": f"Topic {topic_id}",
-                "plain_english_summary": ["summary one", "summary two", "summary three"],
+                "plain_english_summary": [
+                    "summary one",
+                    "summary two",
+                    "summary three",
+                ],
                 "student_takeaway": "takeaway",
                 "analogy": "analogy",
                 "limitation": "limitation",
@@ -316,7 +474,9 @@ class TestManifestBuilder:
         assert "test1" in topic_ids
         assert "test2" in topic_ids
 
-    def _write_brief(self, tmp_path, topic_id, recommended_formats=None, status="draft"):
+    def _write_brief(
+        self, tmp_path, topic_id, recommended_formats=None, status="draft"
+    ):
         brief_data = {
             "topic_id": topic_id,
             "why_it_matters": "Test topic",
@@ -390,8 +550,8 @@ class TestManifestBuilder:
 
     def test_build_skips_non_recommended_formats(self, tmp_path):
         """short_video only → carousel and newsletter are skipped, not missing."""
-        from content_creation.storage.local import LocalStorage
         from content_creation.manifest import ManifestBuilder
+        from content_creation.storage.local import LocalStorage
 
         storage = LocalStorage(tmp_path)
         self._write_brief(tmp_path, "test123", recommended_formats=["short_video"])
@@ -409,11 +569,13 @@ class TestManifestBuilder:
 
     def test_skipped_assets_do_not_affect_overall_status(self, tmp_path):
         """brief=approved, script=approved, rest skipped → overall_status complete."""
-        from content_creation.storage.local import LocalStorage
         from content_creation.manifest import ManifestBuilder
+        from content_creation.storage.local import LocalStorage
 
         storage = LocalStorage(tmp_path)
-        self._write_brief(tmp_path, "test123", recommended_formats=["short_video"], status="approved")
+        self._write_brief(
+            tmp_path, "test123", recommended_formats=["short_video"], status="approved"
+        )
         self._write_asset(tmp_path, "script", "test123", status="approved")
         self._write_asset(tmp_path, "thumbnail", "test123", status="approved")
 
@@ -430,11 +592,13 @@ class TestManifestBuilder:
 
     def test_ready_for_planner_when_non_skipped_are_approved(self, tmp_path):
         """ready_for_planner True when all non-skipped assets are approved."""
-        from content_creation.storage.local import LocalStorage
         from content_creation.manifest import ManifestBuilder
+        from content_creation.storage.local import LocalStorage
 
         storage = LocalStorage(tmp_path)
-        self._write_brief(tmp_path, "test123", recommended_formats=["short_video"], status="approved")
+        self._write_brief(
+            tmp_path, "test123", recommended_formats=["short_video"], status="approved"
+        )
         self._write_asset(tmp_path, "script", "test123", status="approved")
         self._write_asset(tmp_path, "thumbnail", "test123", status="approved")
 
@@ -450,8 +614,8 @@ class TestManifestBuilder:
 
     def test_thumbnail_always_required_not_skipped(self, tmp_path):
         """Thumbnail is missing even when not in recommended_formats."""
-        from content_creation.storage.local import LocalStorage
         from content_creation.manifest import ManifestBuilder
+        from content_creation.storage.local import LocalStorage
 
         storage = LocalStorage(tmp_path)
         self._write_brief(tmp_path, "test123", recommended_formats=["short_video"])
@@ -481,20 +645,25 @@ class TestManifestBuilder:
 
         assert len(briefs) == 1
         assert briefs[0].topic_id == "valid_brief"
-        assert any(
-            "bad_brief.json" in record.message for record in caplog.records
-        )
+        assert any("bad_brief.json" in record.message for record in caplog.records)
         assert any(record.levelname == "WARNING" for record in caplog.records)
 
     def test_manifest_blocking_reasons_and_readiness(self, tmp_path):
         """Test manifest blocking reasons and readiness reporting under various asset status combinations."""
-        from content_creation.storage.local import LocalStorage
         from content_creation.manifest import ManifestBuilder
+        from content_creation.storage.local import LocalStorage
 
         storage = LocalStorage(tmp_path)
         builder = ManifestBuilder(storage)
 
-        def run_build(brief_status, script_status, carousel_status, newsletter_status, thumbnail_status, recommended_formats=None):
+        def run_build(
+            brief_status,
+            script_status,
+            carousel_status,
+            newsletter_status,
+            thumbnail_status,
+            recommended_formats=None,
+        ):
             # Clean up directories
             for sub in ["briefs", "scripts", "carousels", "newsletters", "thumbnails"]:
                 dir_path = tmp_path / "data" / sub
@@ -504,14 +673,21 @@ class TestManifestBuilder:
 
             # Write brief if not missing
             if brief_status != "missing":
-                self._write_brief(tmp_path, "t1", recommended_formats=recommended_formats, status=brief_status)
+                self._write_brief(
+                    tmp_path,
+                    "t1",
+                    recommended_formats=recommended_formats,
+                    status=brief_status,
+                )
             # Write other assets if not missing
             if script_status != "missing":
                 self._write_asset(tmp_path, "script", "t1", status=script_status)
             if carousel_status != "missing":
                 self._write_asset(tmp_path, "carousel", "t1", status=carousel_status)
             if newsletter_status != "missing":
-                self._write_asset(tmp_path, "newsletter", "t1", status=newsletter_status)
+                self._write_asset(
+                    tmp_path, "newsletter", "t1", status=newsletter_status
+                )
             if thumbnail_status != "missing":
                 self._write_asset(tmp_path, "thumbnail", "t1", status=thumbnail_status)
 
@@ -531,7 +707,7 @@ class TestManifestBuilder:
             carousel_status="approved",
             newsletter_status="approved",
             thumbnail_status="approved",
-            recommended_formats=["short_video", "carousel", "newsletter"]
+            recommended_formats=["short_video", "carousel", "newsletter"],
         )
         assert manifest.ready_for_planner is True
         assert manifest.blocking_reasons == []
@@ -547,7 +723,7 @@ class TestManifestBuilder:
             carousel_status="missing",
             newsletter_status="missing",
             thumbnail_status="draft",
-            recommended_formats=["short_video"]
+            recommended_formats=["short_video"],
         )
         assert manifest.ready_for_planner is False
         assert "thumbnail: draft" in manifest.blocking_reasons
@@ -560,7 +736,7 @@ class TestManifestBuilder:
             carousel_status="needs_review",
             newsletter_status="approved",
             thumbnail_status="approved",
-            recommended_formats=["short_video", "carousel", "newsletter"]
+            recommended_formats=["short_video", "carousel", "newsletter"],
         )
         assert manifest.ready_for_planner is False
         assert "carousel: needs_review" in manifest.blocking_reasons
@@ -572,7 +748,7 @@ class TestManifestBuilder:
             carousel_status="approved",
             newsletter_status="approved",
             thumbnail_status="approved",
-            recommended_formats=["short_video", "carousel", "newsletter"]
+            recommended_formats=["short_video", "carousel", "newsletter"],
         )
         assert manifest.ready_for_planner is False
         assert "script: reviewed" in manifest.blocking_reasons
@@ -584,7 +760,7 @@ class TestManifestBuilder:
             carousel_status="approved",
             newsletter_status="approved",
             thumbnail_status="approved",
-            recommended_formats=["short_video", "carousel", "newsletter"]
+            recommended_formats=["short_video", "carousel", "newsletter"],
         )
         assert manifest.ready_for_planner is False
         assert "brief: missing" in manifest.blocking_reasons
@@ -596,7 +772,7 @@ class TestManifestBuilder:
             carousel_status="missing",
             newsletter_status="missing",
             thumbnail_status="approved",
-            recommended_formats=["short_video"]
+            recommended_formats=["short_video"],
         )
         assert manifest.ready_for_planner is True
         assert manifest.blocking_reasons == []
@@ -608,8 +784,8 @@ class TestManifestBuilder:
 
     def test_recommended_formats_filters_review_status_leak(self, tmp_path, caplog):
         """Review status ('needs_review') in recommended_formats must be filtered, avoiding format leaks."""
-        from content_creation.storage.local import LocalStorage
         from content_creation.manifest import ManifestBuilder
+        from content_creation.storage.local import LocalStorage
 
         storage = LocalStorage(tmp_path)
         self._write_brief(
@@ -637,13 +813,17 @@ class TestManifestBuilder:
         assert manifest.ready_for_planner is True
 
         # Defensive filter logs a WARNING when filtering a leaked review status
-        assert any("Filtered review status 'needs_review'" in r.message for r in caplog.records)
+        assert any(
+            "Filtered review status 'needs_review'" in r.message for r in caplog.records
+        )
         assert not any("Unknown format" in r.message for r in caplog.records)
 
-    def test_recommended_formats_with_only_review_status_defaults_cleanly(self, tmp_path, caplog):
+    def test_recommended_formats_with_only_review_status_defaults_cleanly(
+        self, tmp_path, caplog
+    ):
         """Brief with only review status placeholder cleanly defaults to short_video without warning."""
-        from content_creation.storage.local import LocalStorage
         from content_creation.manifest import ManifestBuilder
+        from content_creation.storage.local import LocalStorage
 
         storage = LocalStorage(tmp_path)
         self._write_brief(
@@ -663,13 +843,17 @@ class TestManifestBuilder:
 
         assert manifest.assets["script"].status == "missing"
         assert manifest.assets["carousel"].status == "skipped"
-        assert any("Filtered review status 'needs_review'" in r.message for r in caplog.records)
+        assert any(
+            "Filtered review status 'needs_review'" in r.message for r in caplog.records
+        )
         assert not any("Unknown format" in r.message for r in caplog.records)
 
-    def test_recommended_formats_genuine_unknown_format_logs_warning(self, tmp_path, caplog):
+    def test_recommended_formats_genuine_unknown_format_logs_warning(
+        self, tmp_path, caplog
+    ):
         """Genuine unknown formats still log a warning and default to short_video."""
-        from content_creation.storage.local import LocalStorage
         from content_creation.manifest import ManifestBuilder
+        from content_creation.storage.local import LocalStorage
 
         storage = LocalStorage(tmp_path)
         self._write_brief(
@@ -690,17 +874,22 @@ class TestManifestBuilder:
         assert manifest.assets["script"].status == "missing"
         assert any("Unknown format 'podcast'" in r.message for r in caplog.records)
 
-    @pytest.mark.parametrize("status_val", [
-        "draft",
-        "needs_review",
-        "reviewed",
-        "approved",
-        "rejected",
-    ])
-    def test_recommended_formats_matrix_all_review_statuses_filtered(self, tmp_path, caplog, status_val):
+    @pytest.mark.parametrize(
+        "status_val",
+        [
+            "draft",
+            "needs_review",
+            "reviewed",
+            "approved",
+            "rejected",
+        ],
+    )
+    def test_recommended_formats_matrix_all_review_statuses_filtered(
+        self, tmp_path, caplog, status_val
+    ):
         """Covers ERR-005: all 5 ReviewStatus enum values in recommended_formats are filtered and cleanly fallback."""
-        from content_creation.storage.local import LocalStorage
         from content_creation.manifest import ManifestBuilder
+        from content_creation.storage.local import LocalStorage
 
         storage = LocalStorage(tmp_path)
         self._write_brief(
@@ -723,20 +912,30 @@ class TestManifestBuilder:
         assert manifest.assets["carousel"].status == "skipped"
         assert manifest.assets["newsletter"].status == "skipped"
         # Must log a warning about filtered review status but not an unknown format warning
-        assert any(f"Filtered review status '{status_val}'" in r.message for r in caplog.records)
-        assert not any(f"Unknown format '{status_val}'" in r.message for r in caplog.records)
+        assert any(
+            f"Filtered review status '{status_val}'" in r.message
+            for r in caplog.records
+        )
+        assert not any(
+            f"Unknown format '{status_val}'" in r.message for r in caplog.records
+        )
 
-    @pytest.mark.parametrize("status_val", [
-        "draft",
-        "needs_review",
-        "reviewed",
-        "approved",
-        "rejected",
-    ])
-    def test_recommended_formats_matrix_review_status_mixed_with_carousel(self, tmp_path, caplog, status_val):
+    @pytest.mark.parametrize(
+        "status_val",
+        [
+            "draft",
+            "needs_review",
+            "reviewed",
+            "approved",
+            "rejected",
+        ],
+    )
+    def test_recommended_formats_matrix_review_status_mixed_with_carousel(
+        self, tmp_path, caplog, status_val
+    ):
         """Covers ERR-005: each ReviewStatus value mixed with carousel only maps carousel without video format leak."""
-        from content_creation.storage.local import LocalStorage
         from content_creation.manifest import ManifestBuilder
+        from content_creation.storage.local import LocalStorage
 
         storage = LocalStorage(tmp_path)
         self._write_brief(
@@ -745,8 +944,12 @@ class TestManifestBuilder:
             recommended_formats=["carousel", status_val],
             status="approved",
         )
-        self._write_asset(tmp_path, "carousel", f"topic_mixed_{status_val}", status="approved")
-        self._write_asset(tmp_path, "thumbnail", f"topic_mixed_{status_val}", status="approved")
+        self._write_asset(
+            tmp_path, "carousel", f"topic_mixed_{status_val}", status="approved"
+        )
+        self._write_asset(
+            tmp_path, "thumbnail", f"topic_mixed_{status_val}", status="approved"
+        )
 
         builder = ManifestBuilder(storage)
         with caplog.at_level(logging.WARNING):
@@ -760,19 +963,30 @@ class TestManifestBuilder:
         assert manifest.assets["carousel"].status == "approved"
         assert manifest.assets["newsletter"].status == "skipped"
         assert manifest.overall_status == "complete"
-        assert any(f"Filtered review status '{status_val}'" in r.message for r in caplog.records)
+        assert any(
+            f"Filtered review status '{status_val}'" in r.message
+            for r in caplog.records
+        )
         assert not any("Unknown format" in r.message for r in caplog.records)
 
-    def test_recommended_formats_whitespace_and_case_insensitive_filtering(self, tmp_path, caplog):
+    def test_recommended_formats_whitespace_and_case_insensitive_filtering(
+        self, tmp_path, caplog
+    ):
         """Covers ERR-005: review status filtering handles leading/trailing whitespace and mixed case."""
-        from content_creation.storage.local import LocalStorage
         from content_creation.manifest import ManifestBuilder
+        from content_creation.storage.local import LocalStorage
 
         storage = LocalStorage(tmp_path)
         self._write_brief(
             tmp_path,
             "topic_ws",
-            recommended_formats=["  NEEDS_REVIEW \n", "\tDraft\t", "ReVieWed", "  APPROVED  ", "ReJeCtEd "],
+            recommended_formats=[
+                "  NEEDS_REVIEW \n",
+                "\tDraft\t",
+                "ReVieWed",
+                "  APPROVED  ",
+                "ReJeCtEd ",
+            ],
             status="approved",
         )
 
@@ -792,8 +1006,8 @@ class TestManifestBuilder:
 
     def test_recommended_formats_uppercase_valid_formats(self, tmp_path):
         """Covers ERR-005: case-insensitive mapping for valid formats like SHORT_VIDEO and Carousel."""
-        from content_creation.storage.local import LocalStorage
         from content_creation.manifest import ManifestBuilder
+        from content_creation.storage.local import LocalStorage
 
         storage = LocalStorage(tmp_path)
         self._write_brief(
@@ -816,8 +1030,8 @@ class TestManifestBuilder:
 
     def test_recommended_formats_freetext_mapping(self, tmp_path, caplog):
         """Covers ERR-005: freetext formats like 'video', 'case study', 'email' are mapped correctly."""
-        from content_creation.storage.local import LocalStorage
         from content_creation.manifest import ManifestBuilder
+        from content_creation.storage.local import LocalStorage
 
         storage = LocalStorage(tmp_path)
         self._write_brief(
@@ -838,18 +1052,31 @@ class TestManifestBuilder:
         assert manifest.assets["script"].status == "missing"
         assert manifest.assets["carousel"].status == "missing"
         assert manifest.assets["newsletter"].status == "missing"
-        assert any("Mapped format 'video' → 'short_video'" in r.message for r in caplog.records)
+        assert any(
+            "Mapped format 'video' → 'short_video'" in r.message for r in caplog.records
+        )
 
     def test_recommended_formats_non_string_elements_resilience(self, tmp_path, caplog):
         """Covers ERR-005: non-string elements and empty strings in recommended_formats are safely ignored."""
-        from content_creation.storage.local import LocalStorage
         from content_creation.manifest import ManifestBuilder
+        from content_creation.storage.local import LocalStorage
 
         storage = LocalStorage(tmp_path)
         self._write_brief(
             tmp_path,
             "topic_non_str",
-            recommended_formats=[None, 123, 45.6, True, {}, [], "", "   ", "carousel", "needs_review"],
+            recommended_formats=[
+                None,
+                123,
+                45.6,
+                True,
+                {},
+                [],
+                "",
+                "   ",
+                "carousel",
+                "needs_review",
+            ],
             status="approved",
         )
 
@@ -864,13 +1091,15 @@ class TestManifestBuilder:
         assert manifest.assets["script"].status == "skipped"
         assert manifest.assets["carousel"].status == "missing"
         assert manifest.assets["newsletter"].status == "skipped"
-        assert any("Filtered review status 'needs_review'" in r.message for r in caplog.records)
+        assert any(
+            "Filtered review status 'needs_review'" in r.message for r in caplog.records
+        )
         assert not any("Unknown format" in r.message for r in caplog.records)
 
     def test_recommended_formats_single_string_instead_of_list(self, tmp_path):
         """Covers ERR-005: single string recommended_formats is normalized to list without error."""
-        from content_creation.storage.local import LocalStorage
         from content_creation.manifest import ManifestBuilder
+        from content_creation.storage.local import LocalStorage
 
         storage = LocalStorage(tmp_path)
         self._write_brief(
@@ -892,8 +1121,8 @@ class TestManifestBuilder:
 
     def test_recommended_formats_empty_list_defaults_cleanly(self, tmp_path, caplog):
         """Covers ERR-005: empty recommended_formats list defaults cleanly to short_video without warnings."""
-        from content_creation.storage.local import LocalStorage
         from content_creation.manifest import ManifestBuilder
+        from content_creation.storage.local import LocalStorage
 
         storage = LocalStorage(tmp_path)
         self._write_brief(
@@ -915,16 +1144,21 @@ class TestManifestBuilder:
         assert manifest.assets["carousel"].status == "skipped"
         assert len(caplog.records) == 0
 
-    @pytest.mark.parametrize("unknown_fmt", [
-        "podcast",
-        "webinar",
-        "interactive_quiz",
-        "whitepaper",
-    ])
-    def test_recommended_formats_authentic_unknown_formats_matrix(self, tmp_path, caplog, unknown_fmt):
+    @pytest.mark.parametrize(
+        "unknown_fmt",
+        [
+            "podcast",
+            "webinar",
+            "interactive_quiz",
+            "whitepaper",
+        ],
+    )
+    def test_recommended_formats_authentic_unknown_formats_matrix(
+        self, tmp_path, caplog, unknown_fmt
+    ):
         """Covers ERR-005: authentic unknown formats continue to log warning and default to short_video."""
-        from content_creation.storage.local import LocalStorage
         from content_creation.manifest import ManifestBuilder
+        from content_creation.storage.local import LocalStorage
 
         storage = LocalStorage(tmp_path)
         self._write_brief(
@@ -944,12 +1178,16 @@ class TestManifestBuilder:
 
         assert manifest.assets["script"].status == "missing"
         assert manifest.assets["carousel"].status == "skipped"
-        assert any(f"Unknown format '{unknown_fmt}'" in r.message for r in caplog.records)
+        assert any(
+            f"Unknown format '{unknown_fmt}'" in r.message for r in caplog.records
+        )
 
-    def test_manifest_builder_load_json_handles_zero_byte_and_corrupt_files(self, tmp_path, caplog):
+    def test_manifest_builder_load_json_handles_zero_byte_and_corrupt_files(
+        self, tmp_path, caplog
+    ):
         """Covers ERR-006: ManifestBuilder._load_json safely catches JSONDecodeError and returns empty dict."""
-        from content_creation.storage.local import LocalStorage
         from content_creation.manifest import ManifestBuilder
+        from content_creation.storage.local import LocalStorage
 
         storage = LocalStorage(tmp_path)
         builder = ManifestBuilder(storage)
@@ -971,24 +1209,34 @@ class TestManifestBuilder:
             assert builder._load_json(nonexistent_file) == {}
             assert builder._load_json(non_dict_file) == {}
 
-        assert any("Failed to load or parse JSON from" in r.message for r in caplog.records)
+        assert any(
+            "Failed to load or parse JSON from" in r.message for r in caplog.records
+        )
 
-    def test_manifest_builder_build_all_handles_zero_byte_and_corrupt_briefs(self, tmp_path):
+    def test_manifest_builder_build_all_handles_zero_byte_and_corrupt_briefs(
+        self, tmp_path
+    ):
         """Covers ERR-006: build_all continues processing when encountering 0-byte or corrupted briefs."""
-        from content_creation.storage.local import LocalStorage
         from content_creation.manifest import ManifestBuilder
+        from content_creation.storage.local import LocalStorage
 
         storage = LocalStorage(tmp_path)
         (tmp_path / "data" / "briefs").mkdir(parents=True, exist_ok=True)
 
         # 1 valid brief
-        self._write_brief(tmp_path, "valid_topic_1", recommended_formats=["short_video"])
+        self._write_brief(
+            tmp_path, "valid_topic_1", recommended_formats=["short_video"]
+        )
 
         # 1 0-byte brief
-        (tmp_path / "data" / "briefs" / "empty_brief.json").write_text("", encoding="utf-8")
+        (tmp_path / "data" / "briefs" / "empty_brief.json").write_text(
+            "", encoding="utf-8"
+        )
 
         # 1 corrupt JSON brief
-        (tmp_path / "data" / "briefs" / "corrupt_brief.json").write_text("{broken", encoding="utf-8")
+        (tmp_path / "data" / "briefs" / "corrupt_brief.json").write_text(
+            "{broken", encoding="utf-8"
+        )
 
         builder = ManifestBuilder(storage)
         manifests = builder.build_all()
@@ -996,10 +1244,12 @@ class TestManifestBuilder:
         assert len(manifests) == 1
         assert manifests[0].topic_id == "valid_topic_1"
 
-    def test_manifest_builder_build_all_empty_storage_or_failure(self, tmp_path, caplog):
+    def test_manifest_builder_build_all_empty_storage_or_failure(
+        self, tmp_path, caplog
+    ):
         """Covers ERR-006: build_all handles empty storage and recovers gracefully from individual build failures."""
-        from content_creation.storage.local import LocalStorage
         from content_creation.manifest import ManifestBuilder
+        from content_creation.storage.local import LocalStorage
 
         storage = LocalStorage(tmp_path)
         builder = ManifestBuilder(storage)
@@ -1015,19 +1265,33 @@ class TestManifestBuilder:
         self._write_brief(tmp_path, "topic_fail_1", recommended_formats=["short_video"])
         self._write_brief(tmp_path, "topic_ok_2", recommended_formats=["short_video"])
 
-        with patch.object(builder, "build", side_effect=[RuntimeError("Build crashed"), MagicMock()]):
+        def _build_side_effect(*args, **kwargs):
+            if kwargs.get("topic_id") == "topic_fail_1":
+                raise RuntimeError("Build crashed")
+            return MagicMock()
+
+        with patch.object(builder, "build", side_effect=_build_side_effect):
             with caplog.at_level(logging.WARNING):
                 manifests = builder.build_all()
                 assert len(manifests) == 1
-                assert any("Skipping manifest for topic_fail_1" in r.message for r in caplog.records)
+                assert any(
+                    "Skipping manifest for topic_fail_1" in r.message
+                    for r in caplog.records
+                )
 
         # 3. Storage exception in list_briefs handled gracefully
         caplog.clear()
-        with patch.object(storage, "list_briefs", side_effect=OSError("Storage IO error")):
+        with patch.object(
+            storage, "list_briefs", side_effect=OSError("Storage IO error")
+        ):
             with caplog.at_level(logging.WARNING):
                 manifests = builder.build_all()
                 assert manifests == []
-                assert any("manifest build_all() returning empty list: Storage IO error" in r.message for r in caplog.records)
+                assert any(
+                    "manifest build_all() returning empty list: Storage IO error"
+                    in r.message
+                    for r in caplog.records
+                )
 
 
 class TestStoryboardFaultInjectionAndUpstreamProbes:
@@ -1046,20 +1310,31 @@ class TestStoryboardFaultInjectionAndUpstreamProbes:
 
         # Truncated storyboard
         corrupt_sb = tmp_path / "data" / "storyboards" / "corrupt_topic.json"
-        corrupt_sb.write_text('{"topic_id": "corrupt_topic", "scenes":', encoding="utf-8")
+        corrupt_sb.write_text(
+            '{"topic_id": "corrupt_topic", "scenes":', encoding="utf-8"
+        )
 
         with caplog.at_level(logging.ERROR):
             assert storage.get_storyboard("empty_topic") is None
             assert storage.get_storyboard("corrupt_topic") is None
             assert storage.get_storyboard("nonexistent_topic") is None
 
-        assert any("Failed to load Storyboard empty_topic" in r.message for r in caplog.records)
-        assert any("Failed to load Storyboard corrupt_topic" in r.message for r in caplog.records)
+        assert any(
+            "Failed to load Storyboard empty_topic" in r.message for r in caplog.records
+        )
+        assert any(
+            "Failed to load Storyboard corrupt_topic" in r.message
+            for r in caplog.records
+        )
 
-    def test_asset_generation_skips_when_storyboard_is_zero_byte(self, tmp_path, caplog):
+    def test_asset_generation_skips_when_storyboard_is_zero_byte(
+        self, tmp_path, caplog
+    ):
         """Covers ERR-006: AssetGenerationService triggers Storyboard Presence Gate when storyboard is 0 bytes."""
+        from content_creation.application.asset_generation_service import (
+            AssetGenerationService,
+        )
         from content_creation.application.context import ApplicationContext
-        from content_creation.application.asset_generation_service import AssetGenerationService
 
         ctx = ApplicationContext.create(tmp_path)
         brief_data = {
@@ -1088,9 +1363,15 @@ class TestStoryboardFaultInjectionAndUpstreamProbes:
         # Storyboard presence gate skips topic_zb cleanly
         assert result.skipped_count >= 1
         assert result.failed_count == 0
-        assert any("Skipping asset generation for topic_zb because storyboard artifact is missing" in r.message for r in caplog.records)
+        assert any(
+            "Skipping asset generation for topic_zb because storyboard artifact is missing"
+            in r.message
+            for r in caplog.records
+        )
 
-    def test_upstream_brief_generator_fallback_does_not_leak_review_status(self, tmp_path):
+    def test_upstream_brief_generator_fallback_does_not_leak_review_status(
+        self, tmp_path
+    ):
         """Covers ERR-005: upstream brief generator fallback must not populate recommended_formats with ReviewStatus enum values."""
         from content_creation.generation.brief import generate_brief
         from content_creation.models.topic import ScoredTopicItem
@@ -1106,13 +1387,18 @@ class TestStoryboardFaultInjectionAndUpstreamProbes:
             url="https://example.com/item",
             source="arxiv",
             published_at="2026-11-20T00:00:00Z",
-            raw_text="Machine learning research paper summary with sufficient text length for brief generation threshold " * 5,
+            raw_text="Machine learning research paper summary with sufficient text length for brief generation threshold "
+            * 5,
             priority_score=85.0,
         )
 
-        with patch("content_creation.generation.brief.InferenceManager") as mock_inference_class:
+        with patch(
+            "content_creation.generation.brief.InferenceManager"
+        ) as mock_inference_class:
             mock_manager = MagicMock()
-            mock_manager.generate.return_value = MagicMock(success=False, error="Quota exhausted 429")
+            mock_manager.generate.return_value = MagicMock(
+                success=False, error="Quota exhausted 429"
+            )
             mock_inference_class.return_value = mock_manager
 
             brief = generate_brief(item, prompt_file)
@@ -1120,4 +1406,7 @@ class TestStoryboardFaultInjectionAndUpstreamProbes:
             # Upstream defect in frozen src/content_creation/generation/brief.py:71 sets
             # recommended_formats=["needs_review"]. This assertion fails as expected, producing an XFAIL.
             assert "needs_review" not in brief.recommended_formats
-            assert all(fmt in {"short_video", "carousel", "newsletter"} for fmt in brief.recommended_formats)
+            assert all(
+                fmt in {"short_video", "carousel", "newsletter"}
+                for fmt in brief.recommended_formats
+            )
