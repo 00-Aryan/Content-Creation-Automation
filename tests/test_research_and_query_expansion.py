@@ -2,7 +2,10 @@
 
 import pytest
 
-from content_creation.contracts.evidence import EvidenceBundleContract, EvidenceItemContract
+from content_creation.contracts.evidence import (
+    EvidenceBundleContract,
+    EvidenceItemContract,
+)
 from content_creation.contracts.topic import TopicItemContract
 from content_creation.research.arxiv_client import ArXivClient, ArXivMetadata
 from content_creation.research.extractor import ArticleExtractor, ExtractedArticle
@@ -37,7 +40,9 @@ def test_article_extractor_html_fallback():
     </html>
     """
     extractor = ArticleExtractor()
-    extracted = extractor.extract_from_html(html_content, url="https://example.com/transformer")
+    extracted = extractor.extract_from_html(
+        html_content, url="https://example.com/transformer"
+    )
 
     assert extracted is not None
     assert extracted.title == "Test Article Title"
@@ -61,7 +66,9 @@ def test_arxiv_client_id_extraction_and_atom_xml_parsing():
 
     # ID extraction
     assert client.extract_arxiv_id("https://arxiv.org/abs/2405.12345") == "2405.12345"
-    assert client.extract_arxiv_id("https://arxiv.org/pdf/2405.12345.pdf") == "2405.12345"
+    assert (
+        client.extract_arxiv_id("https://arxiv.org/pdf/2405.12345.pdf") == "2405.12345"
+    )
     assert client.extract_arxiv_id("arXiv:2405.12345v2") == "2405.12345v2"
     assert client.extract_arxiv_id("Unrelated string without id") is None
 
@@ -113,7 +120,10 @@ def test_query_expander_generates_four_educational_angles():
     assert "original paper" in queries["primary_source"]
     assert "github" in queries["code_implementation"]
     assert "limitations" in queries["limitations_counterarguments"]
-    assert "tutorial" in queries["practical_educational"] or "architecture" in queries["practical_educational"]
+    assert (
+        "tutorial" in queries["practical_educational"]
+        or "architecture" in queries["practical_educational"]
+    )
 
 
 def test_search_adapters_offline_and_mock():

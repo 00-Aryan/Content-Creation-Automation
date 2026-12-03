@@ -8,14 +8,21 @@ import ast
 import os
 import sys
 from pathlib import Path
-from typing import Dict, List, Set, Tuple
+from typing import Dict, List, Set, Tuple, TypedDict
 
 # Base repository root
 REPO_ROOT = Path(__file__).resolve().parent.parent
 SRC_ROOT = REPO_ROOT / "src" / "content_creation"
 
 # Governance Lane Definitions: folder -> set of forbidden import prefixes
-LANE_RULES: Dict[str, Dict[str, Set[str]]] = {
+
+
+class LaneRule(TypedDict):
+    paths: List[str]
+    forbidden_prefixes: Set[str]
+
+
+LANE_RULES: Dict[str, LaneRule] = {
     "Lane 0: Shared Contracts": {
         "paths": ["contracts"],
         "forbidden_prefixes": {
@@ -103,7 +110,9 @@ def check_boundaries() -> List[str]:
                 file_imports = get_imports(py_file)
                 for lineno, imported_mod in file_imports:
                     for forbidden_prefix in forbidden:
-                        if imported_mod == forbidden_prefix or imported_mod.startswith(forbidden_prefix + "."):
+                        if imported_mod == forbidden_prefix or imported_mod.startswith(
+                            forbidden_prefix + "."
+                        ):
                             rel_path = py_file.relative_to(REPO_ROOT)
                             violations.append(
                                 f"[{lane_name}] Boundary violation in {rel_path}:{lineno} -> "

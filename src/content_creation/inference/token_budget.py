@@ -4,10 +4,10 @@ Maintains an append-only token ledger in data/content_factory.db and enforces
 hard caps on tokens, USD cost, and stage calls before quota is drained.
 """
 
-from datetime import datetime, timezone
 import logging
-from pathlib import Path
 import sqlite3
+from datetime import datetime, timezone
+from pathlib import Path
 from typing import Any, Dict, Optional, Union
 
 from content_creation.storage.sqlite_db import create_connection, get_db_path
@@ -33,13 +33,20 @@ def create_token_ledger_schema(conn: sqlite3.Connection) -> None:
                 created_at TEXT NOT NULL
             );
         """)
-        conn.execute("CREATE INDEX IF NOT EXISTS idx_token_ledger_run_id ON token_ledger(run_id);")
-        conn.execute("CREATE INDEX IF NOT EXISTS idx_token_ledger_topic_id ON token_ledger(topic_id);")
-        conn.execute("CREATE INDEX IF NOT EXISTS idx_token_ledger_stage ON token_ledger(stage);")
+        conn.execute(
+            "CREATE INDEX IF NOT EXISTS idx_token_ledger_run_id ON token_ledger(run_id);"
+        )
+        conn.execute(
+            "CREATE INDEX IF NOT EXISTS idx_token_ledger_topic_id ON token_ledger(topic_id);"
+        )
+        conn.execute(
+            "CREATE INDEX IF NOT EXISTS idx_token_ledger_stage ON token_ledger(stage);"
+        )
 
 
 class TokenBudgetExceededError(Exception):
     """Raised when token, cost, or stage call limits are breached."""
+
     pass
 
 
@@ -213,7 +220,13 @@ class TokenBudgetGuard:
             )
             row = cursor.fetchone()
             if not row:
-                return {"prompt_tokens": 0, "completion_tokens": 0, "total_tokens": 0, "cost_usd": 0.0, "calls": 0}
+                return {
+                    "prompt_tokens": 0,
+                    "completion_tokens": 0,
+                    "total_tokens": 0,
+                    "cost_usd": 0.0,
+                    "calls": 0,
+                }
             prompt = int(row[0])
             comp = int(row[1])
             return {
@@ -244,7 +257,13 @@ class TokenBudgetGuard:
             )
             row = cursor.fetchone()
             if not row:
-                return {"prompt_tokens": 0, "completion_tokens": 0, "total_tokens": 0, "cost_usd": 0.0, "calls": 0}
+                return {
+                    "prompt_tokens": 0,
+                    "completion_tokens": 0,
+                    "total_tokens": 0,
+                    "cost_usd": 0.0,
+                    "calls": 0,
+                }
             prompt = int(row[0])
             comp = int(row[1])
             return {

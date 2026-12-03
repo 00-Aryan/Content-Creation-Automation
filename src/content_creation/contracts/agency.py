@@ -2,6 +2,7 @@
 
 import math
 from typing import Any, Literal, Optional
+
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 GamingSubmode = Literal["patch_notes", "meta_shift", "clutch_breakdown"]
@@ -22,19 +23,35 @@ class GamingInputsContract(BaseModel):
 
     model_config = ConfigDict(frozen=True, extra="forbid")
 
-    game_title: str = Field(..., min_length=2, max_length=60, description="Title of the game")
+    game_title: str = Field(
+        ..., min_length=2, max_length=60, description="Title of the game"
+    )
     submode: GamingSubmode = Field(..., description="Active gaming submode")
-    patch_version: Optional[str] = Field(default=None, max_length=30, description="Patch version identifier")
-    source_material: str = Field(..., min_length=20, description="Raw patch notes, stat table, or clip play-by-play")
-    clip_source_timestamp: Optional[str] = Field(default=None, description="VOD/clip timestamp window, e.g. '01:14-01:32'")
-    target_rank_tier: RankTier = Field(default="ranked_climber", description="Target audience rank tier")
-    hot_take_angle: Optional[str] = Field(default=None, max_length=160, description="Contrarian hook or hot take angle")
+    patch_version: Optional[str] = Field(
+        default=None, max_length=30, description="Patch version identifier"
+    )
+    source_material: str = Field(
+        ...,
+        min_length=20,
+        description="Raw patch notes, stat table, or clip play-by-play",
+    )
+    clip_source_timestamp: Optional[str] = Field(
+        default=None, description="VOD/clip timestamp window, e.g. '01:14-01:32'"
+    )
+    target_rank_tier: RankTier = Field(
+        default="ranked_climber", description="Target audience rank tier"
+    )
+    hot_take_angle: Optional[str] = Field(
+        default=None, max_length=160, description="Contrarian hook or hot take angle"
+    )
 
     @model_validator(mode="after")
     def validate_submode_requirements(self) -> "GamingInputsContract":
         if self.submode == "clutch_breakdown":
             if not self.clip_source_timestamp or not self.clip_source_timestamp.strip():
-                raise ValueError("clip_source_timestamp is required for 'clutch_breakdown' submode")
+                raise ValueError(
+                    "clip_source_timestamp is required for 'clutch_breakdown' submode"
+                )
         if self.submode == "patch_notes":
             if not self.patch_version or not self.patch_version.strip():
                 raise ValueError("patch_version is required for 'patch_notes' submode")
@@ -125,14 +142,30 @@ class DomainPluginContract(BaseModel):
 
     model_config = ConfigDict(frozen=True, extra="forbid")
 
-    plugin_id: str = Field(..., min_length=1, description="Non-empty slug, e.g. 'ai_engineering'")
-    domain_name: str = Field(..., min_length=1, description="Display name of the domain")
-    target_personas: tuple[str, ...] = Field(..., min_length=1, description="Target personas (min 1)")
-    audience_pain_points: tuple[str, ...] = Field(..., min_length=1, description="Audience pain points (min 1)")
-    content_formats: tuple[str, ...] = Field(..., min_length=1, description="Supported content formats (min 1)")
-    default_weights: EvaluationWeightsContract = Field(default_factory=EvaluationWeightsContract)
-    approval_threshold: float = Field(default=7.5, ge=1.0, le=10.0, description="Score threshold for approval")
-    banned_patterns: tuple[str, ...] = Field(default_factory=tuple, description="Domain-specific slop phrases/tropes")
+    plugin_id: str = Field(
+        ..., min_length=1, description="Non-empty slug, e.g. 'ai_engineering'"
+    )
+    domain_name: str = Field(
+        ..., min_length=1, description="Display name of the domain"
+    )
+    target_personas: tuple[str, ...] = Field(
+        ..., min_length=1, description="Target personas (min 1)"
+    )
+    audience_pain_points: tuple[str, ...] = Field(
+        ..., min_length=1, description="Audience pain points (min 1)"
+    )
+    content_formats: tuple[str, ...] = Field(
+        ..., min_length=1, description="Supported content formats (min 1)"
+    )
+    default_weights: EvaluationWeightsContract = Field(
+        default_factory=EvaluationWeightsContract
+    )
+    approval_threshold: float = Field(
+        default=7.5, ge=1.0, le=10.0, description="Score threshold for approval"
+    )
+    banned_patterns: tuple[str, ...] = Field(
+        default_factory=tuple, description="Domain-specific slop phrases/tropes"
+    )
     role_overlays: RoleOverlayContract = Field(default_factory=RoleOverlayContract)
 
     @model_validator(mode="after")
@@ -160,7 +193,9 @@ class SectionRevisionContract(BaseModel):
 
     section: SectionType
     issue: str = Field(..., min_length=1, description="Specific failure diagnosis")
-    concrete_fix: str = Field(..., min_length=1, description="Actionable rewrite directive for the Writer")
+    concrete_fix: str = Field(
+        ..., min_length=1, description="Actionable rewrite directive for the Writer"
+    )
 
     @model_validator(mode="after")
     def validate_section(self) -> "SectionRevisionContract":
@@ -180,21 +215,58 @@ class StrategistCritiqueContract(BaseModel):
     info_density_score: float = Field(..., ge=0.0, le=10.0)
     value_delta_score: float = Field(..., ge=0.0, le=10.0)
     technical_precision_score: float = Field(..., ge=0.0, le=10.0)
-    applied_weights: EvaluationWeightsContract = Field(default_factory=EvaluationWeightsContract)
+    applied_weights: EvaluationWeightsContract = Field(
+        default_factory=EvaluationWeightsContract
+    )
     approval_threshold: float = Field(default=7.5, ge=1.0, le=10.0)
     weighted_score: float = Field(..., ge=0.0, le=10.0)
     approved: bool
-    sentiment_summary: str = Field(default="", description="Concise qualitative audit of viewer psychology")
+    sentiment_summary: str = Field(
+        default="", description="Concise qualitative audit of viewer psychology"
+    )
     failing_sections: tuple[SectionRevisionContract, ...] = Field(default_factory=tuple)
-    revision_instructions: str = Field(default="", description="Top-level instruction for the next Writer pass")
-    penalty_total: float = Field(default=0.0, ge=0.0, description="Sum of deterministic deductions (cliche + pacing + ungrounded)")
-    penalty_breakdown: dict[str, float] = Field(default_factory=dict, description="Itemized penalty deductions")
-    effective_score: float = Field(default=0.0, ge=0.0, le=10.0, description="Deduction-adjusted score: max(0.0, min(10.0, weighted_score - penalty_total))")
-    total_loss: float = Field(default=0.0, ge=0.0, le=10.0, description="Total deterministic loss: 10.0 - effective_score")
-    publish_confidence: float = Field(default=0.5, ge=0.0, le=1.0, description="Deterministic sigmoid publish confidence: 1 / (1 + exp(-k * (effective_score - threshold)))")
-    numeric_delta_verified: bool = Field(default=True, description="Whether numeric deltas match source_material")
-    unverified_numbers: tuple[str, ...] = Field(default_factory=tuple, description="Numbers/stats flagged as unverified in source")
-    clip_cue_coverage: float = Field(default=1.0, ge=0.0, le=1.0, description="Proportion of visual beats with concrete clip/source references")
+    revision_instructions: str = Field(
+        default="", description="Top-level instruction for the next Writer pass"
+    )
+    penalty_total: float = Field(
+        default=0.0,
+        ge=0.0,
+        description="Sum of deterministic deductions (cliche + pacing + ungrounded)",
+    )
+    penalty_breakdown: dict[str, float] = Field(
+        default_factory=dict, description="Itemized penalty deductions"
+    )
+    effective_score: float = Field(
+        default=0.0,
+        ge=0.0,
+        le=10.0,
+        description="Deduction-adjusted score: max(0.0, min(10.0, weighted_score - penalty_total))",
+    )
+    total_loss: float = Field(
+        default=0.0,
+        ge=0.0,
+        le=10.0,
+        description="Total deterministic loss: 10.0 - effective_score",
+    )
+    publish_confidence: float = Field(
+        default=0.5,
+        ge=0.0,
+        le=1.0,
+        description="Deterministic sigmoid publish confidence: 1 / (1 + exp(-k * (effective_score - threshold)))",
+    )
+    numeric_delta_verified: bool = Field(
+        default=True, description="Whether numeric deltas match source_material"
+    )
+    unverified_numbers: tuple[str, ...] = Field(
+        default_factory=tuple,
+        description="Numbers/stats flagged as unverified in source",
+    )
+    clip_cue_coverage: float = Field(
+        default=1.0,
+        ge=0.0,
+        le=1.0,
+        description="Proportion of visual beats with concrete clip/source references",
+    )
 
     @model_validator(mode="before")
     @classmethod
@@ -205,7 +277,9 @@ class StrategistCritiqueContract(BaseModel):
             # If penalty_total is not provided or 0, check penalty_breakdown
             breakdown = data.get("penalty_breakdown")
             if not data.get("penalty_total") and isinstance(breakdown, dict):
-                data["penalty_total"] = round(sum(float(v) for v in breakdown.values()), 4)
+                data["penalty_total"] = round(
+                    sum(float(v) for v in breakdown.values()), 4
+                )
             elif "penalty_total" not in data or data["penalty_total"] is None:
                 data["penalty_total"] = 0.0
 
@@ -214,7 +288,9 @@ class StrategistCritiqueContract(BaseModel):
 
             if "effective_score" not in data or data["effective_score"] is None:
                 if weighted_score is not None:
-                    data["effective_score"] = round(max(0.0, min(10.0, float(weighted_score) - penalty_total)), 4)
+                    data["effective_score"] = round(
+                        max(0.0, min(10.0, float(weighted_score) - penalty_total)), 4
+                    )
                 else:
                     data["effective_score"] = 0.0
 
@@ -248,7 +324,9 @@ class StrategistCritiqueContract(BaseModel):
                 f"({dot_product:.4f}) with applied_weights within 1e-2 tolerance"
             )
 
-        expected_effective = round(max(0.0, min(10.0, self.weighted_score - self.penalty_total)), 4)
+        expected_effective = round(
+            max(0.0, min(10.0, self.weighted_score - self.penalty_total)), 4
+        )
         if abs(self.effective_score - expected_effective) > 1e-2:
             raise ValueError(
                 f"effective_score ({self.effective_score}) does not match expected weighted_score - penalty_total "
@@ -262,7 +340,10 @@ class StrategistCritiqueContract(BaseModel):
             )
 
         if self.approved:
-            if self.effective_score < self.approval_threshold or self.weighted_score < self.approval_threshold:
+            if (
+                self.effective_score < self.approval_threshold
+                or self.weighted_score < self.approval_threshold
+            ):
                 raise ValueError(
                     f"Critique is marked approved=True but effective_score ({self.effective_score}) "
                     f"or weighted_score ({self.weighted_score}) is below approval_threshold ({self.approval_threshold})"
@@ -299,7 +380,11 @@ class StrategistCritiqueContract(BaseModel):
         unverified_numbers: tuple[str, ...] = (),
         clip_cue_coverage: float = 1.0,
     ) -> "StrategistCritiqueContract":
-        weights = applied_weights if applied_weights is not None else EvaluationWeightsContract()
+        weights = (
+            applied_weights
+            if applied_weights is not None
+            else EvaluationWeightsContract()
+        )
         norm_w = weights.normalized()
         dot_product = (
             hook_tension_score * norm_w.hook_tension
@@ -311,12 +396,21 @@ class StrategistCritiqueContract(BaseModel):
 
         if penalty_breakdown is not None:
             breakdown = dict(penalty_breakdown)
-            cliche_penalty = breakdown.get("cliche_penalty", round(cliche_count * 1.2, 4))
-            pacing_penalty = breakdown.get("pacing_penalty", round(min(2.5, max(0.0, pacing_overflow_seconds) * 0.05), 4))
-            ungrounded_penalty = breakdown.get("ungrounded_penalty", round(ungrounded_claims_count * 0.8, 4))
+            cliche_penalty = breakdown.get(
+                "cliche_penalty", round(cliche_count * 1.2, 4)
+            )
+            pacing_penalty = breakdown.get(
+                "pacing_penalty",
+                round(min(2.5, max(0.0, pacing_overflow_seconds) * 0.05), 4),
+            )
+            ungrounded_penalty = breakdown.get(
+                "ungrounded_penalty", round(ungrounded_claims_count * 0.8, 4)
+            )
         else:
             cliche_penalty = round(cliche_count * 1.2, 4)
-            pacing_penalty = round(min(2.5, max(0.0, pacing_overflow_seconds) * 0.05), 4)
+            pacing_penalty = round(
+                min(2.5, max(0.0, pacing_overflow_seconds) * 0.05), 4
+            )
             ungrounded_penalty = round(ungrounded_claims_count * 0.8, 4)
 
         breakdown = {
@@ -338,7 +432,9 @@ class StrategistCritiqueContract(BaseModel):
         if not approved:
             penalty_notes = []
             if cliche_count > 0:
-                penalty_notes.append(f"Remove {cliche_count} banned slop / cliché phrase(s).")
+                penalty_notes.append(
+                    f"Remove {cliche_count} banned slop / cliché phrase(s)."
+                )
                 if not any(s.section in ("hook", "setup") for s in sections):
                     sections.append(
                         SectionRevisionContract(
@@ -348,7 +444,9 @@ class StrategistCritiqueContract(BaseModel):
                         )
                     )
             if pacing_overflow_seconds > 0.0:
-                penalty_notes.append(f"Pacing overflow: {pacing_overflow_seconds:.1f}s outside target pacing window.")
+                penalty_notes.append(
+                    f"Pacing overflow: {pacing_overflow_seconds:.1f}s outside target pacing window."
+                )
                 if not any(s.section == "core_insight" for s in sections):
                     sections.append(
                         SectionRevisionContract(
@@ -358,7 +456,9 @@ class StrategistCritiqueContract(BaseModel):
                         )
                     )
             if ungrounded_claims_count > 0:
-                penalty_notes.append(f"Ungrounded claims: {ungrounded_claims_count} claim(s) lacking source citations.")
+                penalty_notes.append(
+                    f"Ungrounded claims: {ungrounded_claims_count} claim(s) lacking source citations."
+                )
                 if not any(s.section == "proof" for s in sections):
                     sections.append(
                         SectionRevisionContract(
@@ -418,7 +518,9 @@ class DirectorVisualCueContract(BaseModel):
     beat_index: int = Field(..., ge=1, description="Sequential beat index >= 1")
     start_second: float = Field(..., ge=0.0, description="Start time in seconds >= 0.0")
     end_second: float = Field(..., description="End time in seconds > start_second")
-    spoken_line: str = Field(..., min_length=1, description="Spoken narration/voiceover line")
+    spoken_line: str = Field(
+        ..., min_length=1, description="Spoken narration/voiceover line"
+    )
     visual_type: VisualCueType = Field(..., description="Type of visual cue")
     visual_description: str = Field(
         ...,

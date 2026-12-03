@@ -18,10 +18,10 @@ DEFAULT_CHECKPOINT_DB = Path("data/langgraph_checkpoints.sqlite")
 
 def get_thread_config(topic_id: str) -> Dict[str, Any]:
     """Build thread config dictionary for LangGraph keyed by topic_id.
-    
+
     Args:
         topic_id: Unique topic identifier
-        
+
     Returns:
         Config dict formatted for LangGraph checkpoint lookup
     """

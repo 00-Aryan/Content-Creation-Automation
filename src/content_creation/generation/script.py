@@ -33,7 +33,11 @@ def sanitize_video_cta(cta: Optional[str]) -> str:
     if not cta or not str(cta).strip():
         return "Follow for more breakdowns or drop a comment with your take."
     text = str(cta).strip()
-    text = re.sub(r"(?i)swipe through the carousel( for [^,.]+)?", "Check the notes or drop a comment", text)
+    text = re.sub(
+        r"(?i)swipe through the carousel( for [^,.]+)?",
+        "Check the notes or drop a comment",
+        text,
+    )
     text = re.sub(r"(?i)swipe through[^,.]*", "Drop a comment with your take", text)
     text = re.sub(r"(?i)swipe left[^,.]*", "Save this video for later", text)
     text = re.sub(r"(?i)swipe to[^,.]*", "Follow for more", text)

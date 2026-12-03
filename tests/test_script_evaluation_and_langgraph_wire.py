@@ -6,6 +6,7 @@ import json
 from pathlib import Path
 from typing import Any
 from unittest.mock import MagicMock, patch
+
 import pytest
 from streamlit.testing.v1 import AppTest
 
@@ -59,17 +60,22 @@ def setup_workspace(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Any:
 # 1. Script Groundedness & Quality Evaluation Tests
 # ============================================================================
 
+
 def test_check_forbidden_carousel_ctas() -> None:
     """Verify regex detection of forbidden carousel swipe/scroll CTAs."""
     # Forbidden patterns
-    has_bad1, matches1 = check_forbidden_carousel_ctas("Swipe through the carousel for benchmarks.")
+    has_bad1, matches1 = check_forbidden_carousel_ctas(
+        "Swipe through the carousel for benchmarks."
+    )
     assert has_bad1 is True
     assert len(matches1) >= 1
 
     has_bad2, matches2 = check_forbidden_carousel_ctas("Swipe left for the next slide.")
     assert has_bad2 is True
 
-    has_bad3, matches3 = check_forbidden_carousel_ctas("See next slide for implementation code.")
+    has_bad3, matches3 = check_forbidden_carousel_ctas(
+        "See next slide for implementation code."
+    )
     assert has_bad3 is True
 
     # Valid video CTA
@@ -127,7 +133,10 @@ def test_groundedness_fails_on_forbidden_cta() -> None:
 
 def test_on_demand_llm_faithfulness_fallback_without_api_key() -> None:
     """On-demand LLM check gracefully falls back when running offline or failing without crashing."""
-    with patch("content_creation.inference.InferenceManager", side_effect=ValueError("No API key")):
+    with patch(
+        "content_creation.inference.InferenceManager",
+        side_effect=ValueError("No API key"),
+    ):
         evaluator = ScriptEvaluator(api_key=None)
         score, rationale = evaluator.evaluate_faithfulness_llm(
             script_text="Transformers use attention.",
@@ -142,7 +151,12 @@ def test_on_demand_llm_faithfulness_with_mock_llm() -> None:
     mock_mgr = MagicMock()
     mock_res = MagicMock()
     mock_res.success = True
-    mock_res.text = json.dumps({"faithfulness_score": 0.95, "rationale": "Strong grounding in attention mechanism."})
+    mock_res.text = json.dumps(
+        {
+            "faithfulness_score": 0.95,
+            "rationale": "Strong grounding in attention mechanism.",
+        }
+    )
     mock_mgr.generate.return_value = mock_res
 
     with patch("content_creation.inference.InferenceManager", return_value=mock_mgr):
@@ -158,6 +172,7 @@ def test_on_demand_llm_faithfulness_with_mock_llm() -> None:
 # ============================================================================
 # 2. Stage 3A Strategist -> Writer -> Director Script Chain Tests
 # ============================================================================
+
 
 def test_writer_output_cta_sanitization() -> None:
     """WriterOutput validates and strips carousel copy into video-native CTA."""
@@ -256,6 +271,7 @@ def test_service_client_execute_creative_chain(tmp_path: Path) -> None:
 # 3. Stages 3-7 LangGraph Wiring through Workflow & Service Layer
 # ============================================================================
 
+
 def test_workflow_action_executor_langgraph_wire(tmp_path: Path) -> None:
     """Verify run_production_graph and resume_production_graph via WorkflowActionExecutor."""
     ctx = ApplicationContext.create(tmp_path)
@@ -348,11 +364,15 @@ def test_service_client_langgraph_methods(tmp_path: Path) -> None:
     assert state_vals.get("storyboard") is not None
 
     # Resume Stage 5
-    timed_res5 = client.resume_production_graph(topic_id, {"action": "approve"}, checkpoint_db=db_path)
+    timed_res5 = client.resume_production_graph(
+        topic_id, {"action": "approve"}, checkpoint_db=db_path
+    )
     assert "__interrupt__" in timed_res5.result
 
     # Resume Stage 7
-    timed_res7 = client.resume_production_graph(topic_id, {"action": "approve"}, checkpoint_db=db_path)
+    timed_res7 = client.resume_production_graph(
+        topic_id, {"action": "approve"}, checkpoint_db=db_path
+    )
     assert timed_res7.result.get("current_stage") == "complete"
 
 
@@ -382,7 +402,9 @@ def test_stage7_revision_immutability(tmp_path: Path) -> None:
 
     db_path = tmp_path / "data" / "immutability_checkpoints.sqlite"
     client.run_production_graph(topic_id, checkpoint_db=db_path)
-    client.resume_production_graph(topic_id, {"action": "approve"}, checkpoint_db=db_path)
+    client.resume_production_graph(
+        topic_id, {"action": "approve"}, checkpoint_db=db_path
+    )
 
     # Request revision at Stage 7
     res = client.resume_production_graph(
@@ -400,6 +422,7 @@ def test_stage7_revision_immutability(tmp_path: Path) -> None:
 # ============================================================================
 # 4. UI Evaluation Expander & Operations Summary Tests
 # ============================================================================
+
 
 def test_asset_workshop_renders_evaluation_expander(tmp_path: Path) -> None:
     """Verify 5_asset_workshop.py renders script evaluation metrics without crash."""
@@ -421,7 +444,9 @@ def test_asset_workshop_renders_evaluation_expander(tmp_path: Path) -> None:
         "status": "scored",
         "priority_score": 92.0,
     }
-    (tmp_path / "data" / "scored" / f"{topic_id}.json").write_text(json.dumps(scored_dict), encoding="utf-8")
+    (tmp_path / "data" / "scored" / f"{topic_id}.json").write_text(
+        json.dumps(scored_dict), encoding="utf-8"
+    )
 
     brief_dict = {
         "topic_id": topic_id,
@@ -436,7 +461,9 @@ def test_asset_workshop_renders_evaluation_expander(tmp_path: Path) -> None:
         "review_status": "approved",
         "generated_at": "2026-11-22T00:00:00Z",
     }
-    (tmp_path / "data" / "briefs" / f"{topic_id}.json").write_text(json.dumps(brief_dict), encoding="utf-8")
+    (tmp_path / "data" / "briefs" / f"{topic_id}.json").write_text(
+        json.dumps(brief_dict), encoding="utf-8"
+    )
 
     manifest_dict = {
         "topic_id": topic_id,
@@ -446,11 +473,17 @@ def test_asset_workshop_renders_evaluation_expander(tmp_path: Path) -> None:
         "ready_for_planner": True,
         "blocking_reasons": [],
         "assets": {
-            "script": {"path": f"data/scripts/{topic_id}.json", "status": "draft", "generated_at": "2026-11-22T00:00:00Z"},
+            "script": {
+                "path": f"data/scripts/{topic_id}.json",
+                "status": "draft",
+                "generated_at": "2026-11-22T00:00:00Z",
+            },
         },
         "generated_at": "2026-11-22T00:00:00Z",
     }
-    (tmp_path / "data" / "manifests" / f"{topic_id}.json").write_text(json.dumps(manifest_dict), encoding="utf-8")
+    (tmp_path / "data" / "manifests" / f"{topic_id}.json").write_text(
+        json.dumps(manifest_dict), encoding="utf-8"
+    )
 
     script_dict = {
         "topic_id": topic_id,
@@ -466,9 +499,13 @@ def test_asset_workshop_renders_evaluation_expander(tmp_path: Path) -> None:
         "review_status": "draft",
         "generated_at": "2026-11-22T00:00:00Z",
     }
-    (tmp_path / "data" / "scripts" / f"{topic_id}.json").write_text(json.dumps(script_dict), encoding="utf-8")
+    (tmp_path / "data" / "scripts" / f"{topic_id}.json").write_text(
+        json.dumps(script_dict), encoding="utf-8"
+    )
 
-    at = AppTest.from_file("src/content_creation/ui/pages/5_asset_workshop.py", default_timeout=15)
+    at = AppTest.from_file(
+        "src/content_creation/ui/pages/5_asset_workshop.py", default_timeout=15
+    )
     at.run()
     assert len(at.exception) == 0, f"Page crashed with: {at.exception}"
 
@@ -479,7 +516,9 @@ def test_asset_workshop_renders_evaluation_expander(tmp_path: Path) -> None:
 
 def test_operations_dashboard_renders_script_quality_engine_summary() -> None:
     """Verify 6_operations_dashboard.py renders script quality engine metrics."""
-    at = AppTest.from_file("src/content_creation/ui/pages/6_operations_dashboard.py", default_timeout=15)
+    at = AppTest.from_file(
+        "src/content_creation/ui/pages/6_operations_dashboard.py", default_timeout=15
+    )
     at.run()
     assert len(at.exception) == 0, f"Page crashed with: {at.exception}"
 

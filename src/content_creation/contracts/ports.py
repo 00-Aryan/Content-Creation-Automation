@@ -1,6 +1,7 @@
 """Stage boundary port interfaces (Protocols) for decoupled pipeline stages."""
 
 from typing import List, Optional, Protocol
+
 from content_creation.contracts.assets import BaseAssetPayload
 from content_creation.contracts.brief import BriefContract
 from content_creation.contracts.deduplication import DeduplicatedTopicContract
@@ -48,16 +49,24 @@ class StoryboardPort(Protocol):
 
 
 class AssetGeneratorPort(Protocol):
-    def generate_asset(self, storyboard: StoryboardContract, brief: BriefContract) -> BaseAssetPayload: ...
+    def generate_asset(
+        self, storyboard: StoryboardContract, brief: BriefContract
+    ) -> BaseAssetPayload: ...
 
 
 class ManifestPort(Protocol):
-    def compile_manifest(self, topic_id: str, assets: List[BaseAssetPayload]) -> TopicManifestContract: ...
+    def compile_manifest(
+        self, topic_id: str, assets: List[BaseAssetPayload]
+    ) -> TopicManifestContract: ...
 
 
 class PlanningPort(Protocol):
-    def plan_weekly_calendar(self, manifests: List[TopicManifestContract]) -> WeeklyCalendarContract: ...
+    def plan_weekly_calendar(
+        self, manifests: List[TopicManifestContract]
+    ) -> WeeklyCalendarContract: ...
 
 
 class PublishingPort(Protocol):
-    def publish_post(self, scheduled_post_id: str, asset: BaseAssetPayload) -> PublishReceiptContract: ...
+    def publish_post(
+        self, scheduled_post_id: str, asset: BaseAssetPayload
+    ) -> PublishReceiptContract: ...

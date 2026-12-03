@@ -1,6 +1,7 @@
 """Planning & calendar contracts (Stage 9 Planning -> Stage 10 Dry Run)."""
 
 from typing import List, Literal
+
 from pydantic import Field
 
 from content_creation.contracts.base import BaseContract

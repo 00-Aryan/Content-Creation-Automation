@@ -16,7 +16,9 @@ class InputMetadata(BaseModel):
     id: str = Field(description="Unique adapter identifier e.g. 'manual', 'rss'")
     name: str = Field(description="Human-readable adapter name")
     description: str = Field(description="Summary of the adapter source mechanism")
-    status: InputStatus = Field(default="active", description="Adapter operational status")
+    status: InputStatus = Field(
+        default="active", description="Adapter operational status"
+    )
     version: str = Field(default="1.0.0", description="Adapter semantic version")
 
 

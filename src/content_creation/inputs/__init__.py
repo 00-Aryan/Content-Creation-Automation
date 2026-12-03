@@ -21,4 +21,3 @@ __all__ = [
     "is_adapter_loaded",
     "list_input_adapters",
 ]
-

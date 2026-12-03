@@ -2,6 +2,7 @@
 
 from datetime import datetime, timezone
 from typing import Any, Dict, List, Optional
+
 from pydantic import Field
 
 from content_creation.contracts.base import BaseContract
@@ -9,7 +10,7 @@ from content_creation.contracts.base import BaseContract
 
 class EvidenceItemContract(BaseContract):
     """Structured evidence item extracted or gathered during research/query expansion.
-    
+
     Can be cited by downstream synthesis using evidence_id.
     """
 
@@ -53,7 +54,7 @@ class EvidenceItemContract(BaseContract):
 
 class EvidenceBundleContract(BaseContract):
     """Enriched research context bundle (Stage 1.5 Research & Query Expansion -> Stage 3 Synthesis).
-    
+
     Contains structured evidence items ready for downstream citation.
     """
 

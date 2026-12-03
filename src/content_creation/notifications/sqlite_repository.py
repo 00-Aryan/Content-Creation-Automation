@@ -165,9 +165,7 @@ class SQLiteNotificationRepository(NotificationRepository):
 
     def unread_count(self) -> int:
         cursor = self.conn.cursor()
-        cursor.execute(
-            "SELECT COUNT(*) FROM notifications WHERE status = 'UNREAD'"
-        )
+        cursor.execute("SELECT COUNT(*) FROM notifications WHERE status = 'UNREAD'")
         return cursor.fetchone()[0]
 
     def mark_read(self, notification_id: UUID) -> None:

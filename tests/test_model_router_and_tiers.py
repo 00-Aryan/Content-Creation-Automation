@@ -2,11 +2,12 @@
 
 import os
 from pathlib import Path
+
 import pytest
 
 from content_creation.inference.models_config import (
-    ModelTier,
     ModelsConfigFile,
+    ModelTier,
     estimate_cost_usd,
     get_tier_for_stage,
     load_models_config,
@@ -22,7 +23,7 @@ def test_load_models_config_from_file() -> None:
     assert ModelTier.FAST_EXECUTION.value in cfg.tiers
 
     deep_cfg = cfg.tiers[ModelTier.DEEP_THINKING.value]
-    assert deep_cfg.primary_model == "gemini-2.5-pro"
+    assert deep_cfg.primary_model == "gemini-3.1-pro-preview"
     assert deep_cfg.offline_fallback == "mock-deep-thinking"
     assert "strategist" in deep_cfg.allowed_stages
     assert "writer" in deep_cfg.allowed_stages
@@ -63,7 +64,9 @@ def test_resolve_model_global_env_override(monkeypatch: pytest.MonkeyPatch) -> N
 def test_resolve_model_stage_env_override(monkeypatch: pytest.MonkeyPatch) -> None:
     """Verify stage-specific environment override takes precedence over tier defaults."""
     monkeypatch.delenv("CONTENT_CREATION_MODEL_OVERRIDE", raising=False)
-    monkeypatch.setenv("CONTENT_CREATION_STRATEGIST_MODEL", "specialized-strategist-model")
+    monkeypatch.setenv(
+        "CONTENT_CREATION_STRATEGIST_MODEL", "specialized-strategist-model"
+    )
     model = resolve_model(tier=ModelTier.DEEP_THINKING, stage="strategist")
     assert model == "specialized-strategist-model"
 
@@ -94,13 +97,13 @@ def test_resolve_model_offline_fallback(monkeypatch: pytest.MonkeyPatch) -> None
 def test_resolve_model_require_live_key() -> None:
     """Verify require_live_key returns primary model even in offline test runner."""
     model = resolve_model(tier=ModelTier.DEEP_THINKING, require_live_key=True)
-    assert model == "gemini-2.5-pro"
+    assert model == "gemini-3.1-pro-preview"
 
 
 def test_estimate_cost_usd() -> None:
     """Verify cost calculation across tiers."""
     cost_deep = estimate_cost_usd(
-        model="gemini-2.5-pro",
+        model="gemini-3.1-pro-preview",
         prompt_tokens=1000,
         completion_tokens=1000,
     )

@@ -1285,7 +1285,9 @@ def test_get_bash_executable_windows_valid_candidate_in_path(monkeypatch):
     assert runner.get_bash_executable() == candidate_path
 
 
-def test_get_bash_executable_windows_skips_windowsapps_stub_and_finds_git_bash(monkeypatch, tmp_path):
+def test_get_bash_executable_windows_skips_windowsapps_stub_and_finds_git_bash(
+    monkeypatch, tmp_path
+):
     """Covers ERR-003: skips 0-byte WindowsApps UWP bash stub and locates Git Bash via git.exe."""
     monkeypatch.setattr(runner.sys, "platform", "win32")
     windowsapps_stub = r"C:\Users\Aryan\AppData\Local\Microsoft\WindowsApps\bash.exe"
@@ -1322,7 +1324,9 @@ def test_get_bash_executable_windows_skips_windowsapps_stub_and_finds_git_bash(m
         "../usr/bin/bash.exe",
     ],
 )
-def test_get_bash_executable_windows_git_relative_paths(monkeypatch, tmp_path, sub_path):
+def test_get_bash_executable_windows_git_relative_paths(
+    monkeypatch, tmp_path, sub_path
+):
     """Covers ERR-003: resolves Git Bash relative to git executable across standard layouts."""
     monkeypatch.setattr(runner.sys, "platform", "win32")
 
@@ -1348,6 +1352,7 @@ def test_get_bash_executable_windows_git_relative_paths(monkeypatch, tmp_path, s
     assert result == str(target_bash)
 
 
+@pytest.mark.skipif(os.name != "nt", reason="Windows-only ProgramFiles discovery paths")
 def test_get_bash_executable_windows_program_files_fallback(monkeypatch, tmp_path):
     """Covers ERR-003: discovers Git Bash via ProgramFiles standard directories when not in PATH."""
     monkeypatch.setattr(runner.sys, "platform", "win32")
@@ -1365,6 +1370,7 @@ def test_get_bash_executable_windows_program_files_fallback(monkeypatch, tmp_pat
     assert result == str(git_bash)
 
 
+@pytest.mark.skipif(os.name != "nt", reason="Windows-only ProgramFiles discovery paths")
 def test_get_bash_executable_windows_program_files_x86_fallback(monkeypatch, tmp_path):
     """Covers ERR-003: discovers Git Bash via ProgramFiles(x86) usr/bin/bash.exe directory."""
     monkeypatch.setattr(runner.sys, "platform", "win32")
@@ -1382,7 +1388,9 @@ def test_get_bash_executable_windows_program_files_x86_fallback(monkeypatch, tmp
     assert result == str(git_bash)
 
 
-def test_get_bash_executable_windows_fallback_to_bare_bash_when_not_found(monkeypatch, tmp_path):
+def test_get_bash_executable_windows_fallback_to_bare_bash_when_not_found(
+    monkeypatch, tmp_path
+):
     """Covers ERR-003: falls back gracefully to 'bash' when no Windows Git Bash can be discovered."""
     monkeypatch.setattr(runner.sys, "platform", "win32")
     monkeypatch.setattr(runner.shutil, "which", lambda cmd: None)
@@ -1400,7 +1408,9 @@ def test_run_validation_blocks_invokes_resolved_bash_with_pipefail(monkeypatch):
         calls.append(cmd)
         return cp(stdout="all passed\n", stderr="", returncode=0)
 
-    monkeypatch.setattr(runner, "get_bash_executable", lambda: r"C:\Program Files\Git\bin\bash.exe")
+    monkeypatch.setattr(
+        runner, "get_bash_executable", lambda: r"C:\Program Files\Git\bin\bash.exe"
+    )
     monkeypatch.setattr(runner.subprocess, "run", fake_run)
 
     blocks = ["pytest tests/ -q", "echo done"]
@@ -1458,4 +1468,3 @@ def test_run_validation_blocks_empty_list():
     """Covers ERR-003: run_validation_blocks returns empty list when given no blocks."""
     results = runner.run_validation_blocks([])
     assert results == []
-

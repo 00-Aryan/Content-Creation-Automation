@@ -4,6 +4,7 @@ import json
 import math
 from pathlib import Path
 from typing import Any, Dict, Generator, List, Tuple
+
 import pytest
 from fastapi.testclient import TestClient
 
@@ -17,16 +18,23 @@ from content_creation.contracts.agency import (
 )
 from content_creation.models.topic import ScoredTopicItem, TopicCategory, TopicStatus
 from content_creation.tracks.base import ProductionTopic
-from content_creation.tracks.education.plugin import CreativeChainResult, EducationTrackPlugin
+from content_creation.tracks.education.plugin import (
+    CreativeChainResult,
+    EducationTrackPlugin,
+)
 from content_creation.ui.services.client import ServiceClient
 
 
 @pytest.fixture
-def phase5_env(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Generator[Tuple[TestClient, ServiceClient, ApplicationContext], None, None]:
+def phase5_env(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> Generator[Tuple[TestClient, ServiceClient, ApplicationContext], None, None]:
     """Isolated environment with seeded topic for creative chain synthesis."""
     (tmp_path / "data").mkdir(parents=True, exist_ok=True)
     monkeypatch.setenv("CONTENT_FACTORY_ROOT", str(tmp_path))
-    monkeypatch.setenv("CONTENT_FACTORY_DB_PATH", str(tmp_path / "data" / "content_factory.db"))
+    monkeypatch.setenv(
+        "CONTENT_FACTORY_DB_PATH", str(tmp_path / "data" / "content_factory.db")
+    )
     ctx = ApplicationContext.create(base_dir=tmp_path)
 
     topic_item = ScoredTopicItem(
@@ -67,6 +75,7 @@ def _build_prod_topic() -> ProductionTopic:
 # ==============================================================================
 # 1. Zero-Penalty Draft: Pure Mathematical Properties
 # ==============================================================================
+
 
 def test_zero_penalty_draft_mathematical_properties():
     """Zero penalties maintain effective_score == weighted_score, exact 0.5 confidence at threshold, and > 0.9 well above."""
@@ -122,6 +131,7 @@ def test_zero_penalty_draft_mathematical_properties():
 # 2. Cliché and Pacing Penalty Spike & Rejection/Revision Loop
 # ==============================================================================
 
+
 def test_cliche_penalty_spike_and_revision_removal():
     """Raw score of 8.4 drops below 7.5 due to banned slop penalty, triggering revision that cleans it."""
     plugin = EducationTrackPlugin()
@@ -162,44 +172,50 @@ def test_cliche_penalty_spike_and_revision_removal():
             critique_calls += 1
             # Strategist LLM returns raw dimension scores that yield weighted_score = 8.4
             # (8.4 * 0.3 + 8.4 * 0.25 + 8.4 * 0.25 + 8.4 * 0.2 = 8.4)
-            return json.dumps({
-                "hook_tension_score": 8.4,
-                "info_density_score": 8.4,
-                "value_delta_score": 8.4,
-                "technical_precision_score": 8.4,
-                "sentiment_summary": "Solid premise but contains AI buzzwords.",
-                "failing_sections": [],
-                "revision_instructions": "",
-            })
+            return json.dumps(
+                {
+                    "hook_tension_score": 8.4,
+                    "info_density_score": 8.4,
+                    "value_delta_score": 8.4,
+                    "technical_precision_score": 8.4,
+                    "sentiment_summary": "Solid premise but contains AI buzzwords.",
+                    "failing_sections": [],
+                    "revision_instructions": "",
+                }
+            )
         elif role == "director":
-            return json.dumps({
-                "opening_visual_hook": "Dynamic split-screen benchmark comparing variance curves with digital glitch riser",
-                "cues": [
-                    {
-                        "beat_index": 1,
-                        "start_second": 0.0,
-                        "end_second": 4.0,
-                        "spoken_line": "Here is the critical inflection point",
-                        "visual_type": "architecture_flow",
-                        "visual_description": "Architectural diagram showing deterministic loss computation node in multi-agent graph",
-                        "on_screen_text": "Deterministic Loss Architecture",
-                    }
-                ],
-                "total_duration_seconds": 40.0,
-            })
+            return json.dumps(
+                {
+                    "opening_visual_hook": "Dynamic split-screen benchmark comparing variance curves with digital glitch riser",
+                    "cues": [
+                        {
+                            "beat_index": 1,
+                            "start_second": 0.0,
+                            "end_second": 4.0,
+                            "spoken_line": "Here is the critical inflection point",
+                            "visual_type": "architecture_flow",
+                            "visual_description": "Architectural diagram showing deterministic loss computation node in multi-agent graph",
+                            "on_screen_text": "Deterministic Loss Architecture",
+                        }
+                    ],
+                    "total_duration_seconds": 40.0,
+                }
+            )
         else:
-            return json.dumps({
-                "pain_point": "Engineers struggle with arbitrary evaluation scores.",
-                "common_belief": "LLM judges are sufficient.",
-                "contrarian_reality": "Deterministic mathematical loss is necessary.",
-                "proof_hit": "Mathematical bounds eliminate variance.",
-                "target_emotion": "revelation",
-                "hook": {
-                    "context_lean": "If you build multi-agent systems,",
-                    "scroll_stop_interjection": "here is the mathematical reality:",
-                    "contrarian_snapback": "Fuzzy qualitative evals fail under scale.",
-                },
-            })
+            return json.dumps(
+                {
+                    "pain_point": "Engineers struggle with arbitrary evaluation scores.",
+                    "common_belief": "LLM judges are sufficient.",
+                    "contrarian_reality": "Deterministic mathematical loss is necessary.",
+                    "proof_hit": "Mathematical bounds eliminate variance.",
+                    "target_emotion": "revelation",
+                    "hook": {
+                        "context_lean": "If you build multi-agent systems,",
+                        "scroll_stop_interjection": "here is the mathematical reality:",
+                        "contrarian_snapback": "Fuzzy qualitative evals fail under scale.",
+                    },
+                }
+            )
 
     result = plugin.execute_chain(topic, llm_runner=mock_runner, max_revisions=2)
 
@@ -256,6 +272,7 @@ def test_penalty_spike_direct_contract():
 # 3. API Serialization of Loss and Confidence Fields
 # ==============================================================================
 
+
 def test_api_generates_and_serializes_loss_and_confidence(phase5_env):
     """POST /scripts/generate exposes publish_confidence, total_loss, and effective_score in JSON."""
     test_client, _, _ = phase5_env
@@ -282,5 +299,7 @@ def test_api_generates_and_serializes_loss_and_confidence(phase5_env):
     # In offline fallback, clean script has 0 penalties
     assert critique["penalty_total"] == 0.0
     assert critique["effective_score"] == critique["weighted_score"]
-    assert math.isclose(critique["total_loss"], 10.0 - critique["effective_score"], abs_tol=1e-4)
+    assert math.isclose(
+        critique["total_loss"], 10.0 - critique["effective_score"], abs_tol=1e-4
+    )
     assert critique["publish_confidence"] >= 0.5

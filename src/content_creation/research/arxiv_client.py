@@ -1,10 +1,10 @@
 """Clean arXiv abstract and metadata lookup using arxiv library with Atom XML API fallback."""
 
-from dataclasses import dataclass, field
 import logging
 import re
-from typing import List, Optional
 import xml.etree.ElementTree as ET
+from dataclasses import dataclass, field
+from typing import List, Optional
 
 logger = logging.getLogger(__name__)
 
@@ -17,6 +17,7 @@ ARXIV_REGEX = re.compile(
 @dataclass(frozen=True)
 class ArXivMetadata:
     """Normalized metadata for an arXiv paper."""
+
     arxiv_id: str
     title: str
     abstract: str
@@ -60,28 +61,39 @@ class ArXivClient:
             for result in client.results(search):
                 clean_title = re.sub(r"\s+", " ", result.title).strip()
                 clean_summary = re.sub(r"\s+", " ", result.summary).strip()
-                author_names = [a.name for a in result.authors] if result.authors else []
+                author_names = (
+                    [a.name for a in result.authors] if result.authors else []
+                )
                 return ArXivMetadata(
                     arxiv_id=arxiv_id,
                     title=clean_title,
                     abstract=clean_summary,
                     authors=author_names,
-                    published=result.published.isoformat() if result.published else None,
+                    published=(
+                        result.published.isoformat() if result.published else None
+                    ),
                     primary_category=result.primary_category,
                     pdf_url=result.pdf_url,
                     entry_url=result.entry_id or f"https://arxiv.org/abs/{arxiv_id}",
                 )
         except Exception as e:
-            logger.debug("arxiv library lookup skipped or failed (%s); trying Atom API fallback.", e)
+            logger.debug(
+                "arxiv library lookup skipped or failed (%s); trying Atom API fallback.",
+                e,
+            )
 
         # 2. Fallback to arXiv Export API (Atom XML over HTTP)
         try:
             import httpx
 
-            api_url = f"https://export.arxiv.org/api/query?id_list={arxiv_id}&max_results=1"
+            api_url = (
+                f"https://export.arxiv.org/api/query?id_list={arxiv_id}&max_results=1"
+            )
             headers = {"User-Agent": "ContentCreationBot/1.0 (+educational pipeline)"}
 
-            with httpx.Client(timeout=self.timeout, follow_redirects=True, headers=headers) as client:
+            with httpx.Client(
+                timeout=self.timeout, follow_redirects=True, headers=headers
+            ) as client:
                 resp = client.get(api_url)
                 if resp.status_code == 200:
                     return self._parse_atom_xml(resp.text, arxiv_id)
@@ -103,8 +115,14 @@ class ArXivClient:
             summary_elem = entry.find("atom:summary", ns)
             published_elem = entry.find("atom:published", ns)
 
-            raw_title = title_elem.text if title_elem is not None and title_elem.text else ""
-            raw_summary = summary_elem.text if summary_elem is not None and summary_elem.text else ""
+            raw_title = (
+                title_elem.text if title_elem is not None and title_elem.text else ""
+            )
+            raw_summary = (
+                summary_elem.text
+                if summary_elem is not None and summary_elem.text
+                else ""
+            )
 
             clean_title = re.sub(r"\s+", " ", raw_title).strip()
             clean_summary = re.sub(r"\s+", " ", raw_summary).strip()
@@ -128,7 +146,11 @@ class ArXivClient:
                 title=clean_title,
                 abstract=clean_summary,
                 authors=authors,
-                published=published_elem.text.strip() if published_elem is not None and published_elem.text else None,
+                published=(
+                    published_elem.text.strip()
+                    if published_elem is not None and published_elem.text
+                    else None
+                ),
                 primary_category=None,
                 pdf_url=pdf_url,
                 entry_url=f"https://arxiv.org/abs/{arxiv_id}",

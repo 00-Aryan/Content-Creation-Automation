@@ -12,8 +12,8 @@ Sections:
 """
 
 import sys
-from pathlib import Path
 from datetime import datetime, timezone
+from pathlib import Path
 
 import streamlit as st
 
@@ -65,7 +65,8 @@ def _render_system_health(snapshot: Any) -> None:
     if components:
         # Filter out retired SSE component
         components = [
-            c for c in components
+            c
+            for c in components
             if getattr(c, "component", None) != "sse"
             and getattr(getattr(c, "component", None), "value", "") != "sse"
             and getattr(c, "name", "").lower() != "sse"
@@ -120,9 +121,13 @@ def _render_worker_monitoring(snapshot: Any) -> None:
         has_jobs = queued > 0 or running > 0
 
         if not has_jobs:
-            st.info("ℹ️ Worker Daemon: No active workers (no jobs queued — this is normal for manual operation)")
+            st.info(
+                "ℹ️ Worker Daemon: No active workers (no jobs queued — this is normal for manual operation)"
+            )
         else:
-            st.error("⚠️ Worker Daemon: No active workers but jobs are queued — pipeline may be stalled")
+            st.error(
+                "⚠️ Worker Daemon: No active workers but jobs are queued — pipeline may be stalled"
+            )
 
 
 def _render_lock_monitoring(snapshot: Any) -> None:
@@ -139,8 +144,11 @@ def _render_lock_monitoring(snapshot: Any) -> None:
     lock_types = lk.get("lock_types", [])
     if lock_types:
         from collections import Counter
+
         type_counts = Counter(lock_types)
-        cols[1].metric("Lock Types", ", ".join(f"{k}: {v}" for k, v in type_counts.items()))
+        cols[1].metric(
+            "Lock Types", ", ".join(f"{k}: {v}" for k, v in type_counts.items())
+        )
 
 
 def _render_event_monitoring(snapshot: Any) -> None:
@@ -190,45 +198,85 @@ def _render_metrics_monitoring(snapshot: Any) -> None:
         st.info("Metrics store not available.")
         return
 
-    workflow_kpis = {k: v for k, v in kpis.items() if k in [
-        "briefs_generated", "storyboards_generated", "assets_generated",
-        "approval_rate", "rejection_rate",
-    ]}
-    job_kpis = {k: v for k, v in kpis.items() if k in [
-        "jobs_started", "jobs_completed", "jobs_failed", "job_success_rate",
-        "job_retries", "average_job_runtime",
-    ]}
-    system_kpis = {k: v for k, v in kpis.items() if k in [
-        "lock_contentions", "zombie_recoveries", "stale_lock_expirations",
-    ]}
+    workflow_kpis = {
+        k: v
+        for k, v in kpis.items()
+        if k
+        in [
+            "briefs_generated",
+            "storyboards_generated",
+            "assets_generated",
+            "approval_rate",
+            "rejection_rate",
+        ]
+    }
+    job_kpis = {
+        k: v
+        for k, v in kpis.items()
+        if k
+        in [
+            "jobs_started",
+            "jobs_completed",
+            "jobs_failed",
+            "job_success_rate",
+            "job_retries",
+            "average_job_runtime",
+        ]
+    }
+    system_kpis = {
+        k: v
+        for k, v in kpis.items()
+        if k
+        in [
+            "lock_contentions",
+            "zombie_recoveries",
+            "stale_lock_expirations",
+        ]
+    }
 
     if workflow_kpis:
         st.markdown("**Workflow KPIs:**")
         cols = st.columns(min(len(workflow_kpis), 5))
         for i, (name, kpi) in enumerate(workflow_kpis.items()):
-            val = kpi['value']
+            val = kpi["value"]
             # Zero completed reviews must never show 100.0% rejection rate
             if name == "rejection_rate":
                 meta = kpi.get("metadata", {})
-                if meta and (meta.get("approved", 0.0) + meta.get("rejected", 0.0) == 0.0):
+                if meta and (
+                    meta.get("approved", 0.0) + meta.get("rejected", 0.0) == 0.0
+                ):
                     val = 0.0
-                elif val == 100.0 and workflow_kpis.get("approval_rate", {}).get("value", 0.0) == 0.0:
-                    appr_meta = workflow_kpis.get("approval_rate", {}).get("metadata", {})
-                    if appr_meta and (appr_meta.get("approved", 0.0) + appr_meta.get("rejected", 0.0) == 0.0):
+                elif (
+                    val == 100.0
+                    and workflow_kpis.get("approval_rate", {}).get("value", 0.0) == 0.0
+                ):
+                    appr_meta = workflow_kpis.get("approval_rate", {}).get(
+                        "metadata", {}
+                    )
+                    if appr_meta and (
+                        appr_meta.get("approved", 0.0) + appr_meta.get("rejected", 0.0)
+                        == 0.0
+                    ):
                         val = 0.0
-            cols[i % len(cols)].metric(name.replace("_", " ").title(), f"{val:.1f} {kpi['unit']}")
+            cols[i % len(cols)].metric(
+                name.replace("_", " ").title(), f"{val:.1f} {kpi['unit']}"
+            )
 
     if job_kpis:
         st.markdown("**Job KPIs:**")
         cols = st.columns(min(len(job_kpis), 6))
         for i, (name, kpi) in enumerate(job_kpis.items()):
-            cols[i % len(cols)].metric(name.replace("_", " ").title(), f"{kpi['value']:.1f} {kpi['unit']}")
+            cols[i % len(cols)].metric(
+                name.replace("_", " ").title(), f"{kpi['value']:.1f} {kpi['unit']}"
+            )
 
     if system_kpis:
         st.markdown("**System KPIs:**")
         cols = st.columns(min(len(system_kpis), 3))
         for i, (name, kpi) in enumerate(system_kpis.items()):
-            cols[i % len(cols)].metric(name.replace("_", " ").title(), f"{kpi['value']:.1f} {kpi['unit']}")
+            cols[i % len(cols)].metric(
+                name.replace("_", " ").title(), f"{kpi['value']:.1f} {kpi['unit']}"
+            )
 
 
 def _render_audit_monitoring(snapshot: Any) -> None:
@@ -261,11 +309,14 @@ def _render_alerts(snapshot: Any) -> None:
         return
 
     active_alerts = [
-        a for a in snapshot.alerts
-        if getattr(a.severity, "value", str(a.severity)).lower() in ("critical", "warning")
+        a
+        for a in snapshot.alerts
+        if getattr(a.severity, "value", str(a.severity)).lower()
+        in ("critical", "warning")
     ]
     info_alerts = [
-        a for a in snapshot.alerts
+        a
+        for a in snapshot.alerts
         if getattr(a.severity, "value", str(a.severity)).lower() == "info"
     ]
 
@@ -300,7 +351,9 @@ def main() -> None:
     col_head1, col_head2 = st.columns([4, 1])
     with col_head1:
         st.title("📊 Operations Dashboard")
-        st.caption(f"Last refreshed: {datetime.now(timezone.utc).strftime('%Y-%m-%d %H:%M:%S UTC')}")
+        st.caption(
+            f"Last refreshed: {datetime.now(timezone.utc).strftime('%Y-%m-%d %H:%M:%S UTC')}"
+        )
     with col_head2:
         if st.button("🔄 Refresh Status", key="refresh_ops_status"):
             st.rerun()

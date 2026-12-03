@@ -7,7 +7,10 @@ from typing import Dict, List, Optional, Union
 
 import yaml
 
-from content_creation.contracts.agency import DomainPluginContract, EvaluationWeightsContract
+from content_creation.contracts.agency import (
+    DomainPluginContract,
+    EvaluationWeightsContract,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -61,7 +64,9 @@ class DomainPluginRegistry:
                 plugin = DomainPluginContract(**data)
                 self._plugins[plugin.plugin_id] = plugin
             except Exception as ex:
-                logger.warning("Failed to load domain plugin from %s: %s", yaml_file, ex)
+                logger.warning(
+                    "Failed to load domain plugin from %s: %s", yaml_file, ex
+                )
                 raise
 
     def get(self, plugin_id: str) -> DomainPluginContract:
@@ -77,7 +82,9 @@ class DomainPluginRegistry:
             KeyError: If the plugin_id is not registered.
         """
         if plugin_id not in self._plugins:
-            available = ", ".join(f"'{p}'" for p in sorted(self._plugins.keys())) or "none"
+            available = (
+                ", ".join(f"'{p}'" for p in sorted(self._plugins.keys())) or "none"
+            )
             raise KeyError(
                 f"Domain plugin '{plugin_id}' not found. Available plugins: [{available}]"
             )

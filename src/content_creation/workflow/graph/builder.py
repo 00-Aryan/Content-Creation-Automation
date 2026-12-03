@@ -1,6 +1,7 @@
 """StateGraph assembly and compilation for Stages 3-7 production workflow."""
 
 from typing import Optional
+
 from langgraph.checkpoint.base import BaseCheckpointSaver
 from langgraph.graph import END, START, StateGraph
 from langgraph.graph.state import CompiledStateGraph

@@ -7,9 +7,10 @@ loading track configurations and running the 3-role convergent creative chain
 
 import json
 import logging
-from pathlib import Path
 import re
+from pathlib import Path
 from typing import Any, Callable, Dict, List, Optional, Sequence, Tuple, cast
+
 import yaml  # type: ignore[import-untyped]
 
 from content_creation.contracts.agency import (
@@ -43,6 +44,13 @@ class CreativeChainResult(tuple):
     revision_count, and storyboard as named attributes.
     """
 
+    strategist: StrategistOutput
+    writer: WriterOutput
+    director: DirectorCueSheet
+    critique: Optional[StrategistCritiqueContract]
+    revision_count: int
+    storyboard: Optional[DirectorStoryboardContract]
+
     def __new__(
         cls,
         strategist: StrategistOutput,
@@ -69,15 +77,23 @@ class CreativeChainResult(tuple):
         )
 
 
-def _storyboard_to_cue_sheet(storyboard: DirectorStoryboardContract) -> DirectorCueSheet:
+def _storyboard_to_cue_sheet(
+    storyboard: DirectorStoryboardContract,
+) -> DirectorCueSheet:
     """Converts a validated DirectorStoryboardContract to legacy DirectorCueSheet."""
     scenes = [
         DirectorScene(
             scene_number=cue.beat_index,
             visual_cue=f"[{cue.visual_type.upper()}] {cue.visual_description}",
             spoken_line=cue.spoken_line,
-            sfx_cue="Digital riser + sharp whoosh" if cue.beat_index == 1 else "Subtle background hum",
-            vocal_energy="Punchy / high energy" if cue.beat_index == 1 else "Authoritative calm",
+            sfx_cue=(
+                "Digital riser + sharp whoosh"
+                if cue.beat_index == 1
+                else "Subtle background hum"
+            ),
+            vocal_energy=(
+                "Punchy / high energy" if cue.beat_index == 1 else "Authoritative calm"
+            ),
             duration_sec=round(cue.end_second - cue.start_second, 1),
         )
         for cue in storyboard.cues
@@ -105,7 +121,9 @@ def _cue_sheet_to_storyboard(cue_sheet: DirectorCueSheet) -> DirectorStoryboardC
 
         desc = (scene.visual_cue or "").strip()
         if len(desc) < 15:
-            desc = f"Concrete visual presentation: {desc or 'on-screen visual breakdown'}"
+            desc = (
+                f"Concrete visual presentation: {desc or 'on-screen visual breakdown'}"
+            )
 
         cues.append(
             DirectorVisualCueContract(
@@ -134,6 +152,7 @@ def _invoke_llm_runner(
 ) -> str:
     """Invokes llm_runner, passing role keyword argument if accepted, otherwise 2 positional args."""
     import inspect
+
     try:
         sig = inspect.signature(llm_runner)
         accepts_kwargs = any(
@@ -147,7 +166,9 @@ def _invoke_llm_runner(
 
 
 GAMING_NUMBER_PATTERNS = [
-    re.compile(r"\b\d+(?:\.\d+)?\s*(?:%|s|ms|hp|dmg|cd|sec|seconds|meters|m)\b", re.IGNORECASE),
+    re.compile(
+        r"\b\d+(?:\.\d+)?\s*(?:%|s|ms|hp|dmg|cd|sec|seconds|meters|m)\b", re.IGNORECASE
+    ),
     re.compile(r"\b\d+(?:\.\d+)?\s*->\s*\d+(?:\.\d+)?\b", re.IGNORECASE),
 ]
 
@@ -193,7 +214,10 @@ def verify_gaming_numbers(
                     continue
                 seen.add(norm_token)
 
-                if norm_token not in source_clean and token_nospace not in source_nospace:
+                if (
+                    norm_token not in source_clean
+                    and token_nospace not in source_nospace
+                ):
                     unverified.append(norm_token)
 
     return unverified
@@ -298,7 +322,9 @@ class EducationTrackPlugin(TrackPlugin):
                 f"before entering the creative chain. Current status: '{topic.status}'."
             )
 
-        logger.info("Executing Education creative chain for topic: '%s'", topic.display_label)
+        logger.info(
+            "Executing Education creative chain for topic: '%s'", topic.display_label
+        )
 
         evidence_bundle = kwargs.get("evidence_bundle")
         operator_instruction = kwargs.get("operator_instruction")
@@ -540,20 +566,28 @@ class EducationTrackPlugin(TrackPlugin):
         active_weights = (
             weights
             if weights is not None
-            else (domain_plugin.default_weights if domain_plugin else EvaluationWeightsContract())
+            else (
+                domain_plugin.default_weights
+                if domain_plugin
+                else EvaluationWeightsContract()
+            )
         ).normalized()
         thresh = domain_plugin.approval_threshold if domain_plugin else 7.5
 
         # Scan draft for banned patterns / clichés
-        banned = list(domain_plugin.banned_patterns) if domain_plugin and domain_plugin.banned_patterns else [
-            "wait, pause for 10 seconds",
-            "in today's rapidly evolving",
-            "delve into",
-            "game-changer",
-            "from alan turing to chatgpt",
-            "unlock the power of",
-            "almost everyone implements",
-        ]
+        banned = (
+            list(domain_plugin.banned_patterns)
+            if domain_plugin and domain_plugin.banned_patterns
+            else [
+                "wait, pause for 10 seconds",
+                "in today's rapidly evolving",
+                "delve into",
+                "game-changer",
+                "from alan turing to chatgpt",
+                "unlock the power of",
+                "almost everyone implements",
+            ]
+        )
         full_text = f"{writer.hook_spoken} {writer.body_spoken} {writer.call_to_action} {writer.full_script}".lower()
         cliche_count = sum(1 for p in banned if p.lower() in full_text)
 
@@ -582,11 +616,15 @@ class EducationTrackPlugin(TrackPlugin):
         )
         if is_gaming and gaming_inputs is not None:
             full_script_content = f"{writer.hook_spoken} {writer.body_spoken} {writer.call_to_action} {writer.full_script}"
-            unverified_numbers = verify_gaming_numbers(full_script_content, cues, gaming_inputs.source_material)
+            unverified_numbers = verify_gaming_numbers(
+                full_script_content, cues, gaming_inputs.source_material
+            )
             clip_coverage = compute_clip_cue_coverage(cues)
-            numeric_delta_verified = (len(unverified_numbers) == 0)
+            numeric_delta_verified = len(unverified_numbers) == 0
 
-        has_gaming_violation = is_gaming and ((len(unverified_numbers) > 0) or (clip_coverage < 0.85))
+        has_gaming_violation = is_gaming and (
+            (len(unverified_numbers) > 0) or (clip_coverage < 0.85)
+        )
 
         gaming_failing: list[SectionRevisionContract] = []
         gaming_instructions: list[str] = []
@@ -599,7 +637,9 @@ class EducationTrackPlugin(TrackPlugin):
                     concrete_fix=f"Remove or fix unverified numbers not in source: {unv_str}",
                 )
             )
-            gaming_instructions.append(f"Remove or fix unverified numbers not in source: {unv_str}.")
+            gaming_instructions.append(
+                f"Remove or fix unverified numbers not in source: {unv_str}."
+            )
 
         if is_gaming and clip_coverage < 0.85:
             gaming_failing.append(
@@ -609,7 +649,9 @@ class EducationTrackPlugin(TrackPlugin):
                     concrete_fix="Replace generic clip cues with concrete gameplay/UI actions",
                 )
             )
-            gaming_instructions.append("Replace generic clip cues with concrete gameplay/UI actions.")
+            gaming_instructions.append(
+                "Replace generic clip cues with concrete gameplay/UI actions."
+            )
 
         if llm_runner:
             prompt_template = self.get_prompt("strategist_critique")
@@ -635,16 +677,40 @@ class EducationTrackPlugin(TrackPlugin):
             )
             try:
                 parsed_json = self._extract_json(raw_response)
-                if any(k in parsed_json for k in ("hook_tension_score", "hook_tension")):
-                    hook_score = float(parsed_json.get("hook_tension_score", parsed_json.get("hook_tension", 7.5)))
-                    info_score = float(parsed_json.get("info_density_score", parsed_json.get("info_density", 7.5)))
-                    value_score = float(parsed_json.get("value_delta_score", parsed_json.get("value_delta", 7.5)))
-                    tech_score = float(parsed_json.get("technical_precision_score", parsed_json.get("technical_precision", 7.5)))
+                if any(
+                    k in parsed_json for k in ("hook_tension_score", "hook_tension")
+                ):
+                    hook_score = float(
+                        parsed_json.get(
+                            "hook_tension_score", parsed_json.get("hook_tension", 7.5)
+                        )
+                    )
+                    info_score = float(
+                        parsed_json.get(
+                            "info_density_score", parsed_json.get("info_density", 7.5)
+                        )
+                    )
+                    value_score = float(
+                        parsed_json.get(
+                            "value_delta_score", parsed_json.get("value_delta", 7.5)
+                        )
+                    )
+                    tech_score = float(
+                        parsed_json.get(
+                            "technical_precision_score",
+                            parsed_json.get("technical_precision", 7.5),
+                        )
+                    )
 
                     failing_raw = parsed_json.get("failing_sections", [])
                     failing_sections = []
                     for item in failing_raw:
-                        if isinstance(item, dict) and "section" in item and "issue" in item and "concrete_fix" in item:
+                        if (
+                            isinstance(item, dict)
+                            and "section" in item
+                            and "issue" in item
+                            and "concrete_fix" in item
+                        ):
                             failing_sections.append(
                                 SectionRevisionContract(
                                     section=item["section"],
@@ -669,19 +735,35 @@ class EducationTrackPlugin(TrackPlugin):
                     all_instructions = rev_instr
                     if gaming_instructions:
                         combined_g = " ".join(gaming_instructions)
-                        all_instructions = f"{rev_instr} {combined_g}".strip() if rev_instr.strip() else combined_g
+                        all_instructions = (
+                            f"{rev_instr} {combined_g}".strip()
+                            if rev_instr.strip()
+                            else combined_g
+                        )
 
-                    if round(dot_product, 2) < thresh and not all_failing and not all_instructions.strip():
-                        all_instructions = "Refine draft to improve hook tension and technical depth."
+                    if (
+                        round(dot_product, 2) < thresh
+                        and not all_failing
+                        and not all_instructions.strip()
+                    ):
+                        all_instructions = (
+                            "Refine draft to improve hook tension and technical depth."
+                        )
 
                     cliche_pen = round(cliche_count * 1.2, 4)
                     pacing_pen = round(min(2.5, max(0.0, pacing_overflow) * 0.05), 4)
                     ungrounded_pen = round(len(unverified_numbers) * 0.8, 4)
 
                     if has_gaming_violation:
-                        clip_pen = round((0.85 - clip_coverage) * 3.0, 4) if clip_coverage < 0.85 else 0.0
+                        clip_pen = (
+                            round((0.85 - clip_coverage) * 3.0, 4)
+                            if clip_coverage < 0.85
+                            else 0.0
+                        )
                         min_needed = max(0.0, (dot_product - thresh) + 0.5)
-                        ungrounded_pen = round(max(len(unverified_numbers) * 1.2 + clip_pen, min_needed), 4)
+                        ungrounded_pen = round(
+                            max(len(unverified_numbers) * 1.2 + clip_pen, min_needed), 4
+                        )
 
                     pen_breakdown = {
                         "cliche_penalty": cliche_pen,
@@ -735,20 +817,28 @@ class EducationTrackPlugin(TrackPlugin):
         active_weights = (
             weights
             if weights is not None
-            else (domain_plugin.default_weights if domain_plugin else EvaluationWeightsContract())
+            else (
+                domain_plugin.default_weights
+                if domain_plugin
+                else EvaluationWeightsContract()
+            )
         ).normalized()
         thresh = domain_plugin.approval_threshold if domain_plugin else 7.5
 
         # Scan draft for banned patterns / clichés
-        banned = list(domain_plugin.banned_patterns) if domain_plugin and domain_plugin.banned_patterns else [
-            "wait, pause for 10 seconds",
-            "in today's rapidly evolving",
-            "delve into",
-            "game-changer",
-            "from alan turing to chatgpt",
-            "unlock the power of",
-            "almost everyone implements",
-        ]
+        banned = (
+            list(domain_plugin.banned_patterns)
+            if domain_plugin and domain_plugin.banned_patterns
+            else [
+                "wait, pause for 10 seconds",
+                "in today's rapidly evolving",
+                "delve into",
+                "game-changer",
+                "from alan turing to chatgpt",
+                "unlock the power of",
+                "almost everyone implements",
+            ]
+        )
         full_text = f"{writer.hook_spoken} {writer.body_spoken} {writer.call_to_action} {writer.full_script}".lower()
         cliche_count = sum(1 for p in banned if p.lower() in full_text)
 
@@ -777,11 +867,15 @@ class EducationTrackPlugin(TrackPlugin):
         )
         if is_gaming and gaming_inputs is not None:
             full_script_content = f"{writer.hook_spoken} {writer.body_spoken} {writer.call_to_action} {writer.full_script}"
-            unverified_numbers = verify_gaming_numbers(full_script_content, cues, gaming_inputs.source_material)
+            unverified_numbers = verify_gaming_numbers(
+                full_script_content, cues, gaming_inputs.source_material
+            )
             clip_coverage = compute_clip_cue_coverage(cues)
-            numeric_delta_verified = (len(unverified_numbers) == 0)
+            numeric_delta_verified = len(unverified_numbers) == 0
 
-        has_gaming_violation = is_gaming and ((len(unverified_numbers) > 0) or (clip_coverage < 0.85))
+        has_gaming_violation = is_gaming and (
+            (len(unverified_numbers) > 0) or (clip_coverage < 0.85)
+        )
 
         gaming_failing: list[SectionRevisionContract] = []
         gaming_instructions: list[str] = []
@@ -794,7 +888,9 @@ class EducationTrackPlugin(TrackPlugin):
                     concrete_fix=f"Remove or fix unverified numbers not in source: {unv_str}",
                 )
             )
-            gaming_instructions.append(f"Remove or fix unverified numbers not in source: {unv_str}.")
+            gaming_instructions.append(
+                f"Remove or fix unverified numbers not in source: {unv_str}."
+            )
 
         if is_gaming and clip_coverage < 0.85:
             gaming_failing.append(
@@ -804,7 +900,9 @@ class EducationTrackPlugin(TrackPlugin):
                     concrete_fix="Replace generic clip cues with concrete gameplay/UI actions",
                 )
             )
-            gaming_instructions.append("Replace generic clip cues with concrete gameplay/UI actions.")
+            gaming_instructions.append(
+                "Replace generic clip cues with concrete gameplay/UI actions."
+            )
 
         hook_score = 8.5
         info_score = 8.0
@@ -823,9 +921,13 @@ class EducationTrackPlugin(TrackPlugin):
         ungrounded_pen = round(len(unverified_numbers) * 0.8, 4)
 
         if has_gaming_violation:
-            clip_pen = round((0.85 - clip_coverage) * 3.0, 4) if clip_coverage < 0.85 else 0.0
+            clip_pen = (
+                round((0.85 - clip_coverage) * 3.0, 4) if clip_coverage < 0.85 else 0.0
+            )
             min_needed = max(0.0, (dot_product - thresh) + 0.5)
-            ungrounded_pen = round(max(len(unverified_numbers) * 1.2 + clip_pen, min_needed), 4)
+            ungrounded_pen = round(
+                max(len(unverified_numbers) * 1.2 + clip_pen, min_needed), 4
+            )
 
         pen_breakdown = {
             "cliche_penalty": cliche_pen,
@@ -838,7 +940,11 @@ class EducationTrackPlugin(TrackPlugin):
             rev_instr = " ".join(gaming_instructions)
         else:
             approved = round(dot_product, 2) >= thresh
-            rev_instr = "" if approved else "Elevate hook tension and technical depth to clear the high approval threshold."
+            rev_instr = (
+                ""
+                if approved
+                else "Elevate hook tension and technical depth to clear the high approval threshold."
+            )
 
         return StrategistCritiqueContract.from_scores(
             hook_tension_score=hook_score,
@@ -881,10 +987,13 @@ class EducationTrackPlugin(TrackPlugin):
         )
 
         if critique is not None and previous_draft is not None:
-            failing_str = "\n".join(
-                f"- Section [{f.section.upper()}]: Issue: {f.issue} -> Fix: {f.concrete_fix}"
-                for f in critique.failing_sections
-            ) or "- Address low-scoring dimensions"
+            failing_str = (
+                "\n".join(
+                    f"- Section [{f.section.upper()}]: Issue: {f.issue} -> Fix: {f.concrete_fix}"
+                    for f in critique.failing_sections
+                )
+                or "- Address low-scoring dimensions"
+            )
             user_prompt += (
                 f"\n\n--- PREVIOUS WRITER DRAFT (Score: {critique.weighted_score:.2f}/10.0, FAILED APPROVAL) ---\n"
                 f"Hook: {previous_draft.hook_spoken}\n"
@@ -918,7 +1027,9 @@ class EducationTrackPlugin(TrackPlugin):
             parsed_json = self._extract_json(raw_response)
             return WriterOutput(**parsed_json)
 
-        return self._generate_fallback_writer(topic, strategist, evidence_bundle=evidence_bundle)
+        return self._generate_fallback_writer(
+            topic, strategist, evidence_bundle=evidence_bundle
+        )
 
     def _run_director(
         self,

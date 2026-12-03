@@ -2,6 +2,7 @@
 
 import logging
 from typing import Any, Dict, List, Optional
+
 from fastapi import APIRouter, Depends, HTTPException, status
 
 from content_creation.api.dependencies import get_service_client
@@ -60,13 +61,18 @@ GAMING_CANDIDATE_TOPICS: List[TopicItemSchema] = [
 def _to_topic_schema(item: Any) -> TopicItemSchema:
     """Normalize raw topic item from storage/service into TopicItemSchema."""
     category = getattr(item, "category", None)
-    if hasattr(category, "value"):
-        category_str = category.value
-    else:
-        category_str = str(category) if category else "concept"
+    category_value = getattr(category, "value", None)
+    category_str = (
+        str(category_value)
+        if category_value is not None
+        else (str(category) if category else "concept")
+    )
 
     status_val = getattr(item, "status", None)
-    status_str = status_val.value if hasattr(status_val, "value") else str(status_val or "staged")
+    status_value = getattr(status_val, "value", None)
+    status_str = (
+        str(status_value) if status_value is not None else str(status_val or "staged")
+    )
 
     return TopicItemSchema(
         id=str(getattr(item, "id", "")),
@@ -128,7 +134,18 @@ def list_topics(
                 it
                 for it in results
                 if it.category == "gaming"
-                or any(k in it.title.lower() for k in ("game", "gaming", "esports", "meta", "patch", "clutch", "speedrun"))
+                or any(
+                    k in it.title.lower()
+                    for k in (
+                        "game",
+                        "gaming",
+                        "esports",
+                        "meta",
+                        "patch",
+                        "clutch",
+                        "speedrun",
+                    )
+                )
             ]
         elif strat == "education":
             results = [it for it in results if it.category != "gaming"]
@@ -198,9 +215,15 @@ def create_manual_topic(
         )
         if category != TopicCategory.CONCEPT:
             created_item.category = category
-            staged_dir = getattr(client.ctx.storage, "staged_dir", client.ctx.base_dir / "data" / "staged")
+            staged_dir = getattr(
+                client.ctx.storage,
+                "staged_dir",
+                client.ctx.base_dir / "data" / "staged",
+            )
             target_file = staged_dir / f"{created_item.id}.json"
-            target_file.write_text(created_item.model_dump_json(indent=2), encoding="utf-8")
+            target_file.write_text(
+                created_item.model_dump_json(indent=2), encoding="utf-8"
+            )
     except Exception as exc:
         logger.warning("Failed to create manual topic: %s", exc)
         raise HTTPException(
@@ -233,9 +256,16 @@ def select_topic(
         # Check staged
         staged = client.ctx.storage.get_staged(topic_id)
         if not staged:
-            g_match = next((g for g in GAMING_CANDIDATE_TOPICS if g.id == topic_id), None)
+            g_match = next(
+                (g for g in GAMING_CANDIDATE_TOPICS if g.id == topic_id), None
+            )
             if g_match:
-                from content_creation.models.topic import TopicCategory, TopicItem, TopicStatus
+                from content_creation.models.topic import (
+                    TopicCategory,
+                    TopicItem,
+                    TopicStatus,
+                )
+
                 staged_item = TopicItem(
                     id=g_match.id,
                     title=g_match.title,

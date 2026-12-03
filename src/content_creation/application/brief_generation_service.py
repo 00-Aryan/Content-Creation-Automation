@@ -1,9 +1,9 @@
 """Service for orchestrating Gemini-based brief generation."""
 
-from dataclasses import dataclass
 import logging
 import os
 import time
+from dataclasses import dataclass
 from typing import List, Optional
 
 from content_creation.application.context import ApplicationContext
@@ -53,7 +53,9 @@ class BriefGenerationService:
         if topic_id:
             items_to_process = [item for item in scored_items if item.id == topic_id]
             if not items_to_process:
-                target = ctx.storage.get_scored(topic_id) or ctx.storage.get_staged(topic_id)
+                target = ctx.storage.get_scored(topic_id) or ctx.storage.get_staged(
+                    topic_id
+                )
                 if target:
                     items_to_process = [target]
         else:
@@ -63,7 +65,9 @@ class BriefGenerationService:
             items_to_process.sort(key=lambda x: x.priority_score, reverse=True)
             if deduplicate:
                 deduplicator = SemanticDeduplicator()
-                items_to_process = deduplicator.deduplicate_scored_items(items_to_process)
+                items_to_process = deduplicator.deduplicate_scored_items(
+                    items_to_process
+                )
             items_to_process = items_to_process[:top_n]
 
         if not items_to_process:
@@ -83,7 +87,9 @@ class BriefGenerationService:
                     skipped_count += 1
                     continue
             except Exception as e:
-                logger.warning(f"Error checking storage for existing brief {item.id}: {e}")
+                logger.warning(
+                    f"Error checking storage for existing brief {item.id}: {e}"
+                )
 
             brief_file = ctx.storage.briefs_dir / f"{item.id}.json"
             if brief_file.exists():
@@ -101,7 +107,9 @@ class BriefGenerationService:
                                     item.raw_text = snip.snippet
                                     break
                 except Exception as e:
-                    logger.debug("Evidence bundle lookup error for thin item %s: %s", item.id, e)
+                    logger.debug(
+                        "Evidence bundle lookup error for thin item %s: %s", item.id, e
+                    )
 
             try:
                 brief = generate_brief(item, ctx.prompt_registry, api_key)
@@ -110,10 +118,17 @@ class BriefGenerationService:
                 is_manual = (
                     getattr(item, "source", None) == "manual"
                     or "manual" in getattr(item, "topic_tags", [])
-                    or (hasattr(item, "metadata") and item.metadata and getattr(item.metadata, "source_type", None) == "manual")
+                    or (
+                        hasattr(item, "metadata")
+                        and item.metadata
+                        and getattr(item.metadata, "source_type", None) == "manual"
+                    )
                 )
                 if is_manual:
-                    has_script = any(fmt in {"script", "short_video", "video"} for fmt in brief.recommended_formats)
+                    has_script = any(
+                        fmt in {"script", "short_video", "video"}
+                        for fmt in brief.recommended_formats
+                    )
                     if not has_script:
                         brief.recommended_formats.append("script")
 
@@ -145,8 +160,14 @@ class BriefGenerationService:
                 nested_err = getattr(e, "error", None)
                 is_auth_error = (
                     getattr(e, "category", None) == ErrorCategory.AUTH
-                    or (isinstance(prov_err, ProviderError) and prov_err.category == ErrorCategory.AUTH)
-                    or (isinstance(nested_err, ProviderError) and nested_err.category == ErrorCategory.AUTH)
+                    or (
+                        isinstance(prov_err, ProviderError)
+                        and prov_err.category == ErrorCategory.AUTH
+                    )
+                    or (
+                        isinstance(nested_err, ProviderError)
+                        and nested_err.category == ErrorCategory.AUTH
+                    )
                     or "API_KEY_INVALID" in str(e).upper()
                     or "API key not found" in str(e)
                     or getattr(e, "code", None) in (401, 403)

@@ -14,20 +14,23 @@ src_dir = str(Path(__file__).resolve().parent.parent.parent)
 if src_dir not in sys.path:
     sys.path.insert(0, src_dir)
 
-from content_creation.ui.components.status import (
-    render_header,
-    render_api_health,
-    render_metric_cards,
-    render_track_and_mode_selectors,
-)
 from content_creation.ui.components.notification_panel import (
     render_notification_badge,
     render_notification_badge_fragment,
     render_notification_center,
-    render_notification_summary_panel,
     render_notification_summary_fragment,
+    render_notification_summary_panel,
 )
-from content_creation.ui.services.client import ServiceClient, ensure_database_initialized
+from content_creation.ui.components.status import (
+    render_api_health,
+    render_header,
+    render_metric_cards,
+    render_track_and_mode_selectors,
+)
+from content_creation.ui.services.client import (
+    ServiceClient,
+    ensure_database_initialized,
+)
 from content_creation.ui.state.session import init_session_state
 
 
@@ -37,14 +40,14 @@ def main() -> None:
         page_title="🏠 Dashboard",
         page_icon="🚀",
         layout="wide",
-        initial_sidebar_state="expanded"
+        initial_sidebar_state="expanded",
     )
 
     # 2. Init UI State, DB, and resolve client context
     init_session_state()
     ensure_database_initialized()
     client = ServiceClient()
-    
+
     # 3. Sidebar status checking and track/mode selectors
     render_api_health(client.is_generation_available())
     render_track_and_mode_selectors()
@@ -52,7 +55,7 @@ def main() -> None:
     # 4. Sidebar notification badge (live via native 5s fragment polling per ADR-001)
     with st.sidebar:
         render_notification_badge_fragment(client)
-    
+
     # 5. Render main layout
     render_header()
     try:
@@ -74,12 +77,12 @@ def main() -> None:
 
     # 6. Notification Summary Panel (live via native 5s fragment polling per ADR-001)
     render_notification_summary_fragment(client)
-    
+
     st.markdown("---")
     st.markdown("### 🎛️ E2E Pipeline Orchestration")
-    
+
     col1, col2 = st.columns([1, 2])
-    
+
     with col1:
         st.markdown(
             "Click below to trigger the entire pipeline execution end-to-end "
@@ -88,7 +91,7 @@ def main() -> None:
         top_n = st.number_input("Top items", min_value=1, max_value=20, value=5, step=1)
         source_filter = st.text_input("Source ID Filter (Optional)", value="")
         run_btn = st.button("▶ Run Full Pipeline", type="primary", width="stretch")
-        
+
     with col2:
         if run_btn:
             with st.status("Running full pipeline...", expanded=True) as status:
@@ -118,22 +121,20 @@ def main() -> None:
                     status.update(label="Pipeline execution failed.", state="error")
                     st.error(f"Failed to execute pipeline service: {e}")
         else:
-            st.markdown(
-                "Console output will appear here after triggering execution."
-            )
+            st.markdown("Console output will appear here after triggering execution.")
             st.code("No pipeline run active.")
 
     st.markdown("---")
     st.markdown("### 📈 Workflow Status Summaries")
-    
+
     workflow_states = client.list_workflow_states()
-    
+
     if workflow_states:
         matrix_data = []
         for ws in workflow_states:
             scored_item = client.get_scored_topic(ws.topic_id)
             title = scored_item.title if scored_item else f"Topic {ws.topic_id[:8]}"
-            
+
             row = {
                 "Topic Title": title,
                 "Brief": "⚪ Pending",
@@ -144,14 +145,14 @@ def main() -> None:
                 "Carousel": "⚪ Pending",
                 "Newsletter": "⚪ Pending",
             }
-            
+
             status_emojis = {
                 "completed": "🟢 Completed",
                 "failed": "🔴 Failed",
                 "pending": "⚪ Pending",
-                "needs_review": "🟡 Review Needed"
+                "needs_review": "🟡 Review Needed",
             }
-            
+
             for stage_name, art_state in ws.stages.items():
                 col_name = {
                     "brief": "Brief",
@@ -160,38 +161,42 @@ def main() -> None:
                     "thumbnail": "Thumbnail",
                     "script": "Script",
                     "carousel": "Carousel",
-                    "newsletter": "Newsletter"
+                    "newsletter": "Newsletter",
                 }.get(stage_name)
                 if col_name and col_name in row:
                     row[col_name] = status_emojis.get(art_state.status, "⚪ Pending")
             matrix_data.append(row)
-            
+
         st.dataframe(matrix_data, width="stretch")
     else:
         st.info("No workflow state records found.")
 
     st.markdown("---")
     st.markdown("### 🕒 Recent Pipeline Activity")
-    
+
     activity_events = []
     if workflow_states:
         for state in workflow_states:
             for stage_name, art_state in state.stages.items():
                 if art_state.status == "completed" and art_state.completed_at:
-                    activity_events.append({
-                        "Timestamp": art_state.completed_at,
-                        "Topic ID": state.topic_id[:8],
-                        "Stage": stage_name.replace("_", " ").title(),
-                        "Status": "Success 🟢",
-                    })
+                    activity_events.append(
+                        {
+                            "Timestamp": art_state.completed_at,
+                            "Topic ID": state.topic_id[:8],
+                            "Stage": stage_name.replace("_", " ").title(),
+                            "Status": "Success 🟢",
+                        }
+                    )
                 elif art_state.status == "failed":
-                    activity_events.append({
-                        "Timestamp": "N/A",
-                        "Topic ID": state.topic_id[:8],
-                        "Stage": stage_name.replace("_", " ").title(),
-                        "Status": "Failed 🔴",
-                    })
-        
+                    activity_events.append(
+                        {
+                            "Timestamp": "N/A",
+                            "Topic ID": state.topic_id[:8],
+                            "Stage": stage_name.replace("_", " ").title(),
+                            "Status": "Failed 🔴",
+                        }
+                    )
+
         activity_events.sort(key=lambda x: x["Timestamp"] or "", reverse=True)
         if activity_events:
             st.table(activity_events[:10])

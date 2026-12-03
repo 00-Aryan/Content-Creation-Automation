@@ -3,26 +3,30 @@
 import json
 import tempfile
 from pathlib import Path
+
 import pytest
 from pydantic import ValidationError
 
 from content_creation.contracts.base import BaseContract
-from content_creation.contracts.topic import TopicItemContract
+from content_creation.contracts.review import (
+    ReviewDecisionContract,
+    ReviewHistoryEntryContract,
+)
 from content_creation.contracts.score import RubricBreakdown, TopicScoreContract
 from content_creation.contracts.storyboard import FormatPlan, StoryboardContract
-from content_creation.contracts.review import ReviewDecisionContract, ReviewHistoryEntryContract
-from content_creation.storage.local import LocalStorage
+from content_creation.contracts.topic import TopicItemContract
 from content_creation.domains.storyboard import Storyboard
 from content_creation.models.topic import ScoredTopicItem, TopicCategory
 from content_creation.scoring.config import ScoringConfig
 from content_creation.scoring.engine import ScoringEngine
 from content_creation.shared.enums import ReviewStatus
+from content_creation.storage.local import LocalStorage
 from scripts.check_lane_boundaries import check_boundaries
-
 
 # ==============================================================================
 # 1. TopicItemContract Immutability vs. TopicScoreContract Rubric Fields
 # ==============================================================================
+
 
 class TestTopicContractDecoupling:
     """Verifies decoupling of immutable topic items from explicit score contracts."""
@@ -72,7 +76,13 @@ class TestTopicContractDecoupling:
             sub_scores=rubric,
             rationale="High student usefulness and strong explainability.",
             decision="scored",
-            rules_fired=["student_usefulness", "novelty", "credibility", "explainability", "hook_potential"],
+            rules_fired=[
+                "student_usefulness",
+                "novelty",
+                "credibility",
+                "explainability",
+                "hook_potential",
+            ],
         )
 
         assert score.schema_id == "contract:topic_score"
@@ -88,6 +98,7 @@ class TestTopicContractDecoupling:
     def test_scoring_engine_produces_contract_without_mutating_topic(self):
         """ScoringEngine.score_topic produces TopicScoreContract while keeping topic untouched."""
         from content_creation.scoring.config import load_scoring_config
+
         config = load_scoring_config(Path("config/scoring.yaml"))
         scorer = ScoringEngine(config)
 
@@ -119,6 +130,7 @@ class TestTopicContractDecoupling:
 # ==============================================================================
 # 2. Extensible Format Planning in StoryboardContract (Dict[str, FormatPlan])
 # ==============================================================================
+
 
 class TestStoryboardExtensibleFormatPlanning:
     """Verifies that StoryboardContract and Storyboard support dynamic FormatPlan mappings."""
@@ -157,10 +169,19 @@ class TestStoryboardExtensibleFormatPlanning:
 
         assert sb_contract.schema_id == "contract:storyboard"
         assert len(sb_contract.formats) == 3
-        assert sb_contract.get_format_plan("short_video").hook == "Stop scrolling if you train transformers."
-        assert sb_contract.get_format_plan("linkedin").cta == "Drop your thoughts in the comments."
+        assert (
+            sb_contract.get_format_plan("short_video").hook
+            == "Stop scrolling if you train transformers."
+        )
+        assert (
+            sb_contract.get_format_plan("linkedin").cta
+            == "Drop your thoughts in the comments."
+        )
         assert sb_contract.get_format_plan("gaming_clip").format_type == "gaming_clip"
-        assert "Reinforcement learning agent overtakes human speedrun." in sb_contract.get_format_plan("gaming_clip").allocated_claims
+        assert (
+            "Reinforcement learning agent overtakes human speedrun."
+            in sb_contract.get_format_plan("gaming_clip").allocated_claims
+        )
 
     def test_domain_storyboard_conversion_and_extensibility(self):
         """Domain Storyboard converts cleanly to/from StoryboardContract with custom formats."""
@@ -179,12 +200,14 @@ class TestStoryboardExtensibleFormatPlanning:
         assert sb.formats["short_video"].hook == "Video Hook"
 
         # Add a custom format without changing Storyboard schema
-        sb.add_format_plan(FormatPlan(
-            format_type="gaming_clip",
-            hook="Insane clutch play by autonomous bot",
-            cta="Watch full run",
-            allocated_claims=["Sub-second reaction latency"],
-        ))
+        sb.add_format_plan(
+            FormatPlan(
+                format_type="gaming_clip",
+                hook="Insane clutch play by autonomous bot",
+                cta="Watch full run",
+                allocated_claims=["Sub-second reaction latency"],
+            )
+        )
 
         assert "gaming_clip" in sb.formats
         assert "gaming_clip" in sb.formats_planned
@@ -192,7 +215,10 @@ class TestStoryboardExtensibleFormatPlanning:
         # Roundtrip via contract
         contract = sb.to_contract()
         assert isinstance(contract, StoryboardContract)
-        assert contract.formats["gaming_clip"].hook == "Insane clutch play by autonomous bot"
+        assert (
+            contract.formats["gaming_clip"].hook
+            == "Insane clutch play by autonomous bot"
+        )
 
         restored_sb = Storyboard.from_contract(contract)
         assert restored_sb.topic_id == "topic-sb-100"
@@ -202,6 +228,7 @@ class TestStoryboardExtensibleFormatPlanning:
 # ==============================================================================
 # 3. Immutable Reviewed Artifacts via ReviewHistoryEntryContract
 # ==============================================================================
+
 
 class TestReviewImmutability:
     """Verifies asset artifacts remain immutable on disk when review actions occur."""
@@ -249,14 +276,20 @@ class TestReviewImmutability:
             assert history[0].new_status == ReviewStatus.APPROVED
 
             # Assert effective status resolves dynamically as APPROVED
-            assert storage.get_effective_review_status("brief", topic_id) == ReviewStatus.APPROVED
+            assert (
+                storage.get_effective_review_status("brief", topic_id)
+                == ReviewStatus.APPROVED
+            )
             loaded_brief = storage.get_brief(topic_id)
             assert loaded_brief is not None
             assert loaded_brief.review_status == ReviewStatus.APPROVED
 
             # 2. Second review action: REJECT with reviewer notes
             res2 = storage.update_asset_status_with_notes(
-                "brief", topic_id, ReviewStatus.REJECTED, notes="Analogies need simplifying."
+                "brief",
+                topic_id,
+                ReviewStatus.REJECTED,
+                notes="Analogies need simplifying.",
             )
             assert res2 is True
 
@@ -271,8 +304,14 @@ class TestReviewImmutability:
             assert history2[1].notes == "Analogies need simplifying."
 
             # Effective status resolves to latest entry (REJECTED)
-            assert storage.get_effective_review_status("brief", topic_id) == ReviewStatus.REJECTED
-            assert storage.get_effective_review_notes("brief", topic_id) == "Analogies need simplifying."
+            assert (
+                storage.get_effective_review_status("brief", topic_id)
+                == ReviewStatus.REJECTED
+            )
+            assert (
+                storage.get_effective_review_notes("brief", topic_id)
+                == "Analogies need simplifying."
+            )
             loaded_brief2 = storage.get_brief(topic_id)
             assert loaded_brief2.review_status == ReviewStatus.REJECTED
             assert loaded_brief2.review_notes == "Analogies need simplifying."
@@ -288,10 +327,13 @@ class TestReviewImmutability:
 # 4. Module & Lane Boundary Verification
 # ==============================================================================
 
+
 class TestLaneBoundaries:
     """Verifies that all codebase lanes adhere to the architectural import matrix."""
 
     def test_pipeline_lane_boundaries(self):
         """Assert zero forbidden cross-lane imports exist across the codebase."""
         violations = check_boundaries()
-        assert violations == [], f"Found architectural boundary violations:\n" + "\n".join(violations)
+        assert (
+            violations == []
+        ), f"Found architectural boundary violations:\n" + "\n".join(violations)

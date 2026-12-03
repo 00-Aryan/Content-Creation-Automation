@@ -1,6 +1,7 @@
 """Publishing and receipt contracts (Stage 11 Publishing -> Stage 12 Analytics)."""
 
 from typing import Dict, Literal
+
 from pydantic import Field
 
 from content_creation.contracts.base import BaseContract

@@ -145,9 +145,7 @@ class SQLiteEventRepository(EventRepository):
     def get_event(self, event_id: UUID) -> Optional[EventRecord]:
         """Retrieve a single event by ID."""
         conn = self._get_conn()
-        cursor = conn.execute(
-            "SELECT * FROM events WHERE id = ?", (str(event_id),)
-        )
+        cursor = conn.execute("SELECT * FROM events WHERE id = ?", (str(event_id),))
         row = cursor.fetchone()
         return self._row_to_record(row) if row else None
 
@@ -280,5 +278,7 @@ class SQLiteEventRepository(EventRepository):
         conn.commit()
         deleted = cursor.rowcount
         if deleted > 0:
-            logger.info("Deleted %d expired events before %s", deleted, before.isoformat())
+            logger.info(
+                "Deleted %d expired events before %s", deleted, before.isoformat()
+            )
         return deleted

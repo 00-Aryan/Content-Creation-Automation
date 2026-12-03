@@ -72,7 +72,9 @@ def _migrate_jobs_table(conn: sqlite3.Connection) -> None:
         cur.execute("ALTER TABLE jobs RENAME TO jobs_old_migrate")
         cur.execute(JOBS_SCHEMA_SQL)
         common_cols = ", ".join(cols)
-        cur.execute(f"INSERT INTO jobs ({common_cols}) SELECT {common_cols} FROM jobs_old_migrate")
+        cur.execute(
+            f"INSERT INTO jobs ({common_cols}) SELECT {common_cols} FROM jobs_old_migrate"
+        )
         cur.execute("DROP TABLE jobs_old_migrate")
         conn.commit()
 
@@ -88,7 +90,9 @@ def _migrate_locks_table(conn: sqlite3.Connection) -> None:
         cur.execute("ALTER TABLE locks RENAME TO locks_old_migrate")
         cur.execute(LOCKS_SCHEMA_SQL)
         common_cols = ", ".join(cols)
-        cur.execute(f"INSERT INTO locks ({common_cols}) SELECT {common_cols} FROM locks_old_migrate")
+        cur.execute(
+            f"INSERT INTO locks ({common_cols}) SELECT {common_cols} FROM locks_old_migrate"
+        )
         cur.execute("DROP TABLE locks_old_migrate")
         conn.commit()
 

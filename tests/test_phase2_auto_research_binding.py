@@ -3,6 +3,7 @@
 from pathlib import Path
 from typing import Generator, Tuple
 from unittest.mock import MagicMock, patch
+
 import pytest
 from fastapi.testclient import TestClient
 
@@ -10,20 +11,31 @@ from content_creation.api.app import create_app
 from content_creation.api.dependencies import get_service_client
 from content_creation.application.context import ApplicationContext
 from content_creation.application.research_service import ResearchService
-from content_creation.contracts.evidence import EvidenceBundleContract, EvidenceItemContract
+from content_creation.contracts.evidence import (
+    EvidenceBundleContract,
+    EvidenceItemContract,
+)
 from content_creation.models.topic import ScoredTopicItem, TopicCategory, TopicStatus
 from content_creation.research.research_engine import ResearchEngine
 from content_creation.research.search_adapter import MockSearchAdapter, SearchResult
-from content_creation.tracks.education.models import StrategistOutput, WriterOutput, DirectorCueSheet
+from content_creation.tracks.education.models import (
+    DirectorCueSheet,
+    StrategistOutput,
+    WriterOutput,
+)
 from content_creation.ui.services.client import ServiceClient
 
 
 @pytest.fixture
-def phase2_env(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Generator[Tuple[TestClient, ServiceClient, ApplicationContext], None, None]:
+def phase2_env(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> Generator[Tuple[TestClient, ServiceClient, ApplicationContext], None, None]:
     """Isolated environment with seeded custom topic."""
     (tmp_path / "data").mkdir(parents=True, exist_ok=True)
     monkeypatch.setenv("CONTENT_FACTORY_ROOT", str(tmp_path))
-    monkeypatch.setenv("CONTENT_FACTORY_DB_PATH", str(tmp_path / "data" / "content_factory.db"))
+    monkeypatch.setenv(
+        "CONTENT_FACTORY_DB_PATH", str(tmp_path / "data" / "content_factory.db")
+    )
     ctx = ApplicationContext.create(base_dir=tmp_path)
 
     # Seed a custom topic without attached evidence
@@ -53,6 +65,7 @@ def phase2_env(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Generator[Tup
 # ==============================================================================
 # 1. Custom Topic Auto-Research Trigger & Evidence Binding
 # ==============================================================================
+
 
 def test_custom_topic_triggers_auto_research_binding(
     phase2_env: Tuple[TestClient, ServiceClient, ApplicationContext],
@@ -124,8 +137,14 @@ def test_custom_topic_triggers_auto_research_binding(
     assert result.research_status == "attached"
 
     # 3. Evidence was injected into the role prompts (Writer and Strategist system prompts)
-    assert any(item.evidence_id in captured_systems.get("writer", "") for item in saved_bundle.items)
-    assert any(item.evidence_id in captured_systems.get("strategist", "") for item in saved_bundle.items)
+    assert any(
+        item.evidence_id in captured_systems.get("writer", "")
+        for item in saved_bundle.items
+    )
+    assert any(
+        item.evidence_id in captured_systems.get("strategist", "")
+        for item in saved_bundle.items
+    )
 
     # 4. Fallback execution also cleanly injects citations into writer script
     fallback_result = client.execute_creative_chain(
@@ -135,12 +154,15 @@ def test_custom_topic_triggers_auto_research_binding(
         disable_live_runner=True,
     )
     _, fallback_writer, _ = fallback_result.result
-    assert any(item.evidence_id in fallback_writer.full_script for item in saved_bundle.items)
+    assert any(
+        item.evidence_id in fallback_writer.full_script for item in saved_bundle.items
+    )
 
 
 # ==============================================================================
 # 2. Subsequent Calls Reuse Attached Evidence Without Re-Fetching
 # ==============================================================================
+
 
 def test_subsequent_calls_reuse_attached_evidence(
     phase2_env: Tuple[TestClient, ServiceClient, ApplicationContext],
@@ -195,6 +217,7 @@ def test_subsequent_calls_reuse_attached_evidence(
 # 3. Offline / Failing ResearchService Degrades Cleanly
 # ==============================================================================
 
+
 def test_offline_failing_research_degrades_cleanly(
     phase2_env: Tuple[TestClient, ServiceClient, ApplicationContext],
 ):
@@ -203,7 +226,11 @@ def test_offline_failing_research_degrades_cleanly(
     topic_id = "custom_agent_evals"
 
     # Simulate network / search adapter failure
-    with patch.object(ResearchService, "enrich_topic", side_effect=RuntimeError("DNS lookup failed: network offline")):
+    with patch.object(
+        ResearchService,
+        "enrich_topic",
+        side_effect=RuntimeError("DNS lookup failed: network offline"),
+    ):
         resp = test_client.post(
             "/scripts/generate",
             json={"topic_id": topic_id, "plugin_id": "ai_engineering"},
@@ -223,6 +250,7 @@ def test_offline_failing_research_degrades_cleanly(
 # ==============================================================================
 # 4. Successful Research Populates evidence_sources in API Response
 # ==============================================================================
+
 
 def test_successful_research_populates_api_response_evidence_sources(
     phase2_env: Tuple[TestClient, ServiceClient, ApplicationContext],

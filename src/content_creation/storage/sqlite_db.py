@@ -64,6 +64,7 @@ def create_connection(
     Returns:
         Configured sqlite3.Connection with WAL, NORMAL sync, foreign keys, and 5000ms busy timeout.
     """
+    target_path: Union[Path, str]
     if db_path is None:
         target_path = get_db_path()
     else:
@@ -80,7 +81,9 @@ def create_connection(
     return configure_connection(conn)
 
 
-def init_content_factory_db(conn_or_path: Optional[Union[sqlite3.Connection, Path, str]] = None) -> None:
+def init_content_factory_db(
+    conn_or_path: Optional[Union[sqlite3.Connection, Path, str]] = None,
+) -> None:
     """Initialize all 6 subsystem schemas idempotently in a single transaction."""
     if conn_or_path is None:
         conn_or_path = get_db_path()
@@ -99,10 +102,10 @@ def _apply_schemas(conn: sqlite3.Connection) -> None:
     """Run all subsystem schema initializers."""
     from content_creation.audit.schema import create_audit_schema
     from content_creation.events.store.schema import create_event_store_schema
+    from content_creation.inference.token_budget import create_token_ledger_schema
     from content_creation.jobs.schema import create_job_schema, create_lock_schema
     from content_creation.metrics.schema import create_metrics_schema
     from content_creation.notifications.schema import create_notification_schema
-    from content_creation.inference.token_budget import create_token_ledger_schema
 
     create_job_schema(conn)
     create_lock_schema(conn)

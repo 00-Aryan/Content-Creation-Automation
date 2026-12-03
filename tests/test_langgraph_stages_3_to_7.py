@@ -1,9 +1,9 @@
 """Unit and integration tests for Stages 3-7 LangGraph workflow."""
 
-import pytest
 from pathlib import Path
-from typing import Dict, Any
+from typing import Any, Dict
 
+import pytest
 from langgraph.types import Command
 
 from content_creation.contracts.score import RubricBreakdown, TopicScoreContract
@@ -45,7 +45,13 @@ def sample_score(sample_topic: TopicItemContract) -> TopicScoreContract:
             hook_potential=9.0,
         ),
         decision="scored",
-        rules_fired=["student_usefulness", "novelty", "credibility", "explainability", "hook_potential"],
+        rules_fired=[
+            "student_usefulness",
+            "novelty",
+            "credibility",
+            "explainability",
+            "hook_potential",
+        ],
     )
 
 
@@ -156,14 +162,21 @@ def test_interrupt_pause_and_command_resume_stage5_and_stage7(
 
     # 2. Reject at Stage 5 -> loops back to stage5_storyboard and re-interrupts at stage5_approval
     out_rev5 = graph.invoke(
-        Command(resume={"approved": False, "instruction": "Target undergraduate students with simpler analogies"}),
+        Command(
+            resume={
+                "approved": False,
+                "instruction": "Target undergraduate students with simpler analogies",
+            }
+        ),
         config=cfg,
     )
     assert "__interrupt__" in out_rev5
     assert out_rev5["__interrupt__"][0].value.get("gate") == "stage5_approval"
 
     state_after_rev5 = graph.get_state(cfg).values
-    assert any("simpler analogies" in note for note in state_after_rev5["revision_notes"])
+    assert any(
+        "simpler analogies" in note for note in state_after_rev5["revision_notes"]
+    )
 
     # 3. Approve at Stage 5 -> advances to Stage 7
     out_to_7 = graph.invoke(Command(resume={"approved": True}), config=cfg)
@@ -171,7 +184,12 @@ def test_interrupt_pause_and_command_resume_stage5_and_stage7(
 
     # 4. Request revision at Stage 7 -> loops back to stage5_storyboard and pauses at stage5_approval
     out_rev7 = graph.invoke(
-        Command(resume={"action": "revise", "notes": "Newsletter technical breakdown requires more code snippets"}),
+        Command(
+            resume={
+                "action": "revise",
+                "notes": "Newsletter technical breakdown requires more code snippets",
+            }
+        ),
         config=cfg,
     )
     assert "__interrupt__" in out_rev7
@@ -180,7 +198,9 @@ def test_interrupt_pause_and_command_resume_stage5_and_stage7(
     state_after_rev7 = graph.get_state(cfg).values
     assert state_after_rev7["stage7_verdict"] == "revised"
     assert len(state_after_rev7["review_history"]) == 1
-    assert state_after_rev7["review_history"][0]["new_status"] == ReviewStatus.NEEDS_REVIEW
+    assert (
+        state_after_rev7["review_history"][0]["new_status"] == ReviewStatus.NEEDS_REVIEW
+    )
 
     # 5. Approve Stage 5 and then Stage 7 to reach completion
     graph.invoke(Command(resume={"approved": True}), config=cfg)
@@ -226,7 +246,13 @@ def test_parallel_send_asset_generation_multiple_formats(
     assert len(assets) == 5
 
     formats_generated = {a["format_type"] for a in assets}
-    assert formats_generated == {"short_video", "carousel", "newsletter", "thumbnail", "linkedin"}
+    assert formats_generated == {
+        "short_video",
+        "carousel",
+        "newsletter",
+        "thumbnail",
+        "linkedin",
+    }
 
     # Verify format-specific payload schemas
     short_video = next(a for a in assets if a["format_type"] == "short_video")
@@ -316,15 +342,21 @@ def test_stage7_revision_clears_stale_assets_on_loopback(
     # Confirm Pass 1 produced 3 assets
     state_pass1 = graph.get_state(cfg).values
     assert len(state_pass1["generated_assets"]) == 3
-    assert {a["format_type"] for a in state_pass1["generated_assets"]} == {"short_video", "carousel", "newsletter"}
+    assert {a["format_type"] for a in state_pass1["generated_assets"]} == {
+        "short_video",
+        "carousel",
+        "newsletter",
+    }
 
     # Loop back via Stage 7 revise with updated active_formats
     graph.invoke(
-        Command(resume={
-            "action": "revise",
-            "notes": "Switch to only thumbnail and linkedin",
-            "active_formats": ["thumbnail", "linkedin"],
-        }),
+        Command(
+            resume={
+                "action": "revise",
+                "notes": "Switch to only thumbnail and linkedin",
+                "active_formats": ["thumbnail", "linkedin"],
+            }
+        ),
         config=cfg,
     )
 
@@ -336,4 +368,3 @@ def test_stage7_revision_clears_stale_assets_on_loopback(
     pass2_formats = {a["format_type"] for a in state_pass2["generated_assets"]}
     assert pass2_formats == {"thumbnail", "linkedin"}
     assert len(state_pass2["generated_assets"]) == 2
-

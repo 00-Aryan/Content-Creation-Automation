@@ -6,10 +6,15 @@ import sqlite3
 import threading
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import Any, List, Optional, Union
+from typing import Any, Dict, List, Optional, Union
 from uuid import UUID
 
-from content_creation.audit.models import AuditRecord, AuditActorType, AuditSource, AuditSeverity
+from content_creation.audit.models import (
+    AuditActorType,
+    AuditRecord,
+    AuditSeverity,
+    AuditSource,
+)
 from content_creation.audit.repository import AuditRepository
 from content_creation.audit.schema import create_audit_schema
 from content_creation.platform.storage.database import create_connection, get_db_path
@@ -28,7 +33,7 @@ class SQLiteAuditRepository(AuditRepository):
         self._db_path = str(db_path) if db_path is not None else str(get_db_path())
         self._local = threading.local()
         self._lock = threading.Lock()
-        self._all_conns = []
+        self._all_conns: List[sqlite3.Connection] = []
         self._init_schema()
 
     def _get_conn(self) -> sqlite3.Connection:
@@ -111,7 +116,7 @@ class SQLiteAuditRepository(AuditRepository):
                 severity,
             ) = row
 
-        metadata = {}
+        metadata: Dict[str, Any] = {}
         try:
             metadata = json.loads(metadata_json) if metadata_json else {}
         except (json.JSONDecodeError, TypeError):
@@ -162,7 +167,9 @@ class SQLiteAuditRepository(AuditRepository):
                 ),
             )
             conn.commit()
-            logger.debug("Saved audit record %s (%s)", record.audit_id, record.action_type)
+            logger.debug(
+                "Saved audit record %s (%s)", record.audit_id, record.action_type
+            )
         except sqlite3.Error:
             logger.exception("Failed to save audit record %s", record.audit_id)
             conn.rollback()
@@ -171,9 +178,7 @@ class SQLiteAuditRepository(AuditRepository):
     def get_record(self, audit_id: UUID) -> Optional[AuditRecord]:
         """Retrieve a single audit record by ID."""
         conn = self._get_conn()
-        cursor = conn.execute(
-            "SELECT * FROM audit WHERE id = ?", (str(audit_id),)
-        )
+        cursor = conn.execute("SELECT * FROM audit WHERE id = ?", (str(audit_id),))
         row = cursor.fetchone()
         return self._row_to_record(row) if row else None
 
@@ -324,5 +329,9 @@ class SQLiteAuditRepository(AuditRepository):
         conn.commit()
         deleted = cursor.rowcount
         if deleted > 0:
-            logger.info("Deleted %d expired audit records before %s", deleted, before.isoformat())
+            logger.info(
+                "Deleted %d expired audit records before %s",
+                deleted,
+                before.isoformat(),
+            )
         return deleted

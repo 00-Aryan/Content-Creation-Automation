@@ -3,6 +3,7 @@
 import json
 from pathlib import Path
 from typing import Any, Callable, Dict, Generator, List, Optional, Tuple
+
 import pytest
 from fastapi.testclient import TestClient
 
@@ -16,16 +17,23 @@ from content_creation.contracts.agency import (
 )
 from content_creation.models.topic import ScoredTopicItem, TopicCategory, TopicStatus
 from content_creation.tracks.base import ProductionTopic
-from content_creation.tracks.education.plugin import CreativeChainResult, EducationTrackPlugin
+from content_creation.tracks.education.plugin import (
+    CreativeChainResult,
+    EducationTrackPlugin,
+)
 from content_creation.ui.services.client import ServiceClient
 
 
 @pytest.fixture
-def phase3_env(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Generator[Tuple[TestClient, ServiceClient, ApplicationContext], None, None]:
+def phase3_env(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> Generator[Tuple[TestClient, ServiceClient, ApplicationContext], None, None]:
     """Isolated environment with seeded topic for creative chain synthesis."""
     (tmp_path / "data").mkdir(parents=True, exist_ok=True)
     monkeypatch.setenv("CONTENT_FACTORY_ROOT", str(tmp_path))
-    monkeypatch.setenv("CONTENT_FACTORY_DB_PATH", str(tmp_path / "data" / "content_factory.db"))
+    monkeypatch.setenv(
+        "CONTENT_FACTORY_DB_PATH", str(tmp_path / "data" / "content_factory.db")
+    )
     ctx = ApplicationContext.create(base_dir=tmp_path)
 
     topic_item = ScoredTopicItem(
@@ -67,6 +75,7 @@ def _build_prod_topic() -> ProductionTopic:
 # 1. First-Pass Approval: High Scores Exit at revision_count = 0
 # ==============================================================================
 
+
 def test_first_pass_approval_exits_at_zero_revisions():
     """Mocked Strategist returns scores above approval threshold -> loop exits at revision_count = 0."""
     plugin = EducationTrackPlugin()
@@ -80,56 +89,64 @@ def test_first_pass_approval_exits_at_zero_revisions():
         nonlocal writer_calls, critique_calls, director_calls
         if role == "strategist_critique":
             critique_calls += 1
-            return json.dumps({
-                "hook_tension_score": 8.5,
-                "info_density_score": 8.5,
-                "value_delta_score": 8.0,
-                "technical_precision_score": 9.0,
-                "sentiment_summary": "Strong hook and high technical clarity.",
-                "failing_sections": [],
-                "revision_instructions": "",
-            })
+            return json.dumps(
+                {
+                    "hook_tension_score": 8.5,
+                    "info_density_score": 8.5,
+                    "value_delta_score": 8.0,
+                    "technical_precision_score": 9.0,
+                    "sentiment_summary": "Strong hook and high technical clarity.",
+                    "failing_sections": [],
+                    "revision_instructions": "",
+                }
+            )
         elif role == "writer":
             writer_calls += 1
-            return json.dumps({
-                "hook_spoken": "Stop using LLM-as-a-judge without state bounds.",
-                "body_spoken": "Production benchmarks prove state machine harnesses cut variance by 70%.",
-                "call_to_action": "Comment EVALS for the benchmark suite.",
-                "estimated_duration_sec": 42,
-                "full_script": "Stop using LLM-as-a-judge without state bounds. State machine harnesses cut variance by 70%.",
-                "word_count": 60,
-                "key_takeaway": "Use state machine harnesses for deterministic agent evals.",
-            })
+            return json.dumps(
+                {
+                    "hook_spoken": "Stop using LLM-as-a-judge without state bounds.",
+                    "body_spoken": "Production benchmarks prove state machine harnesses cut variance by 70%.",
+                    "call_to_action": "Comment EVALS for the benchmark suite.",
+                    "estimated_duration_sec": 42,
+                    "full_script": "Stop using LLM-as-a-judge without state bounds. State machine harnesses cut variance by 70%.",
+                    "word_count": 60,
+                    "key_takeaway": "Use state machine harnesses for deterministic agent evals.",
+                }
+            )
         elif role == "director":
             director_calls += 1
-            return json.dumps({
-                "visual_hook_overlay": "STOP FUZZY EVALS",
-                "scenes": [
-                    {
-                        "scene_number": 1,
-                        "visual_cue": "Benchmark plot",
-                        "spoken_line": "Stop using LLM-as-a-judge",
-                        "sfx_cue": "riser",
-                        "vocal_energy": "punchy",
-                        "duration_sec": 3.5,
-                    }
-                ],
-                "target_duration_sec": 42,
-            })
+            return json.dumps(
+                {
+                    "visual_hook_overlay": "STOP FUZZY EVALS",
+                    "scenes": [
+                        {
+                            "scene_number": 1,
+                            "visual_cue": "Benchmark plot",
+                            "spoken_line": "Stop using LLM-as-a-judge",
+                            "sfx_cue": "riser",
+                            "vocal_energy": "punchy",
+                            "duration_sec": 3.5,
+                        }
+                    ],
+                    "target_duration_sec": 42,
+                }
+            )
         else:
             # Strategist angle & hook
-            return json.dumps({
-                "pain_point": "Agent evals are noisy and unreliable.",
-                "common_belief": "Fuzzy LLM judges are enough.",
-                "contrarian_reality": "State machine harnesses reduce eval noise by 70%.",
-                "proof_hit": "SWE-bench production audits.",
-                "target_emotion": "revelation",
-                "hook": {
-                    "context_lean": "If you evaluate agents,",
-                    "scroll_stop_interjection": "stop using unconstrained judges.",
-                    "contrarian_snapback": "State machine harnesses are the only reliable way.",
-                },
-            })
+            return json.dumps(
+                {
+                    "pain_point": "Agent evals are noisy and unreliable.",
+                    "common_belief": "Fuzzy LLM judges are enough.",
+                    "contrarian_reality": "State machine harnesses reduce eval noise by 70%.",
+                    "proof_hit": "SWE-bench production audits.",
+                    "target_emotion": "revelation",
+                    "hook": {
+                        "context_lean": "If you evaluate agents,",
+                        "scroll_stop_interjection": "stop using unconstrained judges.",
+                        "contrarian_snapback": "State machine harnesses are the only reliable way.",
+                    },
+                }
+            )
 
     result = plugin.execute_chain(topic, llm_runner=mock_runner)
 
@@ -152,6 +169,7 @@ def test_first_pass_approval_exits_at_zero_revisions():
 # 2. Rejection & Targeted Rewrite: Pass 2 Injects Gradient
 # ==============================================================================
 
+
 def test_rejection_and_targeted_rewrite_loop():
     """Strategist rejects Draft 1, Writer receives critique payload on Pass 2, Strategist approves Draft 2."""
     plugin = EducationTrackPlugin()
@@ -168,32 +186,36 @@ def test_rejection_and_targeted_rewrite_loop():
             critique_calls += 1
             if critique_calls == 1:
                 # Reject Draft 1 on hook tension
-                return json.dumps({
-                    "hook_tension_score": 4.0,
-                    "info_density_score": 8.0,
-                    "value_delta_score": 8.0,
-                    "technical_precision_score": 8.0,
-                    "sentiment_summary": "Opening hook is generic and lacks tension.",
-                    "failing_sections": [
-                        {
-                            "section": "hook",
-                            "issue": "Opening hook is too generic and lacks scroll-stopping urgency.",
-                            "concrete_fix": "Lead directly with the 70% evaluation variance trap in the first 2 seconds.",
-                        }
-                    ],
-                    "revision_instructions": "Focus rewrite strictly on sharpening the opening hook.",
-                })
+                return json.dumps(
+                    {
+                        "hook_tension_score": 4.0,
+                        "info_density_score": 8.0,
+                        "value_delta_score": 8.0,
+                        "technical_precision_score": 8.0,
+                        "sentiment_summary": "Opening hook is generic and lacks tension.",
+                        "failing_sections": [
+                            {
+                                "section": "hook",
+                                "issue": "Opening hook is too generic and lacks scroll-stopping urgency.",
+                                "concrete_fix": "Lead directly with the 70% evaluation variance trap in the first 2 seconds.",
+                            }
+                        ],
+                        "revision_instructions": "Focus rewrite strictly on sharpening the opening hook.",
+                    }
+                )
             else:
                 # Approve Draft 2
-                return json.dumps({
-                    "hook_tension_score": 9.0,
-                    "info_density_score": 8.5,
-                    "value_delta_score": 8.5,
-                    "technical_precision_score": 9.0,
-                    "sentiment_summary": "Hook is punchy and contrarian.",
-                    "failing_sections": [],
-                    "revision_instructions": "",
-                })
+                return json.dumps(
+                    {
+                        "hook_tension_score": 9.0,
+                        "info_density_score": 8.5,
+                        "value_delta_score": 8.5,
+                        "technical_precision_score": 9.0,
+                        "sentiment_summary": "Hook is punchy and contrarian.",
+                        "failing_sections": [],
+                        "revision_instructions": "",
+                    }
+                )
         elif role == "writer":
             writer_captured_prompts.append(prompt)
             writer_captured_systems.append(system)
@@ -203,43 +225,49 @@ def test_rejection_and_targeted_rewrite_loop():
             else:
                 script = "70% of production agent benchmarks fail because teams use fuzzy LLM judges. Here is the fix."
             writer_drafts.append(script)
-            return json.dumps({
-                "hook_spoken": script.split(".")[0],
-                "body_spoken": script,
-                "call_to_action": "Drop a comment with HARNESS.",
-                "estimated_duration_sec": 40,
-                "full_script": script,
-                "word_count": len(script.split()),
-                "key_takeaway": "Deterministic harnesses solve eval noise.",
-            })
+            return json.dumps(
+                {
+                    "hook_spoken": script.split(".")[0],
+                    "body_spoken": script,
+                    "call_to_action": "Drop a comment with HARNESS.",
+                    "estimated_duration_sec": 40,
+                    "full_script": script,
+                    "word_count": len(script.split()),
+                    "key_takeaway": "Deterministic harnesses solve eval noise.",
+                }
+            )
         elif role == "director":
-            return json.dumps({
-                "visual_hook_overlay": "70% EVAL TRAP",
-                "scenes": [
-                    {
-                        "scene_number": 1,
-                        "visual_cue": "Code diff",
-                        "spoken_line": "70% of benchmarks fail",
-                        "sfx_cue": "riser",
-                        "vocal_energy": "high",
-                        "duration_sec": 4.0,
-                    }
-                ],
-                "target_duration_sec": 40,
-            })
+            return json.dumps(
+                {
+                    "visual_hook_overlay": "70% EVAL TRAP",
+                    "scenes": [
+                        {
+                            "scene_number": 1,
+                            "visual_cue": "Code diff",
+                            "spoken_line": "70% of benchmarks fail",
+                            "sfx_cue": "riser",
+                            "vocal_energy": "high",
+                            "duration_sec": 4.0,
+                        }
+                    ],
+                    "target_duration_sec": 40,
+                }
+            )
         else:
-            return json.dumps({
-                "pain_point": "Noise in evals.",
-                "common_belief": "LLM judges work.",
-                "contrarian_reality": "Harnesses cut variance.",
-                "proof_hit": "Benchmark data.",
-                "target_emotion": "urgency",
-                "hook": {
-                    "context_lean": "When evaluating agents,",
-                    "scroll_stop_interjection": "pause your evals.",
-                    "contrarian_snapback": "You are measuring noise.",
-                },
-            })
+            return json.dumps(
+                {
+                    "pain_point": "Noise in evals.",
+                    "common_belief": "LLM judges work.",
+                    "contrarian_reality": "Harnesses cut variance.",
+                    "proof_hit": "Benchmark data.",
+                    "target_emotion": "urgency",
+                    "hook": {
+                        "context_lean": "When evaluating agents,",
+                        "scroll_stop_interjection": "pause your evals.",
+                        "contrarian_snapback": "You are measuring noise.",
+                    },
+                }
+            )
 
     result = plugin.execute_chain(topic, llm_runner=mock_runner)
 
@@ -257,7 +285,10 @@ def test_rejection_and_targeted_rewrite_loop():
     pass2_prompt = writer_captured_prompts[1]
     pass2_system = writer_captured_systems[1]
     assert "Opening hook is too generic" in pass2_prompt or "HOOK" in pass2_prompt
-    assert "70% evaluation variance trap" in pass2_prompt or "sharpening the opening hook" in pass2_prompt
+    assert (
+        "70% evaluation variance trap" in pass2_prompt
+        or "sharpening the opening hook" in pass2_prompt
+    )
     assert "LAYER: QUANTITATIVE STRATEGIST CRITIQUE" in pass2_system
     assert "Hook Tension: 4.0/10" in pass2_system
 
@@ -269,6 +300,7 @@ def test_rejection_and_targeted_rewrite_loop():
 # ==============================================================================
 # 3. Max-Revision Cap: Bounded Termination at max_revisions
 # ==============================================================================
+
 
 def test_max_revision_cap_terminates_cleanly():
     """Mocked Strategist rejects every draft -> loop terminates at max_revisions without infinite loop."""
@@ -284,60 +316,68 @@ def test_max_revision_cap_terminates_cleanly():
         if role == "strategist_critique":
             score = critique_scores[min(critique_idx, len(critique_scores) - 1)]
             critique_idx += 1
-            return json.dumps({
-                "hook_tension_score": score,
-                "info_density_score": score,
-                "value_delta_score": score,
-                "technical_precision_score": score,
-                "sentiment_summary": f"Draft audit round {critique_idx}: below standards.",
-                "failing_sections": [
-                    {
-                        "section": "core_insight",
-                        "issue": "Technical mechanism lacks depth.",
-                        "concrete_fix": "Add concrete state transitions.",
-                    }
-                ],
-                "revision_instructions": "Deepen technical precision.",
-            })
+            return json.dumps(
+                {
+                    "hook_tension_score": score,
+                    "info_density_score": score,
+                    "value_delta_score": score,
+                    "technical_precision_score": score,
+                    "sentiment_summary": f"Draft audit round {critique_idx}: below standards.",
+                    "failing_sections": [
+                        {
+                            "section": "core_insight",
+                            "issue": "Technical mechanism lacks depth.",
+                            "concrete_fix": "Add concrete state transitions.",
+                        }
+                    ],
+                    "revision_instructions": "Deepen technical precision.",
+                }
+            )
         elif role == "writer":
             writer_calls += 1
-            return json.dumps({
-                "hook_spoken": f"Hook attempt {writer_calls}",
-                "body_spoken": f"Body content attempt {writer_calls}",
-                "call_to_action": "CTA",
-                "estimated_duration_sec": 40,
-                "full_script": f"Hook attempt {writer_calls}. Body content attempt {writer_calls}. CTA",
-                "word_count": 30,
-                "key_takeaway": "Takeaway",
-            })
+            return json.dumps(
+                {
+                    "hook_spoken": f"Hook attempt {writer_calls}",
+                    "body_spoken": f"Body content attempt {writer_calls}",
+                    "call_to_action": "CTA",
+                    "estimated_duration_sec": 40,
+                    "full_script": f"Hook attempt {writer_calls}. Body content attempt {writer_calls}. CTA",
+                    "word_count": 30,
+                    "key_takeaway": "Takeaway",
+                }
+            )
         elif role == "director":
-            return json.dumps({
-                "visual_hook_overlay": "BENCHMARKS",
-                "scenes": [
-                    {
-                        "scene_number": 1,
-                        "visual_cue": "Diagram",
-                        "spoken_line": "Line",
-                        "sfx_cue": "riser",
-                        "vocal_energy": "high",
-                        "duration_sec": 3.0,
-                    }
-                ],
-                "target_duration_sec": 40,
-            })
+            return json.dumps(
+                {
+                    "visual_hook_overlay": "BENCHMARKS",
+                    "scenes": [
+                        {
+                            "scene_number": 1,
+                            "visual_cue": "Diagram",
+                            "spoken_line": "Line",
+                            "sfx_cue": "riser",
+                            "vocal_energy": "high",
+                            "duration_sec": 3.0,
+                        }
+                    ],
+                    "target_duration_sec": 40,
+                }
+            )
         else:
-            return json.dumps({
-                "pain_point": "P",
-                "common_belief": "B",
-                "contrarian_reality": "R",
-                "proof_hit": "H",
-                "target_emotion": "revelation",
-                "hook": {
-                    "context_lean": "L",
-                    "scroll_stop_interjection": "I",
-                    "contrarian_snapback": "S",
-                },
-            })
+            return json.dumps(
+                {
+                    "pain_point": "P",
+                    "common_belief": "B",
+                    "contrarian_reality": "R",
+                    "proof_hit": "H",
+                    "target_emotion": "revelation",
+                    "hook": {
+                        "context_lean": "L",
+                        "scroll_stop_interjection": "I",
+                        "contrarian_snapback": "S",
+                    },
+                }
+            )
 
     result = plugin.execute_chain(topic, llm_runner=mock_runner, max_revisions=2)
 
@@ -355,6 +395,7 @@ def test_max_revision_cap_terminates_cleanly():
 # 4. Slider Steering: Weight Adjustments Steer Approval Outcome
 # ==============================================================================
 
+
 def test_slider_steering_flips_approval():
     """Changing EvaluationWeightsContract sliders flips approved on the same raw scores."""
     plugin = EducationTrackPlugin()
@@ -363,59 +404,67 @@ def test_slider_steering_flips_approval():
     # Raw scores: Hook=9.0, Info=8.0, Value=8.0, Tech=5.0
     def mock_critique_runner(prompt: str, system: str, role: str = "") -> str:
         if role == "strategist_critique":
-            return json.dumps({
-                "hook_tension_score": 9.0,
-                "info_density_score": 8.0,
-                "value_delta_score": 8.0,
-                "technical_precision_score": 5.0,
-                "sentiment_summary": "Strong hook, moderate technical precision.",
-                "failing_sections": [
-                    {
-                        "section": "proof",
-                        "issue": "Technical proof is low.",
-                        "concrete_fix": "Add formal state proofs.",
-                    }
-                ],
-                "revision_instructions": "Strengthen technical precision.",
-            })
+            return json.dumps(
+                {
+                    "hook_tension_score": 9.0,
+                    "info_density_score": 8.0,
+                    "value_delta_score": 8.0,
+                    "technical_precision_score": 5.0,
+                    "sentiment_summary": "Strong hook, moderate technical precision.",
+                    "failing_sections": [
+                        {
+                            "section": "proof",
+                            "issue": "Technical proof is low.",
+                            "concrete_fix": "Add formal state proofs.",
+                        }
+                    ],
+                    "revision_instructions": "Strengthen technical precision.",
+                }
+            )
         elif role == "writer":
-            return json.dumps({
-                "hook_spoken": "Hook",
-                "body_spoken": "Body",
-                "call_to_action": "CTA",
-                "estimated_duration_sec": 40,
-                "full_script": "Hook. Body. CTA",
-                "word_count": 30,
-                "key_takeaway": "Takeaway",
-            })
+            return json.dumps(
+                {
+                    "hook_spoken": "Hook",
+                    "body_spoken": "Body",
+                    "call_to_action": "CTA",
+                    "estimated_duration_sec": 40,
+                    "full_script": "Hook. Body. CTA",
+                    "word_count": 30,
+                    "key_takeaway": "Takeaway",
+                }
+            )
         elif role == "director":
-            return json.dumps({
-                "visual_hook_overlay": "V",
-                "scenes": [
-                    {
-                        "scene_number": 1,
-                        "visual_cue": "C",
-                        "spoken_line": "L",
-                        "sfx_cue": "S",
-                        "vocal_energy": "E",
-                        "duration_sec": 3.0,
-                    }
-                ],
-                "target_duration_sec": 40,
-            })
+            return json.dumps(
+                {
+                    "visual_hook_overlay": "V",
+                    "scenes": [
+                        {
+                            "scene_number": 1,
+                            "visual_cue": "C",
+                            "spoken_line": "L",
+                            "sfx_cue": "S",
+                            "vocal_energy": "E",
+                            "duration_sec": 3.0,
+                        }
+                    ],
+                    "target_duration_sec": 40,
+                }
+            )
         else:
-            return json.dumps({
-                "pain_point": "P",
-                "common_belief": "B",
-                "contrarian_reality": "R",
-                "proof_hit": "H",
-                "target_emotion": "revelation",
-                "hook": {
-                    "context_lean": "L",
-                    "scroll_stop_interjection": "I",
-                    "contrarian_snapback": "S",
-                },
-            })
+            return json.dumps(
+                {
+                    "pain_point": "P",
+                    "common_belief": "B",
+                    "contrarian_reality": "R",
+                    "proof_hit": "H",
+                    "target_emotion": "revelation",
+                    "hook": {
+                        "context_lean": "L",
+                        "scroll_stop_interjection": "I",
+                        "contrarian_snapback": "S",
+                    },
+                }
+            )
 
     # Case A: Default weights (0.30, 0.25, 0.25, 0.20)
     # Dot product = 9*0.3 + 8*0.25 + 8*0.25 + 5*0.2 = 2.7 + 2.0 + 2.0 + 1.0 = 7.7 >= 7.5 -> Approved
@@ -456,6 +505,7 @@ def test_slider_steering_flips_approval():
 # ==============================================================================
 # 5. API Serialization: POST /scripts/generate Returns Critique and Revisions
 # ==============================================================================
+
 
 def test_api_generate_script_serializes_critique_and_revision_count(
     phase3_env: Tuple[TestClient, ServiceClient, ApplicationContext],

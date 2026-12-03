@@ -1,6 +1,7 @@
 """Asset artifact payload contracts (Stage 6 Generators -> Stage 7 Manifest)."""
 
 from typing import List, Literal, Optional
+
 from pydantic import Field
 
 from content_creation.contracts.base import BaseContract

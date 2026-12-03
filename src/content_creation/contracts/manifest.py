@@ -1,6 +1,7 @@
 """Topic manifest contracts (Stage 7 Manifest Assembly -> Stage 8 & 9)."""
 
 from typing import Dict, List, Literal
+
 from pydantic import Field
 
 from content_creation.contracts.base import BaseContract

@@ -40,7 +40,9 @@ def _migrate_metrics_table(conn: sqlite3.Connection) -> None:
         cur.execute("ALTER TABLE metrics RENAME TO metrics_old_migrate")
         cur.execute(METRICS_SCHEMA_SQL)
         common_cols = ", ".join(cols)
-        cur.execute(f"INSERT INTO metrics ({common_cols}) SELECT {common_cols} FROM metrics_old_migrate")
+        cur.execute(
+            f"INSERT INTO metrics ({common_cols}) SELECT {common_cols} FROM metrics_old_migrate"
+        )
         cur.execute("DROP TABLE metrics_old_migrate")
         conn.commit()
 

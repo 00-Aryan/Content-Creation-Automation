@@ -2,7 +2,10 @@
 
 import pytest
 
-from content_creation.contracts.evidence import EvidenceBundleContract, EvidenceItemContract
+from content_creation.contracts.evidence import (
+    EvidenceBundleContract,
+    EvidenceItemContract,
+)
 from content_creation.evaluation.script_evaluator import (
     check_banned_cliches,
     check_evidence_citations,
@@ -62,11 +65,15 @@ def test_banned_cliches_detection() -> None:
     assert len(clean_found) == 0
 
 
-def test_evidence_citations_verification(sample_evidence_bundle: EvidenceBundleContract) -> None:
+def test_evidence_citations_verification(
+    sample_evidence_bundle: EvidenceBundleContract,
+) -> None:
     """Verify that cited [evidence_id] tags are matched against the attached bundle."""
     # Script with valid citations
     text_valid = "According to recent benchmarks [ev_valid_1], latency drops by 50% using cache reuse [ev_valid_2]."
-    has_invalid, valid, invalid = check_evidence_citations(text_valid, bundle=sample_evidence_bundle)
+    has_invalid, valid, invalid = check_evidence_citations(
+        text_valid, bundle=sample_evidence_bundle
+    )
     assert has_invalid is False
     assert "ev_valid_1" in valid
     assert "ev_valid_2" in valid
@@ -74,7 +81,9 @@ def test_evidence_citations_verification(sample_evidence_bundle: EvidenceBundleC
 
     # Script with hallucinated / invalid citation
     text_invalid = "This framework delivers 10x gains [ev_valid_1] and zero memory overhead [ev_fake_999]."
-    has_invalid2, valid2, invalid2 = check_evidence_citations(text_invalid, bundle=sample_evidence_bundle)
+    has_invalid2, valid2, invalid2 = check_evidence_citations(
+        text_invalid, bundle=sample_evidence_bundle
+    )
     assert has_invalid2 is True
     assert "ev_valid_1" in valid2
     assert "ev_fake_999" in invalid2
@@ -146,4 +155,7 @@ def test_deterministic_quality_gate_duration_and_word_bounds() -> None:
         min_words=30,
     )
     assert metrics_short.passed_deterministic_gate is False
-    assert any("Word count" in f and "below minimum" in f for f in metrics_short.deterministic_gate_failures)
+    assert any(
+        "Word count" in f and "below minimum" in f
+        for f in metrics_short.deterministic_gate_failures
+    )

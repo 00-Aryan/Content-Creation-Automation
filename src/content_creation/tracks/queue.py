@@ -6,14 +6,14 @@ Internal UUIDs are preserved for persistence while user interfaces display
 the clean human-readable pattern: [Track] Title (Date).
 """
 
-from datetime import datetime, timezone
 import json
 import logging
 import os
-from pathlib import Path
 import threading
-from typing import Dict, List, Optional
 import uuid
+from datetime import datetime, timezone
+from pathlib import Path
+from typing import Dict, List, Optional
 
 from content_creation.tracks.base import ProductionTopic, TopicQueueStatus
 
@@ -42,9 +42,15 @@ class ProductionQueueManager:
             for item in data:
                 topic = ProductionTopic(**item)
                 self._topics[topic.id] = topic
-            logger.info("Loaded %d production topics from %s", len(self._topics), self._persistence_path)
+            logger.info(
+                "Loaded %d production topics from %s",
+                len(self._topics),
+                self._persistence_path,
+            )
         except Exception as e:
-            logger.warning("Failed to load production queue from %s: %s", self._persistence_path, e)
+            logger.warning(
+                "Failed to load production queue from %s: %s", self._persistence_path, e
+            )
 
     def _save_to_disk(self) -> None:
         """Persists topics to disk atomically with UTF-8 encoding (Windows-safe)."""
@@ -57,7 +63,11 @@ class ProductionQueueManager:
             tmp_path.write_text(json.dumps(data, indent=2), encoding="utf-8")
             os.replace(tmp_path, self._persistence_path)
         except Exception as e:
-            logger.warning("Failed to persist production queue to %s: %s", self._persistence_path, e)
+            logger.warning(
+                "Failed to persist production queue to %s: %s",
+                self._persistence_path,
+                e,
+            )
 
     def add_topic(
         self,
@@ -86,7 +96,9 @@ class ProductionQueueManager:
         with self._lock:
             self._topics[topic.id] = topic
             self._save_to_disk()
-        logger.info("Enqueued topic '%s' (status: %s)", topic.display_label, topic.status)
+        logger.info(
+            "Enqueued topic '%s' (status: %s)", topic.display_label, topic.status
+        )
         return topic
 
     def get_topic(self, topic_id: str) -> Optional[ProductionTopic]:
@@ -110,7 +122,9 @@ class ProductionQueueManager:
 
         return sorted(topics, key=lambda t: t.created_at, reverse=True)
 
-    def get_pinned_topics(self, track_id: Optional[str] = None) -> List[ProductionTopic]:
+    def get_pinned_topics(
+        self, track_id: Optional[str] = None
+    ) -> List[ProductionTopic]:
         """Convenience method to retrieve only PINNED topics ready for LLM generation."""
         return self.list_topics(track_id=track_id, status="pinned")
 

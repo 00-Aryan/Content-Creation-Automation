@@ -16,10 +16,10 @@ from content_creation.contracts.agency import (
 from content_creation.tracks.education.domain_plugins import DomainPluginRegistry
 from content_creation.tracks.education.prompt_overlay import compose_overlay_prompt
 
-
 # ==============================================================================
 # 1. GamingInputsContract Validation & Submode Constraints
 # ==============================================================================
+
 
 def test_gaming_inputs_contract_submode_validation_failures():
     """GamingInputsContract rejects clutch_breakdown without clip_source_timestamp and patch_notes without patch_version."""
@@ -31,7 +31,9 @@ def test_gaming_inputs_contract_submode_validation_failures():
             source_material="TenZ 1v3 site retake on Haven A with Sheriff against full buy.",
             clip_source_timestamp=None,
         )
-    assert "clip_source_timestamp is required for 'clutch_breakdown' submode" in str(exc_info.value)
+    assert "clip_source_timestamp is required for 'clutch_breakdown' submode" in str(
+        exc_info.value
+    )
 
     # clutch_breakdown with empty/whitespace timestamp
     with pytest.raises(ValidationError) as exc_info:
@@ -41,7 +43,9 @@ def test_gaming_inputs_contract_submode_validation_failures():
             source_material="TenZ 1v3 site retake on Haven A with Sheriff against full buy.",
             clip_source_timestamp="   ",
         )
-    assert "clip_source_timestamp is required for 'clutch_breakdown' submode" in str(exc_info.value)
+    assert "clip_source_timestamp is required for 'clutch_breakdown' submode" in str(
+        exc_info.value
+    )
 
     # 2. patch_notes missing patch_version
     with pytest.raises(ValidationError) as exc_info:
@@ -140,6 +144,7 @@ def test_gaming_inputs_contract_valid_instances_and_immutability():
 # 2. DomainPluginRegistry Discovery & gaming_esports Profile
 # ==============================================================================
 
+
 def test_registry_discovers_both_plugins_and_loads_gaming_esports():
     """DomainPluginRegistry discovers and loads both ai_engineering and gaming_esports cleanly."""
     registry = DomainPluginRegistry()
@@ -156,7 +161,11 @@ def test_registry_discovers_both_plugins_and_loads_gaming_esports():
     assert "Casual player" in plugin.target_personas[0]
     assert len(plugin.audience_pain_points) == 3
     assert "patch notes verbatim" in plugin.audience_pain_points[0]
-    assert tuple(plugin.content_formats) == ("patch_notes", "meta_shift", "clutch_breakdown")
+    assert tuple(plugin.content_formats) == (
+        "patch_notes",
+        "meta_shift",
+        "clutch_breakdown",
+    )
     assert plugin.approval_threshold == 7.5
 
     # Weights verification
@@ -178,12 +187,15 @@ def test_registry_discovers_both_plugins_and_loads_gaming_esports():
     assert len(plugin.role_overlays.strategist_rules) == 2
     assert any("unverified numbers" in r for r in plugin.role_overlays.strategist_rules)
     assert len(plugin.role_overlays.director_rules) == 2
-    assert any("8–12 fast-paced visual beats" in r for r in plugin.role_overlays.director_rules)
+    assert any(
+        "8–12 fast-paced visual beats" in r for r in plugin.role_overlays.director_rules
+    )
 
 
 # ==============================================================================
 # 3. Backwards Compatibility: DirectorVisualCueContract & StrategistCritiqueContract
 # ==============================================================================
+
 
 def test_director_visual_cue_contract_backwards_compatibility_and_bounds():
     """DirectorVisualCueContract maintains backwards compatibility and validates new pacing fields."""
@@ -282,6 +294,7 @@ def test_strategist_critique_contract_backwards_compatibility_and_new_fields():
 # 4. Composable Prompt Overlay with Optional gaming_inputs
 # ==============================================================================
 
+
 def test_compose_overlay_prompt_with_and_without_gaming_inputs():
     """compose_overlay_prompt injects Gaming Context Block when provided and remains identical when omitted."""
     base_prompt = "You are an elite short-form scriptwriter."
@@ -302,7 +315,9 @@ def test_compose_overlay_prompt_with_and_without_gaming_inputs():
         domain_plugin=ai_plugin,
     )
     assert ai_prompt_without_gaming == ai_prompt_default
-    assert "--- LAYER: GAMING CONTEXT & GROUND TRUTH ---" not in ai_prompt_without_gaming
+    assert (
+        "--- LAYER: GAMING CONTEXT & GROUND TRUTH ---" not in ai_prompt_without_gaming
+    )
 
     # 2. gaming_inputs provided with Gaming & Esports plugin
     gaming_inputs = GamingInputsContract(
@@ -324,9 +339,14 @@ def test_compose_overlay_prompt_with_and_without_gaming_inputs():
     assert "--- LAYER: DOMAIN PLUGIN PROFILE (Gaming & Esports) ---" in gaming_prompt
     assert "--- LAYER: GAMING CONTEXT & GROUND TRUTH ---" in gaming_prompt
     assert "Game Title: Valorant" in gaming_prompt
-    assert "Active Submode: patch_notes (Required Beat Arc: Stat Shock -> Winners/Losers -> Rank Impact)" in gaming_prompt
+    assert (
+        "Active Submode: patch_notes (Required Beat Arc: Stat Shock -> Winners/Losers -> Rank Impact)"
+        in gaming_prompt
+    )
     assert "Target Rank Tier: ranked_climber" in gaming_prompt
     assert "Patch Version: 8.11" in gaming_prompt
-    assert "Hot Take Angle: Iso is unplayable in solo queue after 8.11." in gaming_prompt
+    assert (
+        "Hot Take Angle: Iso is unplayable in solo queue after 8.11." in gaming_prompt
+    )
     assert "VERIFIED SOURCE MATERIAL (Ground Truth):" in gaming_prompt
     assert "Iso double-tap duration reduced from 20s to 12s." in gaming_prompt

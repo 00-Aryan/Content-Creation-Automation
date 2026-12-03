@@ -3,6 +3,7 @@
 import logging
 from pathlib import Path
 from typing import Any, Dict, Optional
+
 from fastapi import APIRouter, Depends, HTTPException, status
 
 from content_creation.api.dependencies import get_service_client
@@ -32,7 +33,9 @@ def run_workflow(
     """Run Stages 3-7 LangGraph synthesis and progress to the first interrupt gate."""
     topic_id = req.topic_id.strip()
     if not topic_id and req.thread_id:
-        topic_id = req.thread_id[6:] if req.thread_id.startswith("topic_") else req.thread_id
+        topic_id = (
+            req.thread_id[6:] if req.thread_id.startswith("topic_") else req.thread_id
+        )
     if not topic_id:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
@@ -164,9 +167,7 @@ def resume_workflow(
     topic_id = req.topic_id
     if not topic_id and req.thread_id:
         topic_id = (
-            req.thread_id[6:]
-            if req.thread_id.startswith("topic_")
-            else req.thread_id
+            req.thread_id[6:] if req.thread_id.startswith("topic_") else req.thread_id
         )
     if not topic_id:
         raise HTTPException(

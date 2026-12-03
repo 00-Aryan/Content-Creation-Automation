@@ -1,6 +1,7 @@
 """Unit tests for the 4-class error policy and SQLite TokenBudgetGuard."""
 
 from pathlib import Path
+
 import pytest
 from pydantic import ValidationError
 
@@ -31,6 +32,7 @@ def isolated_budget_guard(tmp_path: Path) -> TokenBudgetGuard:
 # ============================================================================
 # 1. Four-Class Error Policy Tests
 # ============================================================================
+
 
 def test_classify_transient_error() -> None:
     """Verify HTTP 429, 503, and timeouts route to TRANSIENT policy."""
@@ -64,7 +66,9 @@ def test_classify_schema_repair_error() -> None:
 
 def test_classify_quality_revision_error() -> None:
     """Verify quality gate rejections route to QUALITY_REVISION policy."""
-    err_quality = Exception("Deterministic quality gate failed: Banned clichés found: ['delve', 'revolutionary']")
+    err_quality = Exception(
+        "Deterministic quality gate failed: Banned clichés found: ['delve', 'revolutionary']"
+    )
     decision = classify_error(err_quality)
 
     assert decision.policy_class == ErrorPolicyClass.QUALITY_REVISION
@@ -103,7 +107,10 @@ def test_build_guided_repair_prompt() -> None:
 # 2. TokenBudgetGuard & SQLite Ledger Tests
 # ============================================================================
 
-def test_token_budget_guard_records_and_aggregates(isolated_budget_guard: TokenBudgetGuard) -> None:
+
+def test_token_budget_guard_records_and_aggregates(
+    isolated_budget_guard: TokenBudgetGuard,
+) -> None:
     """Verify recording token ledger records and aggregating usage."""
     guard = isolated_budget_guard
 
@@ -145,7 +152,9 @@ def test_token_budget_guard_records_and_aggregates(isolated_budget_guard: TokenB
     assert run_usage["calls"] == 2
 
 
-def test_token_budget_guard_trips_token_ceiling(isolated_budget_guard: TokenBudgetGuard) -> None:
+def test_token_budget_guard_trips_token_ceiling(
+    isolated_budget_guard: TokenBudgetGuard,
+) -> None:
     """Verify guard trips TokenBudgetExceededError when topic tokens exceed limit."""
     guard = isolated_budget_guard  # max_tokens_per_topic = 1000
 
@@ -170,7 +179,9 @@ def test_token_budget_guard_trips_token_ceiling(isolated_budget_guard: TokenBudg
     assert "Token budget exceeded for topic 'top_tokens'" in str(exc_info.value)
 
 
-def test_token_budget_guard_trips_cost_ceiling(isolated_budget_guard: TokenBudgetGuard) -> None:
+def test_token_budget_guard_trips_cost_ceiling(
+    isolated_budget_guard: TokenBudgetGuard,
+) -> None:
     """Verify guard trips TokenBudgetExceededError when run USD cost exceeds limit."""
     guard = isolated_budget_guard  # max_usd_per_run = 0.05
 
@@ -194,7 +205,9 @@ def test_token_budget_guard_trips_cost_ceiling(isolated_budget_guard: TokenBudge
     assert "USD cost budget exceeded for run 'run_costly'" in str(exc_info.value)
 
 
-def test_token_budget_guard_trips_stage_calls_ceiling(isolated_budget_guard: TokenBudgetGuard) -> None:
+def test_token_budget_guard_trips_stage_calls_ceiling(
+    isolated_budget_guard: TokenBudgetGuard,
+) -> None:
     """Verify guard trips TokenBudgetExceededError when stage calls exceed limit."""
     guard = isolated_budget_guard  # max_calls_per_stage = 3
 

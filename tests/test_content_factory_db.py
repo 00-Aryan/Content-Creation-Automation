@@ -32,19 +32,25 @@ class TestDatabasePathResolution:
         expected = Path.cwd() / "data" / "content_factory.db"
         assert get_db_path() == expected
 
-    def test_db_path_with_base_dir(self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    def test_db_path_with_base_dir(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
         """Verify base_dir argument takes precedence over cwd and root env."""
         monkeypatch.delenv("CONTENT_FACTORY_DB_PATH", raising=False)
         expected = tmp_path / "data" / "content_factory.db"
         assert get_db_path(base_dir=tmp_path) == expected
 
-    def test_db_path_with_env_var(self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    def test_db_path_with_env_var(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
         """Verify CONTENT_FACTORY_DB_PATH overrides everything."""
         custom_db = tmp_path / "custom" / "my_custom.db"
         monkeypatch.setenv("CONTENT_FACTORY_DB_PATH", str(custom_db))
         assert get_db_path(base_dir=tmp_path / "ignored") == custom_db
 
-    def test_db_path_with_root_env(self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    def test_db_path_with_root_env(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
         """Verify CONTENT_FACTORY_ROOT env var resolution when base_dir is None."""
         monkeypatch.delenv("CONTENT_FACTORY_DB_PATH", raising=False)
         monkeypatch.setenv("CONTENT_FACTORY_ROOT", str(tmp_path))
@@ -98,7 +104,9 @@ class TestConnectionFactoryPragmas:
 class TestUnifiedSchemaInitialization:
     """Verify all 6 subsystem schemas initialize cleanly and idempotently."""
 
-    def test_init_content_factory_db_creates_all_six_tables(self, tmp_path: Path) -> None:
+    def test_init_content_factory_db_creates_all_six_tables(
+        self, tmp_path: Path
+    ) -> None:
         """Verify jobs, locks, events, notifications, metrics, and audit tables exist."""
         db_file = tmp_path / "data" / "content_factory.db"
         init_content_factory_db(db_file)
@@ -109,7 +117,14 @@ class TestUnifiedSchemaInitialization:
                 "SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%';"
             )
             tables = {row[0] for row in cursor.fetchall()}
-            expected_tables = {"jobs", "locks", "events", "notifications", "metrics", "audit"}
+            expected_tables = {
+                "jobs",
+                "locks",
+                "events",
+                "notifications",
+                "metrics",
+                "audit",
+            }
             assert expected_tables.issubset(tables)
         finally:
             conn.close()
@@ -147,7 +162,14 @@ class TestUnifiedSchemaInitialization:
             assert len(index_names) == len(set(index_names))
             # Verify we have indexes across all 6 tables
             indexed_tables = {row["tbl_name"] for row in indexes}
-            assert {"jobs", "locks", "events", "notifications", "metrics", "audit"}.issubset(indexed_tables)
+            assert {
+                "jobs",
+                "locks",
+                "events",
+                "notifications",
+                "metrics",
+                "audit",
+            }.issubset(indexed_tables)
         finally:
             conn.close()
 
@@ -172,19 +194,39 @@ class TestMultiSubsystemConcurrentCRUD:
                 INSERT INTO jobs (job_id, job_type, status, action_id, operator_id, target_type, target_id, payload_json, created_at, correlation_id)
                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
                 """,
-                (job_id, "script_generation", "COMPLETED", "gen_script", "op1", "topic", "t1", "{}", now_iso, "corr-1"),
+                (
+                    job_id,
+                    "script_generation",
+                    "COMPLETED",
+                    "gen_script",
+                    "op1",
+                    "topic",
+                    "t1",
+                    "{}",
+                    now_iso,
+                    "corr-1",
+                ),
             )
             conn1.execute(
                 """
                 INSERT INTO events (id, event_name, category, source, correlation_id, created_at)
                 VALUES (?, ?, ?, ?, ?, ?);
                 """,
-                (str(uuid4()), "job_completed", "workflow", "worker", "corr-1", now_iso),
+                (
+                    str(uuid4()),
+                    "job_completed",
+                    "workflow",
+                    "worker",
+                    "corr-1",
+                    now_iso,
+                ),
             )
             conn1.commit()
 
             # Connection 2: Read job, insert audit record
-            job_row = conn2.execute("SELECT * FROM jobs WHERE job_id = ?;", (job_id,)).fetchone()
+            job_row = conn2.execute(
+                "SELECT * FROM jobs WHERE job_id = ?;", (job_id,)
+            ).fetchone()
             assert job_row is not None
             assert job_row["status"] == "COMPLETED"
 
@@ -199,7 +241,9 @@ class TestMultiSubsystemConcurrentCRUD:
             conn2.commit()
 
             # Connection 1: Verify audit record written by connection 2
-            audit_row = conn1.execute("SELECT * FROM audit WHERE id = ?;", (audit_id,)).fetchone()
+            audit_row = conn1.execute(
+                "SELECT * FROM audit WHERE id = ?;", (audit_id,)
+            ).fetchone()
             assert audit_row is not None
             assert audit_row["actor_id"] == "op1"
         finally:
@@ -218,7 +262,12 @@ class TestApplicationContextIntegration:
         init_content_factory_db(ctx.db_path)
         conn = ctx.get_db_connection()
         try:
-            tables = [row[0] for row in conn.execute("SELECT name FROM sqlite_master WHERE type='table'").fetchall()]
+            tables = [
+                row[0]
+                for row in conn.execute(
+                    "SELECT name FROM sqlite_master WHERE type='table'"
+                ).fetchall()
+            ]
             assert "jobs" in tables
             assert "notifications" in tables
         finally:
@@ -228,7 +277,9 @@ class TestApplicationContextIntegration:
 class TestTransparentFallback:
     """Verify transparent fallback between content_factory.db and legacy discrete files."""
 
-    def test_cli_fallback_to_legacy_when_content_factory_missing(self, tmp_path: Path) -> None:
+    def test_cli_fallback_to_legacy_when_content_factory_missing(
+        self, tmp_path: Path
+    ) -> None:
         """Verify _resolve_subsystem_db falls back to legacy file when legacy exists."""
         ctx = ApplicationContext.create(tmp_path)
         legacy_events = tmp_path / "data" / "events.db"
@@ -238,7 +289,9 @@ class TestTransparentFallback:
         resolved = _resolve_subsystem_db(ctx, "events.db")
         assert resolved == legacy_events
 
-    def test_cli_prefers_content_factory_db_when_both_exist(self, tmp_path: Path) -> None:
+    def test_cli_prefers_content_factory_db_when_both_exist(
+        self, tmp_path: Path
+    ) -> None:
         """Verify _resolve_subsystem_db prefers content_factory.db when it exists."""
         ctx = ApplicationContext.create(tmp_path)
         legacy_events = tmp_path / "data" / "events.db"
@@ -267,7 +320,18 @@ class TestIdempotentInitializationPreservesExistingData:
             conn.execute(
                 "INSERT INTO jobs (job_id, job_type, status, action_id, operator_id, target_type, target_id, payload_json, created_at, correlation_id) "
                 "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?);",
-                ("job-1", "test_job", "QUEUED", "act-1", "op-1", "topic", "top-1", "{}", now_iso, "corr-reinit"),
+                (
+                    "job-1",
+                    "test_job",
+                    "QUEUED",
+                    "act-1",
+                    "op-1",
+                    "topic",
+                    "top-1",
+                    "{}",
+                    now_iso,
+                    "corr-reinit",
+                ),
             )
             conn.execute(
                 "INSERT INTO locks (lock_id, lock_type, resource_id, owner_job_id, status, acquired_at, last_heartbeat) "
@@ -282,7 +346,16 @@ class TestIdempotentInitializationPreservesExistingData:
             conn.execute(
                 "INSERT INTO notifications (notification_id, title, message, severity, category, status, timestamp, correlation_id) "
                 "VALUES (?, ?, ?, ?, ?, ?, ?, ?);",
-                ("notif-1", "Job Queued", "Job has been queued", "INFO", "pipeline", "UNREAD", now_iso, "corr-reinit"),
+                (
+                    "notif-1",
+                    "Job Queued",
+                    "Job has been queued",
+                    "INFO",
+                    "pipeline",
+                    "UNREAD",
+                    now_iso,
+                    "corr-reinit",
+                ),
             )
             conn.execute(
                 "INSERT INTO metrics (id, metric_name, metric_type, value, created_at) "
@@ -308,27 +381,50 @@ class TestIdempotentInitializationPreservesExistingData:
             # Re-open and verify every table still has exactly 1 row with exact data
             verify_conn = create_connection(db_file)
             try:
-                for table in ("jobs", "locks", "events", "notifications", "metrics", "audit"):
-                    count = verify_conn.execute(f"SELECT COUNT(*) FROM {table};").fetchone()[0]
-                    assert count == 1, f"Table {table} expected 1 row after re-init, found {count}"
+                for table in (
+                    "jobs",
+                    "locks",
+                    "events",
+                    "notifications",
+                    "metrics",
+                    "audit",
+                ):
+                    count = verify_conn.execute(
+                        f"SELECT COUNT(*) FROM {table};"
+                    ).fetchone()[0]
+                    assert (
+                        count == 1
+                    ), f"Table {table} expected 1 row after re-init, found {count}"
 
-                job = verify_conn.execute("SELECT * FROM jobs WHERE job_id = 'job-1';").fetchone()
+                job = verify_conn.execute(
+                    "SELECT * FROM jobs WHERE job_id = 'job-1';"
+                ).fetchone()
                 assert job["status"] == "QUEUED"
                 assert job["action_id"] == "act-1"
 
-                lock = verify_conn.execute("SELECT * FROM locks WHERE lock_id = 'lock-1';").fetchone()
+                lock = verify_conn.execute(
+                    "SELECT * FROM locks WHERE lock_id = 'lock-1';"
+                ).fetchone()
                 assert lock["owner_job_id"] == "job-1"
 
-                event = verify_conn.execute("SELECT * FROM events WHERE id = 'event-1';").fetchone()
+                event = verify_conn.execute(
+                    "SELECT * FROM events WHERE id = 'event-1';"
+                ).fetchone()
                 assert event["event_name"] == "topic_queued"
 
-                notif = verify_conn.execute("SELECT * FROM notifications WHERE notification_id = 'notif-1';").fetchone()
+                notif = verify_conn.execute(
+                    "SELECT * FROM notifications WHERE notification_id = 'notif-1';"
+                ).fetchone()
                 assert notif["title"] == "Job Queued"
 
-                metric = verify_conn.execute("SELECT * FROM metrics WHERE id = 'metric-1';").fetchone()
+                metric = verify_conn.execute(
+                    "SELECT * FROM metrics WHERE id = 'metric-1';"
+                ).fetchone()
                 assert metric["value"] == 15.5
 
-                audit = verify_conn.execute("SELECT * FROM audit WHERE id = 'audit-1';").fetchone()
+                audit = verify_conn.execute(
+                    "SELECT * FROM audit WHERE id = 'audit-1';"
+                ).fetchone()
                 assert audit["actor_id"] == "admin"
             finally:
                 verify_conn.close()
@@ -343,10 +439,16 @@ class TestIdempotentInitializationPreservesExistingData:
 class TestZeroDDLInHotPaths:
     """Verify ServiceClient and notification connections execute zero DDL in hot paths."""
 
-    def test_get_operations_snapshot_zero_ddl(self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    def test_get_operations_snapshot_zero_ddl(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
         """Covers UI-002 & PERF-001: get_operations_snapshot executes zero DDL statements."""
         import content_creation.platform.storage.database as db_mod
-        from content_creation.ui.services.client import ServiceClient, get_context, get_notification_db
+        from content_creation.ui.services.client import (
+            ServiceClient,
+            get_context,
+            get_notification_db,
+        )
 
         get_context.clear()
         get_notification_db.clear()
@@ -377,13 +479,20 @@ class TestZeroDDLInHotPaths:
         assert snapshot is not None
 
         ddl_statements = [
-            stmt for stmt in executed_statements
+            stmt
+            for stmt in executed_statements
             if any(stmt.upper().startswith(kw) for kw in ("CREATE", "DROP", "ALTER"))
         ]
-        assert not ddl_statements, f"Found unexpected DDL statements in get_operations_snapshot: {ddl_statements}"
-        assert len(executed_statements) > 0, "Expected non-DDL queries to be traced during snapshot"
+        assert (
+            not ddl_statements
+        ), f"Found unexpected DDL statements in get_operations_snapshot: {ddl_statements}"
+        assert (
+            len(executed_statements) > 0
+        ), "Expected non-DDL queries to be traced during snapshot"
 
-    def test_get_notification_db_zero_ddl_when_db_exists(self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    def test_get_notification_db_zero_ddl_when_db_exists(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
         """Covers UI-002 & PERF-001: get_notification_db executes zero DDL when content_factory.db exists."""
         import content_creation.platform.storage.database as db_mod
         from content_creation.ui.services.client import get_notification_db
@@ -414,10 +523,15 @@ class TestZeroDDLInHotPaths:
         notif_conn = get_notification_db()
         try:
             ddl_statements = [
-                stmt for stmt in executed_statements
-                if any(stmt.upper().startswith(kw) for kw in ("CREATE", "DROP", "ALTER"))
+                stmt
+                for stmt in executed_statements
+                if any(
+                    stmt.upper().startswith(kw) for kw in ("CREATE", "DROP", "ALTER")
+                )
             ]
-            assert not ddl_statements, f"Found unexpected DDL in get_notification_db: {ddl_statements}"
+            assert (
+                not ddl_statements
+            ), f"Found unexpected DDL in get_notification_db: {ddl_statements}"
         finally:
             notif_conn.close()
             get_notification_db.clear()
@@ -426,7 +540,9 @@ class TestZeroDDLInHotPaths:
 class TestMultiSubsystemIntegrityConstraints:
     """Verify relational integrity, primary keys, and mandatory fields in unified database."""
 
-    def test_primary_key_uniqueness_enforced_across_tables(self, tmp_path: Path) -> None:
+    def test_primary_key_uniqueness_enforced_across_tables(
+        self, tmp_path: Path
+    ) -> None:
         """Covers ARCH-001: Primary key duplicates raise IntegrityError across all tables."""
         db_file = tmp_path / "data" / "content_factory.db"
         init_content_factory_db(db_file)
@@ -505,14 +621,23 @@ class TestMultiSubsystemIntegrityConstraints:
 class TestAutoincrementMonotonicSequences:
     """Verify AUTOINCREMENT sequence IDs guarantee strict monotonic ordering across operational tables."""
 
-    def test_all_operational_tables_have_autoincrement_primary_key(self, tmp_path: Path) -> None:
+    def test_all_operational_tables_have_autoincrement_primary_key(
+        self, tmp_path: Path
+    ) -> None:
         """Verify jobs, locks, events, notifications, metrics, audit have seq_id AUTOINCREMENT."""
         db_file = tmp_path / "data" / "content_factory.db"
         init_content_factory_db(db_file)
 
         conn = create_connection(db_file)
         try:
-            operational_tables = ["jobs", "locks", "events", "notifications", "metrics", "audit"]
+            operational_tables = [
+                "jobs",
+                "locks",
+                "events",
+                "notifications",
+                "metrics",
+                "audit",
+            ]
             for table in operational_tables:
                 sql_row = conn.execute(
                     "SELECT sql FROM sqlite_master WHERE type='table' AND name = ?;",
@@ -520,17 +645,24 @@ class TestAutoincrementMonotonicSequences:
                 ).fetchone()
                 assert sql_row is not None, f"Table {table} not found in sqlite_master"
                 sql = sql_row[0].upper()
-                assert "SEQ_ID INTEGER PRIMARY KEY AUTOINCREMENT" in sql, (
-                    f"Table {table} does not contain 'seq_id INTEGER PRIMARY KEY AUTOINCREMENT': {sql}"
-                )
+                assert (
+                    "SEQ_ID INTEGER PRIMARY KEY AUTOINCREMENT" in sql
+                ), f"Table {table} does not contain 'seq_id INTEGER PRIMARY KEY AUTOINCREMENT': {sql}"
 
                 # Verify column order has seq_id at index 0
-                cols = [c[1] for c in conn.execute(f"PRAGMA table_info({table});").fetchall()]
-                assert cols[0] == "seq_id", f"Table {table} does not have seq_id as first column: {cols}"
+                cols = [
+                    c[1]
+                    for c in conn.execute(f"PRAGMA table_info({table});").fetchall()
+                ]
+                assert (
+                    cols[0] == "seq_id"
+                ), f"Table {table} does not have seq_id as first column: {cols}"
         finally:
             conn.close()
 
-    def test_rapid_operational_writes_produce_strictly_monotonic_seq_ids(self, tmp_path: Path) -> None:
+    def test_rapid_operational_writes_produce_strictly_monotonic_seq_ids(
+        self, tmp_path: Path
+    ) -> None:
         """Verify rapid writes with identical timestamp produce strictly increasing seq_id without collisions."""
         db_file = tmp_path / "data" / "content_factory.db"
         init_content_factory_db(db_file)
@@ -545,7 +677,14 @@ class TestAutoincrementMonotonicSequences:
                 conn.execute(
                     """INSERT INTO events (id, event_name, category, source, correlation_id, created_at)
                        VALUES (?, ?, ?, ?, ?, ?);""",
-                    (str(uuid4()), f"rapid_event_{i}", "workflow", "test", "c-1", fixed_ts),
+                    (
+                        str(uuid4()),
+                        f"rapid_event_{i}",
+                        "workflow",
+                        "test",
+                        "c-1",
+                        fixed_ts,
+                    ),
                 )
 
             # Insert 5 metrics with identical timestamp
@@ -569,7 +708,18 @@ class TestAutoincrementMonotonicSequences:
                 conn.execute(
                     """INSERT INTO jobs (job_id, job_type, status, action_id, operator_id, target_type, target_id, payload_json, created_at, correlation_id)
                        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?);""",
-                    (str(uuid4()), f"job_type_{i}", "QUEUED", f"act_{i}", "op", "topic", "t1", "{}", fixed_ts, "c-1"),
+                    (
+                        str(uuid4()),
+                        f"job_type_{i}",
+                        "QUEUED",
+                        f"act_{i}",
+                        "op",
+                        "topic",
+                        "t1",
+                        "{}",
+                        fixed_ts,
+                        "c-1",
+                    ),
                 )
             conn.commit()
 
@@ -577,15 +727,25 @@ class TestAutoincrementMonotonicSequences:
             for table in ("events", "metrics", "audit", "jobs"):
                 seq_ids = [
                     row["seq_id"]
-                    for row in conn.execute(f"SELECT seq_id FROM {table} ORDER BY seq_id ASC;").fetchall()
+                    for row in conn.execute(
+                        f"SELECT seq_id FROM {table} ORDER BY seq_id ASC;"
+                    ).fetchall()
                 ]
-                assert seq_ids == [1, 2, 3, 4, 5], f"Table {table} expected [1, 2, 3, 4, 5], got {seq_ids}"
+                assert seq_ids == [
+                    1,
+                    2,
+                    3,
+                    4,
+                    5,
+                ], f"Table {table} expected [1, 2, 3, 4, 5], got {seq_ids}"
 
             # Verify sqlite_sequence tracks the autoincrement counters
             seq_rows = conn.execute("SELECT name, seq FROM sqlite_sequence;").fetchall()
             seq_map = {row["name"]: row["seq"] for row in seq_rows}
             for table in ("events", "metrics", "audit", "jobs"):
-                assert seq_map.get(table) == 5, f"sqlite_sequence for {table} expected 5, got {seq_map.get(table)}"
+                assert (
+                    seq_map.get(table) == 5
+                ), f"sqlite_sequence for {table} expected 5, got {seq_map.get(table)}"
         finally:
             conn.close()
 
@@ -604,10 +764,17 @@ class TestConsolidatedOperationalPersistence:
         monkeypatch.setenv("CONTENT_FACTORY_DB_PATH", str(cf_db_path))
         init_content_factory_db(cf_db_path)
 
-        from content_creation.audit.models import AuditActorType, AuditRecord, AuditSeverity, AuditSource
+        from content_creation.audit.models import (
+            AuditActorType,
+            AuditRecord,
+            AuditSeverity,
+            AuditSource,
+        )
         from content_creation.audit.sqlite_repository import SQLiteAuditRepository
         from content_creation.events.store.models import EventRecord
-        from content_creation.events.store.sqlite_repository import SQLiteEventRepository
+        from content_creation.events.store.sqlite_repository import (
+            SQLiteEventRepository,
+        )
         from content_creation.jobs.models import Job, JobStatus
         from content_creation.jobs.sqlite_repository import SQLiteJobRepository
         from content_creation.metrics.models import MetricRecord, MetricType
@@ -696,24 +863,41 @@ class TestConsolidatedOperationalPersistence:
             # Read back through direct query to content_factory.db
             verify_conn = create_connection(cf_db_path)
             try:
-                ev_count = verify_conn.execute("SELECT COUNT(*) FROM events WHERE id = ?;", (str(event_id),)).fetchone()[0]
+                ev_count = verify_conn.execute(
+                    "SELECT COUNT(*) FROM events WHERE id = ?;", (str(event_id),)
+                ).fetchone()[0]
                 assert ev_count == 1
 
-                met_count = verify_conn.execute("SELECT COUNT(*) FROM metrics WHERE id = ?;", (str(metric_id),)).fetchone()[0]
+                met_count = verify_conn.execute(
+                    "SELECT COUNT(*) FROM metrics WHERE id = ?;", (str(metric_id),)
+                ).fetchone()[0]
                 assert met_count == 1
 
-                aud_count = verify_conn.execute("SELECT COUNT(*) FROM audit WHERE id = ?;", (str(audit_id),)).fetchone()[0]
+                aud_count = verify_conn.execute(
+                    "SELECT COUNT(*) FROM audit WHERE id = ?;", (str(audit_id),)
+                ).fetchone()[0]
                 assert aud_count == 1
 
-                jb_count = verify_conn.execute("SELECT COUNT(*) FROM jobs WHERE job_id = ?;", (str(job_id),)).fetchone()[0]
+                jb_count = verify_conn.execute(
+                    "SELECT COUNT(*) FROM jobs WHERE job_id = ?;", (str(job_id),)
+                ).fetchone()[0]
                 assert jb_count == 1
             finally:
                 verify_conn.close()
 
             # Verify that NO legacy discrete files were created in data_dir
-            legacy_names = ["events.db", "metrics.db", "audit.db", "jobs.db", "notifications.db", "locks.db"]
+            legacy_names = [
+                "events.db",
+                "metrics.db",
+                "audit.db",
+                "jobs.db",
+                "notifications.db",
+                "locks.db",
+            ]
             for leg in legacy_names:
-                assert not (data_dir / leg).exists(), f"Legacy file {leg} should not exist in {data_dir}"
+                assert not (
+                    data_dir / leg
+                ).exists(), f"Legacy file {leg} should not exist in {data_dir}"
 
         finally:
             event_repo.close()
@@ -722,7 +906,9 @@ class TestConsolidatedOperationalPersistence:
             job_repo.close()
             job_conn.close()
 
-    def test_schema_migration_preserves_existing_legacy_table_data(self, tmp_path: Path) -> None:
+    def test_schema_migration_preserves_existing_legacy_table_data(
+        self, tmp_path: Path
+    ) -> None:
         """Verify legacy tables without seq_id are safely migrated to include seq_id without data loss."""
         db_file = tmp_path / "data" / "legacy_test.db"
         db_file.parent.mkdir(parents=True, exist_ok=True)
@@ -731,8 +917,7 @@ class TestConsolidatedOperationalPersistence:
         now_iso = datetime.now(timezone.utc).isoformat()
         try:
             # Create old schema table without seq_id
-            raw_conn.execute(
-                """
+            raw_conn.execute("""
                 CREATE TABLE events (
                     id TEXT PRIMARY KEY,
                     event_name TEXT NOT NULL,
@@ -745,8 +930,7 @@ class TestConsolidatedOperationalPersistence:
                     created_at TEXT NOT NULL,
                     version INTEGER NOT NULL DEFAULT 1
                 );
-                """
-            )
+                """)
             raw_conn.execute(
                 """
                 INSERT INTO events (id, event_name, category, source, correlation_id, created_at)
@@ -764,10 +948,15 @@ class TestConsolidatedOperationalPersistence:
         # Verify seq_id column is present and data was preserved
         verify_conn = create_connection(db_file)
         try:
-            cols = [c[1] for c in verify_conn.execute("PRAGMA table_info(events);").fetchall()]
+            cols = [
+                c[1]
+                for c in verify_conn.execute("PRAGMA table_info(events);").fetchall()
+            ]
             assert "seq_id" in cols
 
-            row = verify_conn.execute("SELECT * FROM events WHERE id = 'legacy-ev-1';").fetchone()
+            row = verify_conn.execute(
+                "SELECT * FROM events WHERE id = 'legacy-ev-1';"
+            ).fetchone()
             assert row is not None
             assert row["event_name"] == "topic_created"
             assert row["seq_id"] == 1
@@ -797,4 +986,3 @@ class TestCanonicalStorageModuleInterface:
         assert p_db.create_connection is s_db.create_connection
         assert p_db.init_content_factory_db is s_db.init_content_factory_db
         assert p_db.configure_connection is s_db.configure_connection
-

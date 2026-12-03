@@ -1,12 +1,13 @@
 """Tiered model router and configuration loader for Content Creation Automation."""
 
-from enum import Enum
 import logging
 import os
+from enum import Enum
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Union
-from pydantic import BaseModel, Field
+
 import yaml  # type: ignore[import-untyped]
+from pydantic import BaseModel, Field
 
 logger = logging.getLogger(__name__)
 
@@ -70,14 +71,25 @@ def _get_built_in_default_config() -> ModelsConfigFile:
                 temperature=0.2,
                 cost_per_1k_prompt_usd=0.0001,
                 cost_per_1k_completion_usd=0.0004,
-                allowed_stages=["query_expansion", "research_extraction", "schema_repair", "formatting", "director"],
+                allowed_stages=[
+                    "query_expansion",
+                    "research_extraction",
+                    "schema_repair",
+                    "formatting",
+                    "director",
+                ],
             ),
         },
-        defaults={"default_tier": "fast_execution", "enable_offline_mock_fallback": True},
+        defaults={
+            "default_tier": "fast_execution",
+            "enable_offline_mock_fallback": True,
+        },
     )
 
 
-def load_models_config(config_path: Optional[Union[Path, str]] = None) -> ModelsConfigFile:
+def load_models_config(
+    config_path: Optional[Union[Path, str]] = None,
+) -> ModelsConfigFile:
     """Load tiered models configuration from YAML file with fallback to built-ins.
 
     Args:
@@ -96,7 +108,9 @@ def load_models_config(config_path: Optional[Union[Path, str]] = None) -> Models
                 path = cand
 
     if not path.exists():
-        logger.warning("Models config file not found at %s. Using default configuration.", path)
+        logger.warning(
+            "Models config file not found at %s. Using default configuration.", path
+        )
         return _get_built_in_default_config()
 
     try:
@@ -104,7 +118,11 @@ def load_models_config(config_path: Optional[Union[Path, str]] = None) -> Models
         raw_data = yaml.safe_load(content) or {}
         return ModelsConfigFile(**raw_data)
     except Exception as ex:
-        logger.error("Failed to parse models config from %s: %s. Using default configuration.", path, ex)
+        logger.error(
+            "Failed to parse models config from %s: %s. Using default configuration.",
+            path,
+            ex,
+        )
         return _get_built_in_default_config()
 
 
@@ -164,14 +182,21 @@ def resolve_model(
     cfg = config or load_models_config()
     tier_cfg = cfg.tiers.get(tier_key)
     if not tier_cfg:
-        logger.warning("Tier '%s' not found in configuration. Defaulting to fast_execution.", tier_key)
-        tier_cfg = cfg.tiers.get(ModelTier.FAST_EXECUTION.value, _get_built_in_default_config().tiers["fast_execution"])
+        logger.warning(
+            "Tier '%s' not found in configuration. Defaulting to fast_execution.",
+            tier_key,
+        )
+        tier_cfg = cfg.tiers.get(
+            ModelTier.FAST_EXECUTION.value,
+            _get_built_in_default_config().tiers["fast_execution"],
+        )
 
     if require_live_key:
         return tier_cfg.primary_model
 
     # Check if any live API key is present
     from content_creation.inference.credentials import resolve_credential
+
     has_gemini = bool(resolve_credential("GEMINI_API_KEY"))
     has_openrouter = bool(resolve_credential("OPENROUTER_API_KEY"))
 
@@ -193,14 +218,23 @@ def estimate_cost_usd(
     # Search tiers for matching model
     tier_match: Optional[TierConfig] = None
     for tier_cfg in cfg.tiers.values():
-        if model in {tier_cfg.primary_model, tier_cfg.fallback_model, tier_cfg.offline_fallback}:
+        if model in {
+            tier_cfg.primary_model,
+            tier_cfg.fallback_model,
+            tier_cfg.offline_fallback,
+        }:
             tier_match = tier_cfg
             break
 
     if not tier_match:
         # Default to fast_execution tier pricing
-        tier_match = cfg.tiers.get(ModelTier.FAST_EXECUTION.value, _get_built_in_default_config().tiers["fast_execution"])
+        tier_match = cfg.tiers.get(
+            ModelTier.FAST_EXECUTION.value,
+            _get_built_in_default_config().tiers["fast_execution"],
+        )
 
     prompt_cost = (prompt_tokens / 1000.0) * tier_match.cost_per_1k_prompt_usd
-    completion_cost = (completion_tokens / 1000.0) * tier_match.cost_per_1k_completion_usd
+    completion_cost = (
+        completion_tokens / 1000.0
+    ) * tier_match.cost_per_1k_completion_usd
     return round(prompt_cost + completion_cost, 6)

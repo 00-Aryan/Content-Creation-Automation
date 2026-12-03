@@ -37,7 +37,6 @@ from content_creation.contracts.video_rag import (
     BatchRawSignalsContract,
 )
 
-
 # =====================================================================
 # 1. Seam Stitcher & 15s Deduplication Tests (12-Min / 3-Batch Mocked VOD)
 # =====================================================================
@@ -292,8 +291,7 @@ class TestGlobalZScoreAndReactionScoring:
         assert hype_reaction.audio.rms_zscore > 1.5
         assert calm_reaction.audio.rms_zscore < 0.0
         assert (
-            hype_reaction.composite_energy_score
-            > calm_reaction.composite_energy_score
+            hype_reaction.composite_energy_score > calm_reaction.composite_energy_score
         )
         assert hype_reaction.composite_energy_score > 0.70
         assert calm_reaction.composite_energy_score < 0.50
@@ -535,9 +533,7 @@ class TestEmbeddingProviders:
     def test_fastembed_provider_raises_clean_error_when_missing(self) -> None:
         provider = FastEmbedProvider()
         with patch.dict("sys.modules", {"fastembed": None}):
-            with pytest.raises(
-                RuntimeError, match="fastembed is not installed"
-            ):
+            with pytest.raises(RuntimeError, match="fastembed is not installed"):
                 provider.embed_texts(["sample text"])
 
     def test_fastembed_provider_lazy_load_and_caching(self) -> None:

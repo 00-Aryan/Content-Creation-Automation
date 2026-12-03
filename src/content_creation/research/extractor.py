@@ -1,9 +1,9 @@
 """Full article text extraction using trafilatura with clean httpx fallback and HTML parser."""
 
-from dataclasses import dataclass
-from html.parser import HTMLParser
 import logging
 import re
+from dataclasses import dataclass
+from html.parser import HTMLParser
 from typing import Optional
 
 logger = logging.getLogger(__name__)
@@ -12,6 +12,7 @@ logger = logging.getLogger(__name__)
 @dataclass(frozen=True)
 class ExtractedArticle:
     """Clean extracted article payload."""
+
     title: Optional[str]
     text: str
     url: str
@@ -23,7 +24,15 @@ class _SimpleHTMLTextExtractor(HTMLParser):
 
     def __init__(self) -> None:
         super().__init__()
-        self.ignored_tags = {"script", "style", "noscript", "svg", "nav", "header", "footer"}
+        self.ignored_tags = {
+            "script",
+            "style",
+            "noscript",
+            "svg",
+            "nav",
+            "header",
+            "footer",
+        }
         self.current_tag = ""
         self.inside_ignored = False
         self.extracted_chunks: list[str] = []
@@ -36,7 +45,18 @@ class _SimpleHTMLTextExtractor(HTMLParser):
     def handle_endtag(self, tag: str) -> None:
         if tag.lower() in self.ignored_tags:
             self.inside_ignored = False
-        if tag.lower() in {"p", "h1", "h2", "h3", "h4", "h5", "h6", "li", "article", "div"}:
+        if tag.lower() in {
+            "p",
+            "h1",
+            "h2",
+            "h3",
+            "h4",
+            "h5",
+            "h6",
+            "li",
+            "article",
+            "div",
+        }:
             self.extracted_chunks.append("\n")
 
     def handle_data(self, data: str) -> None:
@@ -72,6 +92,7 @@ class ArticleExtractor:
         # 1. Attempt trafilatura if installed
         try:
             import trafilatura  # type: ignore
+
             extracted = trafilatura.extract(
                 html,
                 include_comments=False,
@@ -89,7 +110,9 @@ class ArticleExtractor:
                     pass
                 return ExtractedArticle(title=title, text=extracted.strip(), url=url)
         except Exception as e:
-            logger.debug("Trafilatura extraction skipped or failed (%s); using HTML parser.", e)
+            logger.debug(
+                "Trafilatura extraction skipped or failed (%s); using HTML parser.", e
+            )
 
         # 2. Fallback to clean HTML parser
         try:
@@ -98,7 +121,9 @@ class ArticleExtractor:
             text = parser.get_text()
             if text and len(text) >= 60:
                 # Extract title tag if present
-                title_match = re.search(r"<title[^>]*>(.*?)</title>", html, re.IGNORECASE | re.DOTALL)
+                title_match = re.search(
+                    r"<title[^>]*>(.*?)</title>", html, re.IGNORECASE | re.DOTALL
+                )
                 title = title_match.group(1).strip() if title_match else None
                 return ExtractedArticle(title=title, text=text, url=url)
         except Exception as e:
@@ -122,12 +147,20 @@ class ArticleExtractor:
                 "User-Agent": self.user_agent,
                 "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
             }
-            with httpx.Client(timeout=self.timeout, follow_redirects=True, headers=headers) as client:
+            with httpx.Client(
+                timeout=self.timeout, follow_redirects=True, headers=headers
+            ) as client:
                 response = client.get(url)
                 if response.status_code == 200:
                     return self.extract_from_html(response.text, str(response.url))
-                logger.debug("Article fetch returned HTTP %d for %s", response.status_code, url)
+                logger.debug(
+                    "Article fetch returned HTTP %d for %s", response.status_code, url
+                )
         except Exception as e:
-            logger.debug("Article fetch network error for %s (%s). Proceeding with fallback.", url, e)
+            logger.debug(
+                "Article fetch network error for %s (%s). Proceeding with fallback.",
+                url,
+                e,
+            )
 
         return None

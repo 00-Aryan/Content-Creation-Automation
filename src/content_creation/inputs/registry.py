@@ -4,9 +4,9 @@ Resolves input adapters on demand via importlib. Adapters are NOT loaded into
 sys.modules until explicitly requested by ID.
 """
 
-from dataclasses import dataclass
 import importlib
 import logging
+from dataclasses import dataclass
 from typing import Dict, List, Optional, Type
 
 from content_creation.inputs.base import InputAdapter, InputMetadata

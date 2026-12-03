@@ -40,6 +40,7 @@ MAX_REVISIONS: int = 2
 # Cohesive Helpers for Human Gate Parsing, Revision Notes, and Asset Builders
 # ============================================================================
 
+
 def parse_gate_decision(
     decision: Any,
     default_action: str = "approve",
@@ -185,15 +186,25 @@ def _build_linkedin_payload(
     topic_id: str, plan: Optional[FormatPlan], brief: Optional[BriefContract]
 ) -> LinkedInPayload:
     hook_text = plan.hook if plan and plan.hook else f"Engineering insight: {topic_id}"
-    cta_text = plan.cta if plan and plan.cta else "What has been your experience? Share below."
+    cta_text = (
+        plan.cta if plan and plan.cta else "What has been your experience? Share below."
+    )
     return LinkedInPayload(
         topic_id=topic_id,
         format_type="linkedin",
         hook=hook_text,
         body=brief.student_takeaway if brief else "Practical engineering lessons.",
-        key_takeaways=["Decoupled contracts", "Bounded critic loops", "Deterministic pipelines"],
+        key_takeaways=[
+            "Decoupled contracts",
+            "Bounded critic loops",
+            "Deterministic pipelines",
+        ],
         cta=cta_text,
-        suggested_hashtags=["#MachineLearning", "#SystemDesign", "#SoftwareEngineering"],
+        suggested_hashtags=[
+            "#MachineLearning",
+            "#SystemDesign",
+            "#SoftwareEngineering",
+        ],
         character_count=500,
     )
 
@@ -209,7 +220,10 @@ def _build_default_payload(
     )
 
 
-_FORMAT_BUILDERS: Dict[str, Callable[[str, Optional[FormatPlan], Optional[BriefContract]], BaseAssetPayload]] = {
+_FORMAT_BUILDERS: Dict[
+    str,
+    Callable[[str, Optional[FormatPlan], Optional[BriefContract]], BaseAssetPayload],
+] = {
     "short_video": _build_script_payload,
     "carousel": _build_carousel_payload,
     "newsletter": _build_newsletter_payload,
@@ -228,12 +242,13 @@ def build_asset_payload(
     builder = _FORMAT_BUILDERS.get(format_name, _build_default_payload)
     if builder is _build_default_payload:
         return _build_default_payload(topic_id, format_name, plan, brief)
-    return builder(topic_id, plan, brief)
+    return builder(topic_id, plan, brief)  # type: ignore[call-arg]
 
 
 # ============================================================================
 # Stage 3: Educational Brief Synthesis & Bounded Critic Loop
 # ============================================================================
+
 
 def stage3_brief(state: ProductionGraphState) -> Dict[str, Any]:
     """Stage 3: Synthesize a structured BriefContract from topic input.
@@ -247,7 +262,9 @@ def stage3_brief(state: ProductionGraphState) -> Dict[str, Any]:
 
     title = item.title if item and item.title else f"Research Analysis {topic_id}"
     source_url = (
-        getattr(item, "url", None) or getattr(item, "source_url", None) or f"https://arxiv.org/abs/{topic_id}"
+        getattr(item, "url", None)
+        or getattr(item, "source_url", None)
+        or f"https://arxiv.org/abs/{topic_id}"
         if item
         else f"https://arxiv.org/abs/{topic_id}"
     )
@@ -269,7 +286,11 @@ def stage3_brief(state: ProductionGraphState) -> Dict[str, Any]:
     brief = BriefContract(
         topic_id=topic_id,
         source_url=source_url,
-        why_it_matters=why_base if len(why_base) >= 20 else why_base + " (Production Educational Reference)",
+        why_it_matters=(
+            why_base
+            if len(why_base) >= 20
+            else why_base + " (Production Educational Reference)"
+        ),
         plain_english_summary=[bullet_1, bullet_2, bullet_3],
         student_takeaway="Students learn how decoupling internal pipeline stages prevents cascade failures in ML systems.",
         analogy="Like replacing an interconnected monolithic engine block with hot-swappable modular drive units.",
@@ -279,7 +300,11 @@ def stage3_brief(state: ProductionGraphState) -> Dict[str, Any]:
         review_status=ReviewStatus.DRAFT,
     )
 
-    logger.info("Stage 3 synthesized brief for topic %s (revisions=%s)", topic_id, state.get("revision_count", 0))
+    logger.info(
+        "Stage 3 synthesized brief for topic %s (revisions=%s)",
+        topic_id,
+        state.get("revision_count", 0),
+    )
     return {
         "brief": brief,
         "current_stage": "stage3_brief",
@@ -326,7 +351,10 @@ def stage3_critic(state: ProductionGraphState) -> Dict[str, Any]:
             passed=False,
             score=score,
             feedback=feedback,
-            suggested_improvements=["Expand concise sections", "Ground analogy with concrete mechanisms"],
+            suggested_improvements=[
+                "Expand concise sections",
+                "Ground analogy with concrete mechanisms",
+            ],
         )
         return {
             "stage3_critic_verdict": verdict,
@@ -359,13 +387,19 @@ def route_stage3_critic(state: ProductionGraphState) -> str:
         )
         return "stage4_content_intelligence"
 
-    logger.info("Stage 3 critic requested retry (%s/%s) for topic %s", revision_count, MAX_REVISIONS, state.get("topic_id"))
+    logger.info(
+        "Stage 3 critic requested retry (%s/%s) for topic %s",
+        revision_count,
+        MAX_REVISIONS,
+        state.get("topic_id"),
+    )
     return "stage3_brief"
 
 
 # ============================================================================
 # Stage 4: Content Intelligence
 # ============================================================================
+
 
 def stage4_content_intelligence(state: ProductionGraphState) -> Dict[str, Any]:
     """Stage 4: Derive high-CTR hooks, contrast pairs, and psychological angles."""
@@ -422,6 +456,7 @@ def stage4_content_intelligence(state: ProductionGraphState) -> Dict[str, Any]:
 # Stage 5: Storyboard Planning & Human Approval Gate
 # ============================================================================
 
+
 def stage5_storyboard(state: ProductionGraphState) -> Dict[str, Any]:
     """Stage 5: Build extensible StoryboardContract with format-keyed FormatPlans.
 
@@ -441,27 +476,41 @@ def stage5_storyboard(state: ProductionGraphState) -> Dict[str, Any]:
 
     plans: Dict[str, FormatPlan] = {}
     for fmt in target_formats:
-        hook_candidate = ci.hooks[0].hook_text if ci and ci.hooks else f"Exciting breakthrough in {topic_id}."
+        hook_candidate = (
+            ci.hooks[0].hook_text
+            if ci and ci.hooks
+            else f"Exciting breakthrough in {topic_id}."
+        )
         if fmt == "short_video":
             plans[fmt] = FormatPlan(
                 format_type=fmt,
                 hook=hook_candidate,
                 cta="Follow for more daily ML architecture breakdowns.",
-                allocated_claims=["Claim 1: Decoupled contracts", "Claim 2: Bounded critic loops"],
+                allocated_claims=[
+                    "Claim 1: Decoupled contracts",
+                    "Claim 2: Bounded critic loops",
+                ],
             )
         elif fmt == "carousel":
             plans[fmt] = FormatPlan(
                 format_type=fmt,
                 hook=f"Visual Guide: How to master {topic_id} in 5 slides.",
                 cta="Save this post for your next system design interview.",
-                allocated_claims=["Slide 1-2: Core Problem", "Slide 3-4: Contract Solution", "Slide 5: Summary"],
+                allocated_claims=[
+                    "Slide 1-2: Core Problem",
+                    "Slide 3-4: Contract Solution",
+                    "Slide 5: Summary",
+                ],
             )
         elif fmt == "newsletter":
             plans[fmt] = FormatPlan(
                 format_type=fmt,
                 hook=f"Deep Dive: The engineering principles behind {topic_id}.",
                 cta="Subscribe to the educational dispatch.",
-                allocated_claims=["In-depth technical breakdown", "Code architecture diagrams"],
+                allocated_claims=[
+                    "In-depth technical breakdown",
+                    "Code architecture diagrams",
+                ],
             )
         elif fmt == "thumbnail":
             plans[fmt] = FormatPlan(
@@ -494,7 +543,11 @@ def stage5_storyboard(state: ProductionGraphState) -> Dict[str, Any]:
         review_status=ReviewStatus.DRAFT,
     )
 
-    logger.info("Stage 5 generated StoryboardContract with %d formats for %s", len(plans), topic_id)
+    logger.info(
+        "Stage 5 generated StoryboardContract with %d formats for %s",
+        len(plans),
+        topic_id,
+    )
     return {
         "storyboard": storyboard,
         "active_formats": list(plans.keys()),
@@ -503,7 +556,9 @@ def stage5_storyboard(state: ProductionGraphState) -> Dict[str, Any]:
     }
 
 
-def stage5_approval(state: ProductionGraphState) -> Command[Literal["fan_out_node", "stage5_storyboard"]]:
+def stage5_approval(
+    state: ProductionGraphState,
+) -> Command[Literal["fan_out_node", "stage5_storyboard"]]:
     """Stage 5 Human Approval Gate.
 
     Zero side-effects before interrupt(). Resumes via Command(resume=decision).
@@ -513,7 +568,9 @@ def stage5_approval(state: ProductionGraphState) -> Command[Literal["fan_out_nod
         "gate": "stage5_approval",
         "topic_id": topic_id,
         "formats_planned": state.get("active_formats", []),
-        "storyboard": state.get("storyboard").model_dump() if state.get("storyboard") else None,
+        "storyboard": (
+            state.get("storyboard").model_dump() if state.get("storyboard") else None
+        ),
         "message": "Please review and approve storyboard plan or provide revision instructions.",
     }
 
@@ -531,8 +588,12 @@ def stage5_approval(state: ProductionGraphState) -> Command[Literal["fan_out_nod
             },
         )
     else:
-        logger.info("Stage 5 storyboard REJECTED/REVISION requested for topic %s", topic_id)
-        note = format_revision_note("Stage 5 Approval", instruction, "Storyboard revised by operator")
+        logger.info(
+            "Stage 5 storyboard REJECTED/REVISION requested for topic %s", topic_id
+        )
+        note = format_revision_note(
+            "Stage 5 Approval", instruction, "Storyboard revised by operator"
+        )
         update_dict: Dict[str, Any] = {
             "stage5_approved": False,
             "operator_instruction": instruction,
@@ -551,6 +612,7 @@ def stage5_approval(state: ProductionGraphState) -> Command[Literal["fan_out_nod
 # Stage 6: Parallel Asset Fan-Out & Single Asset Generation
 # ============================================================================
 
+
 def fan_out_node(state: ProductionGraphState) -> Dict[str, Any]:
     """Intermediary gateway node routing to parallel workers."""
     return {"current_stage": "fan_out_assets"}
@@ -562,8 +624,14 @@ def fan_out_assets(state: ProductionGraphState) -> List[Send]:
     topic_id = state.get("topic_id", "topic_unknown")
     active_formats = state.get("active_formats")
 
-    target_format_names = active_formats if active_formats else (
-        list(storyboard.formats.keys()) if storyboard and storyboard.formats else ["short_video"]
+    target_format_names = (
+        active_formats
+        if active_formats
+        else (
+            list(storyboard.formats.keys())
+            if storyboard and storyboard.formats
+            else ["short_video"]
+        )
     )
 
     sends = []
@@ -583,7 +651,11 @@ def fan_out_assets(state: ProductionGraphState) -> List[Send]:
         }
         sends.append(Send("generate_single_asset", worker_payload))
 
-    logger.info("Fan-out dispatched %d parallel asset workers for topic %s", len(sends), topic_id)
+    logger.info(
+        "Fan-out dispatched %d parallel asset workers for topic %s",
+        len(sends),
+        topic_id,
+    )
     return sends
 
 
@@ -612,7 +684,10 @@ def collect_assets(state: ProductionGraphState) -> Dict[str, Any]:
 # Stage 7: Final Editorial Review Gate & History Contract Recording
 # ============================================================================
 
-def stage7_review(state: ProductionGraphState) -> Command[Literal["stage8_manifest_prep", "stage5_storyboard"]]:
+
+def stage7_review(
+    state: ProductionGraphState,
+) -> Command[Literal["stage8_manifest_prep", "stage5_storyboard"]]:
     """Stage 7 Review Gate: Pause for final human review.
 
     On approve: records ReviewHistoryEntryContract and proceeds to manifest prep.
@@ -637,7 +712,9 @@ def stage7_review(state: ProductionGraphState) -> Command[Literal["stage8_manife
     new_status = (
         ReviewStatus.APPROVED
         if action == "approve"
-        else (ReviewStatus.REJECTED if action == "reject" else ReviewStatus.NEEDS_REVIEW)
+        else (
+            ReviewStatus.REJECTED if action == "reject" else ReviewStatus.NEEDS_REVIEW
+        )
     )
     review_entry = ReviewHistoryEntryContract(
         topic_id=topic_id,
@@ -661,7 +738,9 @@ def stage7_review(state: ProductionGraphState) -> Command[Literal["stage8_manife
         )
     else:
         logger.info("Stage 7 REVISED for topic %s with notes: %s", topic_id, notes)
-        note = format_revision_note("Stage 7 Review", notes, "Operator requested revisions at Stage 7")
+        note = format_revision_note(
+            "Stage 7 Review", notes, "Operator requested revisions at Stage 7"
+        )
         update_dict: Dict[str, Any] = {
             "stage7_verdict": "revised",
             "review_history": [review_entry.model_dump()],
@@ -683,7 +762,10 @@ def stage8_manifest_prep(state: ProductionGraphState) -> Dict[str, Any]:
     Pure in-memory state transition with zero filesystem/disk writes or manifest assembly side effects.
     Stage 8 manifest persistence belongs exclusively to downstream manifest compilation services.
     """
-    logger.info("Workflow completed through Stage 7 for topic %s; ready for manifest", state.get("topic_id"))
+    logger.info(
+        "Workflow completed through Stage 7 for topic %s; ready for manifest",
+        state.get("topic_id"),
+    )
     return {
         "manifest_ready": True,
         "current_stage": "complete",

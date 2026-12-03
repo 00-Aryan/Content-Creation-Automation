@@ -1,13 +1,14 @@
 """Tests for the Phase 3A Lazy-Loaded Track Engine and Pinned Production Queue."""
 
-from datetime import datetime, timezone
 import sys
+from datetime import datetime, timezone
 from typing import Any
+
 import pytest
 
+import content_creation.tracks.registry as track_reg
 from content_creation.tracks.base import ProductionTopic, TrackMetadata, TrackPlugin
 from content_creation.tracks.queue import ProductionQueueManager
-import content_creation.tracks.registry as track_reg
 
 
 def test_lazy_track_registry_no_eager_imports() -> None:
@@ -55,7 +56,9 @@ def test_gaming_track_stub_behavior() -> None:
     assert gaming_plugin.metadata.id == "gaming"
     assert gaming_plugin.metadata.status == "coming_soon"
 
-    topic = ProductionTopic(title="Fortnite Clip Analysis", track_id="gaming", status="pinned")
+    topic = ProductionTopic(
+        title="Fortnite Clip Analysis", track_id="gaming", status="pinned"
+    )
     with pytest.raises(NotImplementedError, match="coming_soon"):
         gaming_plugin.execute_chain(topic)
 
