@@ -5,9 +5,17 @@ Implements Kallaway's 8 Short-Form Storytelling Principles and the Viral Reel St
 
 import re
 from typing import Any, Dict, List, Literal, Optional
+
 from pydantic import BaseModel, Field, field_validator
 
-StrategistAngle = Literal["mechanism", "failure_case", "surprising_fact", "tradeoff", "myth_bust", "news_explained"]
+StrategistAngle = Literal[
+    "mechanism",
+    "failure_case",
+    "surprising_fact",
+    "tradeoff",
+    "myth_bust",
+    "news_explained",
+]
 ClaimType = Literal["source_fact", "analogy", "editorial"]
 FactVerdict = Literal["supported", "overstated", "unsupported"]
 
@@ -17,7 +25,11 @@ def sanitize_video_cta(cta: Optional[str]) -> str:
     if not cta or not str(cta).strip():
         return "Follow for more breakdowns or drop a comment with your take."
     text = str(cta).strip()
-    text = re.sub(r"(?i)swipe through the carousel( for [^,.]+)?", "Check the notes or drop a comment", text)
+    text = re.sub(
+        r"(?i)swipe through the carousel( for [^,.]+)?",
+        "Check the notes or drop a comment",
+        text,
+    )
     text = re.sub(r"(?i)swipe through[^,.]*", "Drop a comment with your take", text)
     text = re.sub(r"(?i)swipe left[^,.]*", "Save this video for later", text)
     text = re.sub(r"(?i)swipe to[^,.]*", "Follow for more", text)
@@ -55,18 +67,44 @@ class StrategistOutput(BaseModel):
     source-supported angle instead, so the contrarian fields are optional there.
     """
 
-    pain_point: str = Field(default="", description="Core student or developer struggle / confusion point")
-    common_belief: str = Field(default="", description="The intuitive but suboptimal assumption people hold")
-    contrarian_reality: str = Field(default="", description="The counter-intuitive reality supported by research or benchmarks")
-    proof_hit: str = Field(description="Concrete benchmark, paper metric, or verifiable engineering evidence")
-    target_emotion: str = Field(description="Primary viewer reaction (e.g., 'revelation', 'urgency', 'relief')")
-    hook: Optional[ThreeStepHook] = Field(default=None, description="Structured 3-step hook")
-    teachable_point: Optional[str] = Field(default=None, description="One thing the viewer will understand")
-    angle: Optional[StrategistAngle] = Field(default=None, description="Source-supported angle for AI Engineering")
-    angle_evidence: Optional[str] = Field(default=None, description="Exact source quote that justifies the angle")
-    viewer_question: Optional[str] = Field(default=None, description="The question the hook opens")
-    payoff: Optional[str] = Field(default=None, description="The answer delivered by the end")
-    must_not_claim: List[str] = Field(default_factory=list, description="Tempting overstatements the source does not support")
+    pain_point: str = Field(
+        default="", description="Core student or developer struggle / confusion point"
+    )
+    common_belief: str = Field(
+        default="", description="The intuitive but suboptimal assumption people hold"
+    )
+    contrarian_reality: str = Field(
+        default="",
+        description="The counter-intuitive reality supported by research or benchmarks",
+    )
+    proof_hit: str = Field(
+        description="Concrete benchmark, paper metric, or verifiable engineering evidence"
+    )
+    target_emotion: str = Field(
+        description="Primary viewer reaction (e.g., 'revelation', 'urgency', 'relief')"
+    )
+    hook: Optional[ThreeStepHook] = Field(
+        default=None, description="Structured 3-step hook"
+    )
+    teachable_point: Optional[str] = Field(
+        default=None, description="One thing the viewer will understand"
+    )
+    angle: Optional[StrategistAngle] = Field(
+        default=None, description="Source-supported angle for AI Engineering"
+    )
+    angle_evidence: Optional[str] = Field(
+        default=None, description="Exact source quote that justifies the angle"
+    )
+    viewer_question: Optional[str] = Field(
+        default=None, description="The question the hook opens"
+    )
+    payoff: Optional[str] = Field(
+        default=None, description="The answer delivered by the end"
+    )
+    must_not_claim: List[str] = Field(
+        default_factory=list,
+        description="Tempting overstatements the source does not support",
+    )
 
     @property
     def full_hook(self) -> str:
@@ -104,20 +142,33 @@ class WriterOutput(BaseModel):
     6th-grade clarity, rhythm variation, and a format-native video CTA.
     """
 
-    hook_spoken: str = Field(description="Spoken opening hook (first 5 seconds, speed to value)")
-    body_spoken: str = Field(description="Core educational breakdown with repeaters and cadence variations")
-    call_to_action: str = Field(description="Format-native video CTA (never carousel copy)")
+    hook_spoken: str = Field(
+        description="Spoken opening hook (first 5 seconds, speed to value)"
+    )
+    body_spoken: str = Field(
+        description="Core educational breakdown with repeaters and cadence variations"
+    )
+    call_to_action: str = Field(
+        description="Format-native video CTA (never carousel copy)"
+    )
     estimated_duration_sec: int = Field(
         default=45,
         ge=25,
         le=75,
         description="Estimated spoken duration in seconds (target: 35-55s)",
     )
-    full_script: str = Field(description="Complete voiceover transcript ready for audio generation")
-    word_count: int = Field(default=0, description="Word count of the voiceover transcript")
-    key_takeaway: str = Field(description="Single actionable takeaway student can apply immediately")
+    full_script: str = Field(
+        description="Complete voiceover transcript ready for audio generation"
+    )
+    word_count: int = Field(
+        default=0, description="Word count of the voiceover transcript"
+    )
+    key_takeaway: str = Field(
+        description="Single actionable takeaway student can apply immediately"
+    )
     claim_ledger: List[ClaimLedgerItem] = Field(
-        default_factory=list, description="AI Engineering only: every spoken sentence with its support"
+        default_factory=list,
+        description="AI Engineering only: every spoken sentence with its support",
     )
 
     @field_validator("call_to_action")
@@ -131,13 +182,21 @@ class DirectorScene(BaseModel):
     """A single cue sheet scene with synced visual, spoken, sound, and vocal directions."""
 
     scene_number: int = Field(ge=1, description="Sequential 1-indexed scene number")
-    visual_cue: str = Field(description="Specific camera angle, diagram motion, or on-screen action")
-    spoken_line: str = Field(description="Exact spoken line matching this segment of the script")
-    sfx_cue: str = Field(description="Specific sound effect e.g. 'subtle whoosh', 'bell ding', 'digital riser'")
+    visual_cue: str = Field(
+        description="Specific camera angle, diagram motion, or on-screen action"
+    )
+    spoken_line: str = Field(
+        description="Exact spoken line matching this segment of the script"
+    )
+    sfx_cue: str = Field(
+        description="Specific sound effect e.g. 'subtle whoosh', 'bell ding', 'digital riser'"
+    )
     vocal_energy: str = Field(
         description="Delivery tone e.g. 'punchy / high energy', 'urgent whisper', 'authoritative calm'",
     )
-    duration_sec: Optional[float] = Field(default=None, description="Optional scene duration in seconds")
+    duration_sec: Optional[float] = Field(
+        default=None, description="Optional scene duration in seconds"
+    )
 
 
 class DirectorCueSheet(BaseModel):
@@ -154,7 +213,9 @@ class DirectorCueSheet(BaseModel):
         min_length=1,
         description="Sequential list of production scenes",
     )
-    target_duration_sec: int = Field(default=45, description="Target reel duration in seconds")
+    target_duration_sec: int = Field(
+        default=45, description="Target reel duration in seconds"
+    )
 
     @field_validator("visual_hook_overlay")
     @classmethod
@@ -168,14 +229,18 @@ class DirectorCueSheet(BaseModel):
     @property
     def voiceover_text(self) -> str:
         """Returns the continuous voiceover transcript aggregated from all scenes."""
-        return " ".join(s.spoken_line.strip() for s in self.scenes if s.spoken_line.strip())
+        return " ".join(
+            s.spoken_line.strip() for s in self.scenes if s.spoken_line.strip()
+        )
 
     def to_viral_reel_studio(self, title: str) -> Dict[str, Any]:
         """Serializes cue sheet into the exact JSON contract required by Viral Reel Studio/engine/build_reel.py."""
         return export_to_viral_reel_studio(self, title)
 
 
-def export_to_viral_reel_studio(cue_sheet: DirectorCueSheet, title: str) -> Dict[str, Any]:
+def export_to_viral_reel_studio(
+    cue_sheet: DirectorCueSheet, title: str
+) -> Dict[str, Any]:
     """Exports a DirectorCueSheet into the Viral Reel Studio build_reel.py format contract.
 
     Contract format:

@@ -287,7 +287,7 @@ def test_education_track_execute_chain_with_domain_plugin():
             return "{}"
         else:
             captured_prompts["strategist"] = system_prompt
-            return strategist_reply('Context notes')
+            return strategist_reply("Context notes")
 
     track_plugin = EducationTrackPlugin()
     topic = ProductionTopic(

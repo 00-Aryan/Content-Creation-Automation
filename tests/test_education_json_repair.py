@@ -6,7 +6,10 @@ from unittest.mock import MagicMock
 
 import pytest
 
-from content_creation.inference.models import ProviderInvalidResponseError, ProviderQuotaError
+from content_creation.inference.models import (
+    ProviderInvalidResponseError,
+    ProviderQuotaError,
+)
 from content_creation.inference.providers.gemini import GeminiProvider
 from content_creation.tracks.base import ProductionTopic
 from content_creation.tracks.education.domain_plugins import DomainPluginRegistry
@@ -15,10 +18,22 @@ from tests.education_replies import strategist_reply
 
 AI = DomainPluginRegistry().get("ai_engineering")
 GAMING = DomainPluginRegistry().get("gaming_esports")
-HOOK = {"context_lean": "x", "scroll_stop_interjection": "x", "contrarian_snapback": "x"}
+HOOK = {
+    "context_lean": "x",
+    "scroll_stop_interjection": "x",
+    "contrarian_snapback": "x",
+}
 VALID = strategist_reply("notes")
-POISONED = json.dumps({"pain_pc": "x", "common_belief": "x", "contrarian_reality": "x",
-                       "proof_hit": "x", "target_emotion": "x", "hook": HOOK})
+POISONED = json.dumps(
+    {
+        "pain_pc": "x",
+        "common_belief": "x",
+        "contrarian_reality": "x",
+        "proof_hit": "x",
+        "target_emotion": "x",
+        "hook": HOOK,
+    }
+)
 
 
 def _runner(*replies):
@@ -35,8 +50,12 @@ def _runner(*replies):
 
 
 def _strategist(runner, domain_plugin):
-    topic = ProductionTopic(title="Prompt caching", raw_context="notes", status="pinned")
-    return EducationTrackPlugin()._run_strategist(topic, runner, domain_plugin=domain_plugin, source_material="notes")
+    topic = ProductionTopic(
+        title="Prompt caching", raw_context="notes", status="pinned"
+    )
+    return EducationTrackPlugin()._run_strategist(
+        topic, runner, domain_plugin=domain_plugin, source_material="notes"
+    )
 
 
 def test_misspelled_key_is_repaired_on_second_call():
@@ -74,7 +93,12 @@ def test_gemini_requests_json_only_in_json_mode():
     provider._client.models.generate_content.return_value = SimpleNamespace(text="{}")
 
     provider.generate_once("prompt", json_mode=True)
-    assert provider._client.models.generate_content.call_args.kwargs["config"].response_mime_type == "application/json"
+    assert (
+        provider._client.models.generate_content.call_args.kwargs[
+            "config"
+        ].response_mime_type
+        == "application/json"
+    )
 
     provider.generate_once("prompt")
     assert provider._client.models.generate_content.call_args.kwargs["config"] is None

@@ -23,12 +23,12 @@ from content_creation.tracks.education.models import (
     StrategistOutput,
     WriterOutput,
 )
-from tests.education_replies import strategist_payload, verifier_reply, with_ledger
 from content_creation.ui.services.client import (
     ServiceClient,
     TieredLLMRunner,
     build_tiered_llm_runner,
 )
+from tests.education_replies import strategist_payload, verifier_reply, with_ledger
 
 # ==============================================================================
 # Test Fixtures
@@ -72,13 +72,17 @@ def mock_managers() -> Tuple[MagicMock, MagicMock]:
     )
 
     # AI Engineering contract: a source-backed angle, a claim ledger, and a Verifier reply.
-    strategist_json = json.dumps({**strategist_payload("latency by 60 percent"), **json.loads(strategist_json)})
+    strategist_json = json.dumps(
+        {**strategist_payload("latency by 60 percent"), **json.loads(strategist_json)}
+    )
     writer_data = json.loads(writer_json)
     writer_data["call_to_action"] = "Save this before your next deploy."
     writer_json = json.dumps(writer_data)
     writer_json = with_ledger(writer_json)
 
-    def deep_generate(prompt: str, task_type: str = "general", **kwargs: Any) -> InferenceResult:
+    def deep_generate(
+        prompt: str, task_type: str = "general", **kwargs: Any
+    ) -> InferenceResult:
         if "writer" in task_type:
             text = writer_json
         elif "verifier" in task_type:
@@ -94,7 +98,9 @@ def mock_managers() -> Tuple[MagicMock, MagicMock]:
             success=True,
         )
 
-    def fast_generate(prompt: str, task_type: str = "general", **kwargs: Any) -> InferenceResult:
+    def fast_generate(
+        prompt: str, task_type: str = "general", **kwargs: Any
+    ) -> InferenceResult:
         return InferenceResult(
             text=director_json,
             provider="mock_fast",

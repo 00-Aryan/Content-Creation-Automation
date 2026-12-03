@@ -17,7 +17,11 @@ def strategist_payload(quote: str) -> dict[str, Any]:
         "target_emotion": "clarity",
         "must_not_claim": [],
         "pain_point": "Slow apps",
-        "hook": {"context_lean": "Your app is slow.", "scroll_stop_interjection": "Stop.", "contrarian_snapback": "Reuse it."},
+        "hook": {
+            "context_lean": "Your app is slow.",
+            "scroll_stop_interjection": "Stop.",
+            "contrarian_snapback": "Reuse it.",
+        },
     }
 
 
@@ -31,7 +35,9 @@ def sentences(script: str) -> list[str]:
 
 def ledger(script: str) -> list[dict[str, Any]]:
     """Mark every sentence editorial. Real Writers mark facts as source_fact with a quote."""
-    return [{"sentence": s, "type": "editorial", "quote": None} for s in sentences(script)]
+    return [
+        {"sentence": s, "type": "editorial", "quote": None} for s in sentences(script)
+    ]
 
 
 def with_ledger(writer_json: str) -> str:
@@ -41,8 +47,16 @@ def with_ledger(writer_json: str) -> str:
 
 
 def verifier_reply(script: str, flagged: tuple[str, ...] = ()) -> str:
-    return json.dumps({"claims": [
-        {"sentence": s, "verdict": "unsupported" if s in flagged else "supported",
-         "reason": "Not in source" if s in flagged else "", "correction": ""}
-        for s in sentences(script)
-    ]})
+    return json.dumps(
+        {
+            "claims": [
+                {
+                    "sentence": s,
+                    "verdict": "unsupported" if s in flagged else "supported",
+                    "reason": "Not in source" if s in flagged else "",
+                    "correction": "",
+                }
+                for s in sentences(script)
+            ]
+        }
+    )

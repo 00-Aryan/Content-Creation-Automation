@@ -21,7 +21,11 @@ _PROVIDER_REGISTRY: dict[str, type[BaseProvider]] = {
 }
 
 _DEFAULT_PROVIDER = "gemini"
-_FAILOVER_CATEGORIES = {ErrorCategory.RATE_LIMIT, ErrorCategory.SERVER_ERROR, ErrorCategory.NETWORK}
+_FAILOVER_CATEGORIES = {
+    ErrorCategory.RATE_LIMIT,
+    ErrorCategory.SERVER_ERROR,
+    ErrorCategory.NETWORK,
+}
 
 
 class InferenceManager:
@@ -164,13 +168,23 @@ class InferenceManager:
                 f"[failover] provider={primary.provider_name} reason=cooldown "
                 f"fallback={self._fallback.provider_name}"
             )
-            result = self._execute_with(self._fallback, prompt, task_type, retry=not self._free_providers, validate=validate)
+            result = self._execute_with(
+                self._fallback,
+                prompt,
+                task_type,
+                retry=not self._free_providers,
+                validate=validate,
+            )
             return self._try_free_models(result, prompt, task_type, validate=validate)
 
         # Normal primary execution
         # With another model ready, waiting on this one only burns free-tier time.
         result = self._execute_with(
-            primary, prompt, task_type, retry=self._fallback is None and not self._free_providers, validate=validate
+            primary,
+            prompt,
+            task_type,
+            retry=self._fallback is None and not self._free_providers,
+            validate=validate,
         )
 
         # If primary failed and fallback is configured, attempt single-step failover
@@ -179,23 +193,47 @@ class InferenceManager:
                 f"[failover] provider={primary.provider_name} reason=retry_exhausted "
                 f"fallback={self._fallback.provider_name}"
             )
-            result = self._execute_with(self._fallback, prompt, task_type, retry=not self._free_providers, validate=validate)
+            result = self._execute_with(
+                self._fallback,
+                prompt,
+                task_type,
+                retry=not self._free_providers,
+                validate=validate,
+            )
 
         return self._try_free_models(result, prompt, task_type, validate=validate)
 
-    def _try_free_models(self, failed: InferenceResult, prompt: str, task_type: str, validate: Optional[Callable[[str], bool]] = None) -> InferenceResult:
+    def _try_free_models(
+        self,
+        failed: InferenceResult,
+        prompt: str,
+        task_type: str,
+        validate: Optional[Callable[[str], bool]] = None,
+    ) -> InferenceResult:
         """Try free models after quota or outage errors, preserving the original error if all fail."""
-        if failed.success or not failed.provider_error or failed.provider_error.category not in _FAILOVER_CATEGORIES:
+        if (
+            failed.success
+            or not failed.provider_error
+            or failed.provider_error.category not in _FAILOVER_CATEGORIES
+        ):
             return failed
         for provider in self._free_providers:
-            logger.warning(f"[failover] provider=openrouter model={provider.model_name}")
-            result = self._execute_with(provider, prompt, task_type, retry=False, validate=validate)
+            logger.warning(
+                f"[failover] provider=openrouter model={provider.model_name}"
+            )
+            result = self._execute_with(
+                provider, prompt, task_type, retry=False, validate=validate
+            )
             if result.success and result.text.strip():
                 return result
         return failed
 
     def _execute_with(
-        self, provider: BaseProvider, prompt: str, task_type: str, retry: bool = True,
+        self,
+        provider: BaseProvider,
+        prompt: str,
+        task_type: str,
+        retry: bool = True,
         validate: Optional[Callable[[str], bool]] = None,
     ) -> InferenceResult:
         """Execute inference with a specific provider through retry infrastructure."""
@@ -206,7 +244,9 @@ class InferenceManager:
 
         # A validator means the caller expects JSON, so ask the provider for JSON output.
         if validate:
-            attempt = lambda: provider.generate_once(prompt, json_mode=True)  # noqa: E731
+            attempt = lambda: provider.generate_once(
+                prompt, json_mode=True
+            )  # noqa: E731
         else:
             attempt = lambda: provider.generate_once(prompt)  # noqa: E731
         result = self._retry_manager.execute(attempt) if retry else attempt()

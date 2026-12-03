@@ -5,7 +5,6 @@ from typing import Any, Dict, List, Optional
 
 from fastapi import APIRouter, Depends, HTTPException, status
 
-from content_creation.tracks.education.teachability import assess_topic
 from content_creation.api.dependencies import get_service_client
 from content_creation.api.schemas import (
     ManualTopicRequest,
@@ -13,6 +12,7 @@ from content_creation.api.schemas import (
     TopicItemSchema,
 )
 from content_creation.models.topic import TopicCategory
+from content_creation.tracks.education.teachability import assess_topic
 from content_creation.ui.services.client import ServiceClient
 
 logger = logging.getLogger("content_creation.api.topics")
@@ -151,7 +151,9 @@ def list_topics(
         elif strat == "education":
             results = [it for it in results if it.category != "gaming"]
             for it in results:
-                it.teachability, it.teachability_reason = assess_topic(it.title, it.excerpt, it.url)
+                it.teachability, it.teachability_reason = assess_topic(
+                    it.title, it.excerpt, it.url
+                )
 
     return results
 

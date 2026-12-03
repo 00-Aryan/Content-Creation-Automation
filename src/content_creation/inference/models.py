@@ -1,8 +1,8 @@
 """Structured error models for the inference layer."""
 
+import re
 from dataclasses import dataclass
 from enum import Enum
-import re
 from typing import Optional
 
 
@@ -50,5 +50,9 @@ def quota_error_message(error: ProviderError) -> str:
     if "PerDay" in raw:
         return "Gemini daily free quota limit reached (429). Try again after it resets."
     wait = re.search(r"retryDelay['\"]?\s*:\s*['\"]?(\d+)", raw)
-    timing = f"Try again in about {wait.group(1)} seconds." if wait else "Wait a minute and try again."
+    timing = (
+        f"Try again in about {wait.group(1)} seconds."
+        if wait
+        else "Wait a minute and try again."
+    )
     return f"Gemini rate limit reached (429). {timing}"

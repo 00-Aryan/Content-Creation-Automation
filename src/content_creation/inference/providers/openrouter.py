@@ -62,7 +62,11 @@ def _classify_generic_error(e: Exception) -> ProviderError:
     return ProviderError(
         message=str(e),
         retryable=False,
-        category=ErrorCategory.NETWORK if any(t in str(e).lower() for t in ("connect", "timed out", "timeout")) else ErrorCategory.UNKNOWN,
+        category=(
+            ErrorCategory.NETWORK
+            if any(t in str(e).lower() for t in ("connect", "timed out", "timeout"))
+            else ErrorCategory.UNKNOWN
+        ),
         raw_error=str(e),
     )
 
@@ -72,7 +76,9 @@ class OpenRouterProvider(BaseProvider):
 
     def __init__(self, api_key: str, model: Optional[str] = None):
         self._api_key = api_key
-        self._model = model or load_models_config().defaults["openrouter_free_models"][0]
+        self._model = (
+            model or load_models_config().defaults["openrouter_free_models"][0]
+        )
 
     @property
     def provider_name(self) -> str:
@@ -147,7 +153,13 @@ class OpenRouterProvider(BaseProvider):
                 success=True,
             )
 
-        except (requests.RequestException, ValueError, KeyError, IndexError, AttributeError) as e:
+        except (
+            requests.RequestException,
+            ValueError,
+            KeyError,
+            IndexError,
+            AttributeError,
+        ) as e:
             provider_error = _classify_generic_error(e)
             return InferenceResult(
                 text="",

@@ -111,7 +111,7 @@ def test_custom_topic_triggers_auto_research_binding(
                 '], "target_duration_sec": 40}'
             )
         else:
-            return strategist_reply('reduce agent eval variance')
+            return strategist_reply("reduce agent eval variance")
 
     original_ensure = client.ensure_evidence_bundle
 

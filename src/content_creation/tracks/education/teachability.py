@@ -25,13 +25,55 @@ _TEACHABLE = re.compile(
 
 # Keyword cues for each content format in config/domain_plugins/ai_engineering.yaml.
 _FORMAT_CUES = {
-    "production_postmortem": ("outage", "incident", "failure", "failed", "bug", "breach", "attack", "hoax",
-                              "banned", "misuse", "threat", "fake", "broke"),
-    "system_design": ("architecture", "pipeline", "latency", "scaling", "infrastructure", "serving", "runtime",
-                      "container", "throughput", "cache", "caching", "retrieval"),
-    "interview_question": ("interview", "tradeoff", "trade-off", "versus", "difference between", "explain"),
+    "production_postmortem": (
+        "outage",
+        "incident",
+        "failure",
+        "failed",
+        "bug",
+        "breach",
+        "attack",
+        "hoax",
+        "banned",
+        "misuse",
+        "threat",
+        "fake",
+        "broke",
+    ),
+    "system_design": (
+        "architecture",
+        "pipeline",
+        "latency",
+        "scaling",
+        "infrastructure",
+        "serving",
+        "runtime",
+        "container",
+        "throughput",
+        "cache",
+        "caching",
+        "retrieval",
+    ),
+    "interview_question": (
+        "interview",
+        "tradeoff",
+        "trade-off",
+        "versus",
+        "difference between",
+        "explain",
+    ),
     "roadmap": ("roadmap", "learn", "career", "beginner", "path", "skills", "course"),
-    "tech_stack_deep_dive": ("model", "api", "framework", "library", "tool", "release", "codex", "sdk", "research"),
+    "tech_stack_deep_dive": (
+        "model",
+        "api",
+        "framework",
+        "library",
+        "tool",
+        "release",
+        "codex",
+        "sdk",
+        "research",
+    ),
 }
 
 
@@ -39,7 +81,9 @@ def _words(text: str) -> set[str]:
     return set(re.findall(r"[a-z0-9]+", (text or "").lower()))
 
 
-def assess_topic(title: str, excerpt: Optional[str], url: Optional[str]) -> Tuple[str, str]:
+def assess_topic(
+    title: str, excerpt: Optional[str], url: Optional[str]
+) -> Tuple[str, str]:
     """Rate whether a topic can become a grounded teaching video, with a short reason."""
     text = (excerpt or "").strip()
     has_text = bool(text) and text.lower() != "unknown"
@@ -67,7 +111,9 @@ def route_format(title: str, source: str, formats: Sequence[str]) -> Tuple[str, 
             best, best_hits = fmt, len(hits)
             reason = f"matched {', '.join(hits[:3])}"
     if not best:
-        fallback = "tech_stack_deep_dive" if "tech_stack_deep_dive" in formats else formats[0]
+        fallback = (
+            "tech_stack_deep_dive" if "tech_stack_deep_dive" in formats else formats[0]
+        )
         return fallback, "no strong format cue, so explain the core idea"
     return best, reason
 

@@ -32,25 +32,40 @@ def _failed(category: ErrorCategory, status_code: int) -> InferenceResult:
         success=False,
         error=f"{status_code}",
         provider_error=ProviderError(
-            message=str(status_code), retryable=False, status_code=status_code, category=category
+            message=str(status_code),
+            retryable=False,
+            status_code=status_code,
+            category=category,
         ),
     )
 
 
 def _ok(text: str) -> InferenceResult:
     return InferenceResult(
-        text=text, provider="stub", model="free", retries=0, duration_seconds=0.0, success=True
+        text=text,
+        provider="stub",
+        model="free",
+        retries=0,
+        duration_seconds=0.0,
+        success=True,
     )
 
 
 def _manager(primary, fallback, free) -> InferenceManager:
     manager = InferenceManager(api_key="test", fallback="gemini", enable_cache=False)
-    manager._provider, manager._fallback, manager._free_providers = primary, fallback, free
+    manager._provider, manager._fallback, manager._free_providers = (
+        primary,
+        fallback,
+        free,
+    )
     return manager
 
 
 def test_quota_and_outage_move_to_next_free_model():
-    for category, code in ((ErrorCategory.RATE_LIMIT, 429), (ErrorCategory.SERVER_ERROR, 503)):
+    for category, code in (
+        (ErrorCategory.RATE_LIMIT, 429),
+        (ErrorCategory.SERVER_ERROR, 503),
+    ):
         busy = StubProvider("free-a", _failed(ErrorCategory.RATE_LIMIT, 429))
         working = StubProvider("free-b", _ok("answer"))
         manager = _manager(
@@ -91,8 +106,13 @@ def test_openrouter_empty_content_is_a_failure():
     response = MagicMock(status_code=200)
     response.json.return_value = {"choices": [{"message": {"content": None}}]}
 
-    with patch("content_creation.inference.providers.openrouter.requests.post", return_value=response):
-        result = OpenRouterProvider(api_key="test", model="free").generate_once("prompt")
+    with patch(
+        "content_creation.inference.providers.openrouter.requests.post",
+        return_value=response,
+    ):
+        result = OpenRouterProvider(api_key="test", model="free").generate_once(
+            "prompt"
+        )
 
     assert result.success is False
     assert result.provider_error.category == ErrorCategory.SERVER_ERROR

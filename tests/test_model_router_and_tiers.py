@@ -1,14 +1,14 @@
 """Unit tests for tiered model routing, models.yaml configuration, and fallback handling."""
 
 import os
-from pathlib import Path
 import re
+from pathlib import Path
 
 import pytest
 
 from content_creation.inference.models_config import (
-    ModelTier,
     ModelsConfigFile,
+    ModelTier,
     estimate_cost_usd,
     get_tier_for_stage,
     load_models_config,
@@ -43,7 +43,9 @@ def test_models_yaml_is_single_source_of_model_names() -> None:
     offenders = [
         str(path)
         for path in source_root.rglob("*.py")
-        if re.search(r"gemini-\d|meta-llama/|anthropic/claude", path.read_text(encoding="utf-8"))
+        if re.search(
+            r"gemini-\d|meta-llama/|anthropic/claude", path.read_text(encoding="utf-8")
+        )
     ]
     assert offenders == []
 
@@ -83,7 +85,9 @@ def test_resolve_model_global_env_override(monkeypatch: pytest.MonkeyPatch) -> N
 def test_resolve_model_stage_env_override(monkeypatch: pytest.MonkeyPatch) -> None:
     """Verify stage-specific environment override takes precedence over tier defaults."""
     monkeypatch.delenv("CONTENT_CREATION_MODEL_OVERRIDE", raising=False)
-    monkeypatch.setenv("CONTENT_CREATION_STRATEGIST_MODEL", "specialized-strategist-model")
+    monkeypatch.setenv(
+        "CONTENT_CREATION_STRATEGIST_MODEL", "specialized-strategist-model"
+    )
     model = resolve_model(tier=ModelTier.DEEP_THINKING, stage="strategist")
     assert model == "specialized-strategist-model"
 

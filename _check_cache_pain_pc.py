@@ -1,4 +1,5 @@
 """Read-only cache check: find entries containing 'pain_pc' and test against strategist validator."""
+
 import json
 import sys
 from pathlib import Path
@@ -25,6 +26,7 @@ if not hits:
     sys.exit(0)
 
 from content_creation.ui.services.client import _education_role_validator
+
 v = _education_role_validator("strategist")
 assert v is not None
 

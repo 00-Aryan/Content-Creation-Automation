@@ -350,7 +350,9 @@ class TopicItemSchema(BaseModel):
     excerpt: Optional[str] = None
     priority_score: Optional[float] = None
     status: Optional[str] = None
-    teachability: Optional[str] = Field(default=None, description="Education only: ready, weak, or blocked")
+    teachability: Optional[str] = Field(
+        default=None, description="Education only: ready, weak, or blocked"
+    )
     teachability_reason: Optional[str] = None
 
 

@@ -3,8 +3,8 @@
 import json
 from unittest.mock import MagicMock
 
-from fastapi.testclient import TestClient
 import pytest
+from fastapi.testclient import TestClient
 
 from content_creation.api.app import create_app
 from content_creation.api.dependencies import get_service_client
@@ -17,7 +17,10 @@ from content_creation.inference.models import (
 from content_creation.inference.providers.base import InferenceResult
 from content_creation.tracks.base import ProductionTopic
 from content_creation.tracks.education.domain_plugins import DomainPluginRegistry
-from content_creation.tracks.education.plugin import EducationTrackPlugin, verify_source_numbers
+from content_creation.tracks.education.plugin import (
+    EducationTrackPlugin,
+    verify_source_numbers,
+)
 from content_creation.ui.services.client import TieredLLMRunner
 from tests.education_replies import strategist_reply, verifier_reply, with_ledger
 
@@ -30,20 +33,27 @@ def _topic() -> ProductionTopic:
 
 
 def _writer(script: str) -> str:
-    return with_ledger(json.dumps({
-        "hook_spoken": "Your prompt is doing repeat work.",
-        "body_spoken": script,
-        "call_to_action": "Save this video.",
-        "estimated_duration_sec": 45,
-        "full_script": script,
-        "word_count": 1,
-        "key_takeaway": "Reuse identical prefixes.",
-    }))
+    return with_ledger(
+        json.dumps(
+            {
+                "hook_spoken": "Your prompt is doing repeat work.",
+                "body_spoken": script,
+                "call_to_action": "Save this video.",
+                "estimated_duration_sec": 45,
+                "full_script": script,
+                "word_count": 1,
+                "key_takeaway": "Reuse identical prefixes.",
+            }
+        )
+    )
 
 
 def test_verify_source_numbers_flags_drift_and_invented_multiples() -> None:
     assert verify_source_numbers("It cut latency by 31% in 200 requests.", SOURCE) == []
-    assert verify_source_numbers("Over 30% faster and 3x cheaper.", SOURCE) == ["30%", "3x"]
+    assert verify_source_numbers("Over 30% faster and 3x cheaper.", SOURCE) == [
+        "30%",
+        "3x",
+    ]
     assert verify_source_numbers("Step 1 is simple.", SOURCE) == []
 
 
@@ -53,13 +63,19 @@ def test_verify_source_numbers_flags_drift_and_invented_multiples() -> None:
         ("Latency fell by thirty percent.", SOURCE, ["30 percent"]),
         ("Latency fell by thirty-one percent across two hundred requests.", SOURCE, []),
         ("Latency fell 31%.", "Latency fell by thirty one percent.", []),
-        ("It handled two thousand five hundred requests.", "It handled 2,500 requests.", []),
+        (
+            "It handled two thousand five hundred requests.",
+            "It handled 2,500 requests.",
+            [],
+        ),
         ("It is three times faster.", SOURCE, ["3 times"]),
         ("Send one request and read one token.", SOURCE, []),
         ("It improved by one percent.", SOURCE, ["1 percent"]),
     ],
 )
-def test_verify_source_numbers_handles_spelled_numbers(script: str, source: str, expected: list[str]) -> None:
+def test_verify_source_numbers_handles_spelled_numbers(
+    script: str, source: str, expected: list[str]
+) -> None:
     assert verify_source_numbers(script, source) == expected
 
 
@@ -77,22 +93,38 @@ def test_strategist_rejects_ungrounded_number_and_writer_revises() -> None:
         if role == "verifier":
             return verifier_reply(prompt.split("<script>")[1].split("</script>")[0])
         if role == "strategist_critique":
-            return json.dumps({
-                "hook_tension_score": 9, "info_density_score": 9, "value_delta_score": 9,
-                "technical_precision_score": 9, "sentiment_summary": "Strong", "failing_sections": [],
-                "revision_instructions": "",
-            })
-        return json.dumps({
-            "opening_visual_hook": "Terminal shows repeated prompt prefixes being reused",
-            "total_duration_seconds": 8.0,
-            "cues": [{
-                "beat_index": 1, "start_second": 0.0, "end_second": 8.0, "spoken_line": "Reuse it.",
-                "visual_type": "text_overlay", "visual_description": "Prompt prefix highlighted on screen",
-                "on_screen_text": "Animated LLM chat interface with a spinning loading state",
-            }],
-        })
+            return json.dumps(
+                {
+                    "hook_tension_score": 9,
+                    "info_density_score": 9,
+                    "value_delta_score": 9,
+                    "technical_precision_score": 9,
+                    "sentiment_summary": "Strong",
+                    "failing_sections": [],
+                    "revision_instructions": "",
+                }
+            )
+        return json.dumps(
+            {
+                "opening_visual_hook": "Terminal shows repeated prompt prefixes being reused",
+                "total_duration_seconds": 8.0,
+                "cues": [
+                    {
+                        "beat_index": 1,
+                        "start_second": 0.0,
+                        "end_second": 8.0,
+                        "spoken_line": "Reuse it.",
+                        "visual_type": "text_overlay",
+                        "visual_description": "Prompt prefix highlighted on screen",
+                        "on_screen_text": "Animated LLM chat interface with a spinning loading state",
+                    }
+                ],
+            }
+        )
 
-    result = EducationTrackPlugin().execute_chain(_topic(), llm_runner=runner, domain_plugin=plugin)
+    result = EducationTrackPlugin().execute_chain(
+        _topic(), llm_runner=runner, domain_plugin=plugin
+    )
 
     assert result.revision_count == 1
     assert result.critique.approved is True
@@ -114,14 +146,22 @@ def test_director_outage_keeps_written_script() -> None:
         if role == "verifier":
             return verifier_reply(script)
         if role == "strategist_critique":
-            return json.dumps({
-                "hook_tension_score": 9, "info_density_score": 9, "value_delta_score": 9,
-                "technical_precision_score": 9, "sentiment_summary": "Strong", "failing_sections": [],
-                "revision_instructions": "",
-            })
+            return json.dumps(
+                {
+                    "hook_tension_score": 9,
+                    "info_density_score": 9,
+                    "value_delta_score": 9,
+                    "technical_precision_score": 9,
+                    "sentiment_summary": "Strong",
+                    "failing_sections": [],
+                    "revision_instructions": "",
+                }
+            )
         return strategist_reply(SOURCE)
 
-    result = EducationTrackPlugin().execute_chain(_topic(), llm_runner=runner, domain_plugin=plugin)
+    result = EducationTrackPlugin().execute_chain(
+        _topic(), llm_runner=runner, domain_plugin=plugin
+    )
 
     assert result.writer.full_script == script
     assert result.critique.approved is True
@@ -144,19 +184,31 @@ def test_critique_outage_keeps_script_as_not_evaluated() -> None:
             return "{}"
         return strategist_reply(SOURCE)
 
-    result = EducationTrackPlugin().execute_chain(_topic(), llm_runner=runner, domain_plugin=plugin)
+    result = EducationTrackPlugin().execute_chain(
+        _topic(), llm_runner=runner, domain_plugin=plugin
+    )
 
     assert result.writer.full_script == script
     assert result.critique.approved is False
-    assert result.critique.sentiment_summary.startswith("Strategist evaluation unavailable")
+    assert result.critique.sentiment_summary.startswith(
+        "Strategist evaluation unavailable"
+    )
     assert writer_calls == 1
 
 
 def test_quota_error_is_not_retried_under_another_role() -> None:
     manager = MagicMock()
     manager.generate.return_value = InferenceResult(
-        text="", provider="gemini", model="gemini-2.5-flash", retries=0, duration_seconds=0.0, success=False,
-        error="429", provider_error=ProviderError("limited", True, 429, ErrorCategory.RATE_LIMIT, "retryDelay': '37s'"),
+        text="",
+        provider="gemini",
+        model="gemini-2.5-flash",
+        retries=0,
+        duration_seconds=0.0,
+        success=False,
+        error="429",
+        provider_error=ProviderError(
+            "limited", True, 429, ErrorCategory.RATE_LIMIT, "retryDelay': '37s'"
+        ),
     )
     runner = TieredLLMRunner(deep_manager=manager, fast_manager=manager)
 
@@ -166,18 +218,28 @@ def test_quota_error_is_not_retried_under_another_role() -> None:
 
 
 def test_daily_quota_message() -> None:
-    error = ProviderError("limited", True, 429, ErrorCategory.RATE_LIMIT, "GenerateRequestsPerDayPerProjectPerModel")
+    error = ProviderError(
+        "limited",
+        True,
+        429,
+        ErrorCategory.RATE_LIMIT,
+        "GenerateRequestsPerDayPerProjectPerModel",
+    )
     assert "daily free quota limit reached" in quota_error_message(error)
 
 
 def test_generate_route_returns_429_for_education_quota() -> None:
     client = MagicMock()
     client.ensure_evidence_bundle.return_value = (None, "offline_skipped")
-    client.execute_creative_chain.side_effect = ProviderQuotaError("Gemini rate limit reached (429). Wait a minute and try again.")
+    client.execute_creative_chain.side_effect = ProviderQuotaError(
+        "Gemini rate limit reached (429). Wait a minute and try again."
+    )
     app = create_app()
     app.dependency_overrides[get_service_client] = lambda: client
 
-    response = TestClient(app).post("/scripts/generate", json={"topic_id": "topic-1", "plugin_id": "ai_engineering"})
+    response = TestClient(app).post(
+        "/scripts/generate", json={"topic_id": "topic-1", "plugin_id": "ai_engineering"}
+    )
 
     assert response.status_code == 429
     assert "rate limit reached" in response.json()["detail"]

@@ -1,12 +1,13 @@
 """Tiered model router and configuration loader for Content Creation Automation."""
 
-from enum import Enum
 import logging
 import os
+from enum import Enum
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Union
-from pydantic import BaseModel, Field
+
 import yaml  # type: ignore[import-untyped]
+from pydantic import BaseModel, Field
 
 logger = logging.getLogger(__name__)
 
@@ -44,7 +45,9 @@ class ModelsConfigFile(BaseModel):
     defaults: Dict[str, Any] = Field(default_factory=dict)
 
 
-def load_models_config(config_path: Optional[Union[Path, str]] = None) -> ModelsConfigFile:
+def load_models_config(
+    config_path: Optional[Union[Path, str]] = None,
+) -> ModelsConfigFile:
     """Load config/models.yaml, the single source of truth for model names.
 
     Args:
@@ -59,17 +62,28 @@ def load_models_config(config_path: Optional[Union[Path, str]] = None) -> Models
     path = Path(config_path) if config_path else DEFAULT_CONFIG_PATH
     if not path.is_absolute():
         roots = [os.environ.get("CONTENT_FACTORY_ROOT"), Path.cwd(), PROJECT_ROOT]
-        path = next((Path(root) / path for root in roots if root and (Path(root) / path).exists()), path)
+        path = next(
+            (
+                Path(root) / path
+                for root in roots
+                if root and (Path(root) / path).exists()
+            ),
+            path,
+        )
 
     try:
         raw_data = yaml.safe_load(path.read_text(encoding="utf-8")) or {}
         config = ModelsConfigFile(**raw_data)
     except Exception as ex:
-        raise ValueError(f"Could not load model configuration from {path}: {ex}") from ex
+        raise ValueError(
+            f"Could not load model configuration from {path}: {ex}"
+        ) from ex
 
     missing = {tier.value for tier in ModelTier} - set(config.tiers)
     if missing:
-        raise ValueError(f"Model configuration {path} is missing tiers: {sorted(missing)}")
+        raise ValueError(
+            f"Model configuration {path} is missing tiers: {sorted(missing)}"
+        )
     return config
 
 
@@ -129,7 +143,10 @@ def resolve_model(
     cfg = config or load_models_config()
     tier_cfg = cfg.tiers.get(tier_key)
     if not tier_cfg:
-        logger.warning("Tier '%s' not found in configuration. Defaulting to fast_execution.", tier_key)
+        logger.warning(
+            "Tier '%s' not found in configuration. Defaulting to fast_execution.",
+            tier_key,
+        )
         tier_cfg = cfg.tiers[ModelTier.FAST_EXECUTION.value]
 
     if require_live_key:
@@ -137,6 +154,7 @@ def resolve_model(
 
     # Check if any live API key is present
     from content_creation.inference.credentials import resolve_credential
+
     has_gemini = bool(resolve_credential("GEMINI_API_KEY"))
     has_openrouter = bool(resolve_credential("OPENROUTER_API_KEY"))
 
@@ -155,17 +173,26 @@ def estimate_cost_usd(
     """Calculate estimated cost in USD based on model tier pricing."""
     cfg = config or load_models_config()
 
-    # Search tiers for matching model
+    # Prefer an exact primary-model match: a model can appear as one tier's
+    # primary and another tier's fallback, and primary ownership wins.
     tier_match: Optional[TierConfig] = None
     for tier_cfg in cfg.tiers.values():
-        if model in {tier_cfg.primary_model, tier_cfg.fallback_model, tier_cfg.offline_fallback}:
+        if model == tier_cfg.primary_model:
             tier_match = tier_cfg
             break
+
+    if not tier_match:
+        for tier_cfg in cfg.tiers.values():
+            if model in {tier_cfg.fallback_model, tier_cfg.offline_fallback}:
+                tier_match = tier_cfg
+                break
 
     if not tier_match:
         # Default to fast_execution tier pricing
         tier_match = cfg.tiers[ModelTier.FAST_EXECUTION.value]
 
     prompt_cost = (prompt_tokens / 1000.0) * tier_match.cost_per_1k_prompt_usd
-    completion_cost = (completion_tokens / 1000.0) * tier_match.cost_per_1k_completion_usd
+    completion_cost = (
+        completion_tokens / 1000.0
+    ) * tier_match.cost_per_1k_completion_usd
     return round(prompt_cost + completion_cost, 6)

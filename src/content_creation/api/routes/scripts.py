@@ -178,9 +178,13 @@ def generate_script(
             gaming_inputs=req.gaming_inputs,
         )
     except ProviderQuotaError as exc:
-        raise HTTPException(status_code=status.HTTP_429_TOO_MANY_REQUESTS, detail=str(exc))
+        raise HTTPException(
+            status_code=status.HTTP_429_TOO_MANY_REQUESTS, detail=str(exc)
+        )
     except ProviderUnavailableError as exc:
-        raise HTTPException(status_code=status.HTTP_503_SERVICE_UNAVAILABLE, detail=str(exc))
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE, detail=str(exc)
+        )
     except ProviderInvalidResponseError as exc:
         raise HTTPException(status_code=status.HTTP_502_BAD_GATEWAY, detail=str(exc))
     except (KeyError, ValueError) as exc:
@@ -315,7 +319,9 @@ def evaluate_script_route(
                 on_demand_llm=req.use_llm,
             )
         except ProviderQuotaError as exc:
-            raise HTTPException(status_code=status.HTTP_429_TOO_MANY_REQUESTS, detail=str(exc))
+            raise HTTPException(
+                status_code=status.HTTP_429_TOO_MANY_REQUESTS, detail=str(exc)
+            )
         except Exception as exc:
             logger.warning(
                 "Script evaluation failed for topic %s: %s", req.topic_id, exc
@@ -345,7 +351,9 @@ def evaluate_script_route(
                 on_demand_llm=req.use_llm,
             )
         except ProviderQuotaError as exc:
-            raise HTTPException(status_code=status.HTTP_429_TOO_MANY_REQUESTS, detail=str(exc))
+            raise HTTPException(
+                status_code=status.HTTP_429_TOO_MANY_REQUESTS, detail=str(exc)
+            )
         except Exception as exc:
             logger.warning("Script evaluation failed: %s", exc)
             raise HTTPException(

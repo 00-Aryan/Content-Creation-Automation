@@ -23,68 +23,81 @@ from content_creation.inference.cache import InferenceCache
 from content_creation.inference.manager import InferenceManager
 from content_creation.inference.providers.base import InferenceResult
 
-
 # ---------------------------------------------------------------------------
 # Shared helpers
 # ---------------------------------------------------------------------------
 
 # A payload that passes StrategistOutput Pydantic validation.
-_VALID_STRATEGIST_JSON = json.dumps({
-    "pain_point": "Engineers struggle with LLM serving latency.",
-    "common_belief": "Scaling GPUs is the only fix.",
-    "contrarian_reality": "Speculative decoding cuts latency by 60%.",
-    "proof_hit": "Production benchmarks show 2.8x speedup.",
-    "target_emotion": "revelation",
-    "hook": {
-        "context_lean": "If you are deploying LLMs,",
-        "scroll_stop_interjection": "pause.",
-        "contrarian_snapback": "More GPUs is the wrong answer.",
-    },
-    "teachable_point": "Speculative decoding verifies draft tokens in parallel.",
-    "angle": "mechanism",
-    "angle_evidence": "Speculative decoding cuts latency",
-})
+_VALID_STRATEGIST_JSON = json.dumps(
+    {
+        "pain_point": "Engineers struggle with LLM serving latency.",
+        "common_belief": "Scaling GPUs is the only fix.",
+        "contrarian_reality": "Speculative decoding cuts latency by 60%.",
+        "proof_hit": "Production benchmarks show 2.8x speedup.",
+        "target_emotion": "revelation",
+        "hook": {
+            "context_lean": "If you are deploying LLMs,",
+            "scroll_stop_interjection": "pause.",
+            "contrarian_snapback": "More GPUs is the wrong answer.",
+        },
+        "teachable_point": "Speculative decoding verifies draft tokens in parallel.",
+        "angle": "mechanism",
+        "angle_evidence": "Speculative decoding cuts latency",
+    }
+)
 
 # The exact real-world poisoned payload from the cache (pain_pc instead of pain_point,
 # but hook is present — this is what the old "any key" approach incorrectly accepted).
-_PAIN_PC_PAYLOAD = json.dumps({
-    "pain_pc": "x",
-    "common_belief": "x",
-    "contrarian_reality": "x",
-    "proof_hit": "x",
-    "target_emotion": "x",
-    "hook": {
-        "context_lean": "x",
-        "scroll_stop_interjection": "x",
-        "contrarian_snapback": "x",
-    },
-})
+_PAIN_PC_PAYLOAD = json.dumps(
+    {
+        "pain_pc": "x",
+        "common_belief": "x",
+        "contrarian_reality": "x",
+        "proof_hit": "x",
+        "target_emotion": "x",
+        "hook": {
+            "context_lean": "x",
+            "scroll_stop_interjection": "x",
+            "contrarian_snapback": "x",
+        },
+    }
+)
 
-_VALID_WRITER_JSON = json.dumps({
-    "hook_spoken": "Hook text.",
-    "body_spoken": "Body text.",
-    "call_to_action": "Drop a comment.",
-    "estimated_duration_sec": 42,
-    "full_script": "Hook text. Body text. Drop a comment.",
-    "word_count": 7,
-    "key_takeaway": "Key takeaway here.",
-    "claim_ledger": [{"sentence": "Hook text. Body text. Drop a comment.", "type": "editorial", "quote": None}],
-})
+_VALID_WRITER_JSON = json.dumps(
+    {
+        "hook_spoken": "Hook text.",
+        "body_spoken": "Body text.",
+        "call_to_action": "Drop a comment.",
+        "estimated_duration_sec": 42,
+        "full_script": "Hook text. Body text. Drop a comment.",
+        "word_count": 7,
+        "key_takeaway": "Key takeaway here.",
+        "claim_ledger": [
+            {
+                "sentence": "Hook text. Body text. Drop a comment.",
+                "type": "editorial",
+                "quote": None,
+            }
+        ],
+    }
+)
 
-_VALID_DIRECTOR_SCENES_JSON = json.dumps({
-    "visual_hook_overlay": "STOP WASTING GPUS",
-    "scenes": [
-        {
-            "scene_number": 1,
-            "visual_cue": "Architecture diagram showing speculative decoding",
-            "spoken_line": "If you are deploying LLMs,",
-            "sfx_cue": "digital riser",
-            "vocal_energy": "punchy / high energy",
-            "duration_sec": 3.5,
-        }
-    ],
-    "target_duration_sec": 42,
-})
+_VALID_DIRECTOR_SCENES_JSON = json.dumps(
+    {
+        "visual_hook_overlay": "STOP WASTING GPUS",
+        "scenes": [
+            {
+                "scene_number": 1,
+                "visual_cue": "Architecture diagram showing speculative decoding",
+                "spoken_line": "If you are deploying LLMs,",
+                "sfx_cue": "digital riser",
+                "vocal_energy": "punchy / high energy",
+                "duration_sec": 3.5,
+            }
+        ],
+        "target_duration_sec": 42,
+    }
+)
 
 
 def _make_result(text: str, success: bool = True) -> InferenceResult:
@@ -115,6 +128,7 @@ def _build_manager(tmp_path: Path, provider_mock: MagicMock) -> InferenceManager
 
 def _strategist_validator():
     from content_creation.ui.services.client import _education_role_validator
+
     v = _education_role_validator("strategist")
     assert v is not None
     return v
@@ -123,6 +137,7 @@ def _strategist_validator():
 # ---------------------------------------------------------------------------
 # Test: cached reply fails Pydantic validator → provider is called
 # ---------------------------------------------------------------------------
+
 
 def test_cached_reply_failing_validator_calls_provider(tmp_path: Path) -> None:
     """A stale cached entry that fails Pydantic parse is bypassed; the provider is called."""
@@ -150,6 +165,7 @@ def test_cached_reply_failing_validator_calls_provider(tmp_path: Path) -> None:
 # Test: invalid fresh reply is not written to cache
 # ---------------------------------------------------------------------------
 
+
 def test_invalid_fresh_reply_not_cached(tmp_path: Path) -> None:
     """A fresh reply that fails Pydantic validation must not be written to cache."""
     provider = MagicMock()
@@ -167,6 +183,7 @@ def test_invalid_fresh_reply_not_cached(tmp_path: Path) -> None:
 # ---------------------------------------------------------------------------
 # Test: valid reply is cached and reused on next call
 # ---------------------------------------------------------------------------
+
 
 def test_valid_reply_is_cached_and_reused(tmp_path: Path) -> None:
     """A reply that passes Pydantic validation is written and served from cache."""
@@ -189,6 +206,7 @@ def test_valid_reply_is_cached_and_reused(tmp_path: Path) -> None:
 # Test: no validator keeps old cache behaviour
 # ---------------------------------------------------------------------------
 
+
 def test_no_validator_uses_cache_unconditionally(tmp_path: Path) -> None:
     """When no validator is supplied, any cached reply is returned without inspection."""
     provider = MagicMock()
@@ -209,6 +227,7 @@ def test_no_validator_uses_cache_unconditionally(tmp_path: Path) -> None:
 # Test: invalid fresh reply is returned but not cached (Stage 2 handles repair)
 # ---------------------------------------------------------------------------
 
+
 def test_invalid_fresh_reply_is_returned_but_not_cached(tmp_path: Path) -> None:
     """An invalid fresh reply is returned to the caller so Stage 2 can attempt repair,
     but it must not be persisted to cache."""
@@ -222,13 +241,14 @@ def test_invalid_fresh_reply_is_returned_but_not_cached(tmp_path: Path) -> None:
     result = mgr.generate("prompt-e", validate=_strategist_validator())
 
     provider.generate_once.assert_called_once()
-    assert result.text == _PAIN_PC_PAYLOAD       # caller receives it
-    assert list(tmp_path.glob("*.json")) == []   # not cached
+    assert result.text == _PAIN_PC_PAYLOAD  # caller receives it
+    assert list(tmp_path.glob("*.json")) == []  # not cached
 
 
 # ---------------------------------------------------------------------------
 # Regression: exact pain_pc payload with hook present is rejected
 # ---------------------------------------------------------------------------
+
 
 def test_pain_pc_payload_with_hook_is_rejected_by_strategist_validator() -> None:
     """The old 'any key' approach accepted this because hook is present.
@@ -237,14 +257,15 @@ def test_pain_pc_payload_with_hook_is_rejected_by_strategist_validator() -> None
 
     v = _education_role_validator("strategist")
     assert v is not None
-    assert v(_PAIN_PC_PAYLOAD) is False, (
-        "Payload with pain_pc (not pain_point) must be rejected even though hook is present"
-    )
+    assert (
+        v(_PAIN_PC_PAYLOAD) is False
+    ), "Payload with pain_pc (not pain_point) must be rejected even though hook is present"
 
 
 # ---------------------------------------------------------------------------
 # Test: _education_role_validator unit tests
 # ---------------------------------------------------------------------------
+
 
 def test_education_role_validator_strategist_valid() -> None:
     from content_creation.ui.services.client import _education_role_validator
@@ -318,6 +339,7 @@ def test_education_role_validator_rejects_non_json() -> None:
 # Test: gaming runner passes validate=None (not affected by Education gate)
 # ---------------------------------------------------------------------------
 
+
 def test_gaming_runner_passes_validate_none(tmp_path: Path) -> None:
     """A TieredLLMRunner with validate_education=False (default) calls mgr.generate
     without a validator, so gaming and other callers are unaffected."""
@@ -359,11 +381,13 @@ def test_ai_engineering_runner_passes_pydantic_validator(tmp_path: Path) -> None
 
     deep_mgr.generate.side_effect = _generate
 
-    runner = TieredLLMRunner(deep_manager=deep_mgr, fast_manager=fast_mgr, validate_education=True)
+    runner = TieredLLMRunner(
+        deep_manager=deep_mgr, fast_manager=fast_mgr, validate_education=True
+    )
 
     runner("some prompt", "system", role="strategist")
 
     # validate must be a callable, not None.
-    assert callable(captured_kwargs.get("validate")), (
-        "validate_education=True must wire a Pydantic validator to mgr.generate"
-    )
+    assert callable(
+        captured_kwargs.get("validate")
+    ), "validate_education=True must wire a Pydantic validator to mgr.generate"
