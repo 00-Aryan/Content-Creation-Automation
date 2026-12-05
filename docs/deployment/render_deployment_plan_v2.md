@@ -87,18 +87,21 @@ allow_origins=[
 
 ### 3.3 No Dockerfile, no render.yaml disk block
 
-Render's free native-Python runtime (no Docker) is enough here since ffmpeg isn't needed for this entrypoint:
+Render's free native-Python runtime (no Docker) is enough here since ffmpeg isn't needed for this entrypoint. **Status: done** — reused the existing `content-creation-automation` Render service (same URL, same free-tier slot) instead of creating a second one; just edited its Build/Start Command in place.
 
-- **Build command:** `curl -LsSf https://astral.sh/uv/install.sh | sh && export PATH="$HOME/.local/bin:$PATH" && uv pip install -e .` (matches the fix from [render_runtime_debug_report.md](render_runtime_debug_report.md) — no `--system`, let `uv` target Render's own `.venv`).
-- **Start command:** `uvicorn content_creation.api.app_cloud:app --host 0.0.0.0 --port $PORT`
+- **Build command (live):** `curl -LsSf https://astral.sh/uv/install.sh | sh && export PATH="$HOME/.local/bin:$PATH" && uv pip install -p .venv -e .`
+  A bare `uv pip install -e .` (no `--system`, relying on auto-detection) was tried first per [render_runtime_debug_report.md](render_runtime_debug_report.md)'s primary recommendation, but on this service it didn't reliably land `uvicorn` on `PATH` (`uvicorn: command not found`, exit 127). The explicit `-p .venv` target (the report's "alternative fix") is what actually worked.
+- **Start command (live):** `.venv/bin/uvicorn content_creation.api.app_cloud:app --host 0.0.0.0 --port $PORT`
+  Same lesson: a bare `uvicorn ...` command intermittently failed with `command not found` even after the build fix; the explicit `.venv/bin/` path (matching how the old Streamlit start command already referenced `.venv/bin/streamlit`) is reliable.
 - **Env vars (set in Render dashboard, never committed):** `GEMINI_API_KEY`, `OPENROUTER_API_KEY` (optional), `PYTHON_VERSION=3.11`.
 - No `CONTENT_FACTORY_ROOT` persistent mount — accept that `data/` resets on redeploy (see §2).
+- Verified: `GET /health` → `{"status":"healthy","service":"content-creation-api",...}`; `GET /clipper/jobs/x` → generic FastAPI 404 (confirming the clipper router is genuinely unmounted, not just failing).
 
 ### 3.4 Frontend — no code changes
 
 `frontend/` is a stock Next.js 14 app. Vercel free Hobby tier auto-detects `next build` / `next start`.
 
-- Vercel project env var: `NEXT_PUBLIC_API_BASE_URL=https://content-creation-api.onrender.com`
+- Vercel project env var: `NEXT_PUBLIC_API_BASE_URL=https://content-creation-automation.onrender.com`
 - `frontend/.env.local` stays `http://localhost:8000` for local dev (already correct, gitignored).
 - Since the clipper isn't live in this deploy, the frontend's clipper workspace UI will error against the cloud API — either hide that nav entry behind an env flag, or just leave it (it'll show a clean `404`/`not found` from FastAPI, not a crash) and fix visibility later if it bothers you day-to-day.
 
@@ -106,14 +109,14 @@ Render's free native-Python runtime (no Docker) is enough here since ffmpeg isn'
 
 ## 4. Rollout sequence
 
-1. Add `create_app(include_clipper: bool = True)` + `app_cloud.py` as in §3.1. Run both entrypoints locally (`uvicorn ...app:app` and `uvicorn ...app_cloud:app`) to confirm the cloud one starts clean without clipper and `/health` responds on both.
-2. Tighten CORS (§3.2) with a placeholder Vercel URL.
-3. PR, green CI, merge to `main`.
-4. **Render dashboard (manual):** New → Web Service → connect this repo → set build/start commands from §3.3 → set env vars → deploy. Free plan, no disk add-on.
-5. **Vercel dashboard (manual):** Import repo → root directory `frontend/` → set `NEXT_PUBLIC_API_BASE_URL` to the Render service's `.onrender.com` URL → deploy.
-6. Smoke-test: `/health`, then topics → script generation end-to-end through the real frontend.
-7. Set the real CORS origin once the Vercel URL is final; redeploy backend.
-8. **Retire Streamlit:** delete/suspend the old `content-creation-automation.onrender.com` service once the new stack is verified. Update `README.md`'s "Live Deployment" section and status badge.
+1. ✅ Added `create_app(include_clipper: bool = True)` + `app_cloud.py` as in §3.1, with tests. [PR #63](https://github.com/00-Aryan/Content-Creation-Automation/pull/63), merged.
+2. CORS left at `allow_origins=["*"]` for now (step 7 below, pending the Vercel URL).
+3. ✅ PR, green CI, merged to `main`.
+4. ✅ **Render (done, in place):** reused the existing `content-creation-automation` service — edited its Build/Start Command to §3.3's values instead of creating a new service. Streamlit's process was replaced the moment the Start Command deploy went live; no separate "retire" step needed. Verified via `/health` and `/clipper/jobs/x`.
+5. **Vercel dashboard (manual, still to do):** Import repo → root directory `frontend/` → set `NEXT_PUBLIC_API_BASE_URL=https://content-creation-automation.onrender.com` → deploy.
+6. Smoke-test: topics → script generation end-to-end through the real frontend, once Vercel is up.
+7. Set the real CORS origin (`ALLOWED_ORIGINS` env var on the Render service) once the Vercel URL is known; no redeploy needed beyond a restart, since it's just an env var.
+8. Update `README.md`'s "Live Deployment" section and status badge to describe the FastAPI + Next.js stack instead of Streamlit, and mention the clipper is local-only for now.
 
 ---
 
