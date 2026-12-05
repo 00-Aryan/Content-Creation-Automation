@@ -23,6 +23,10 @@ class HealthResponse(BaseModel):
     )
     version: str = Field(default="0.1.0", description="API version")
     timestamp: str = Field(description="ISO-8601 UTC timestamp")
+    clipper_available: bool = Field(
+        default=True,
+        description="Whether the YouTube Clipper router is mounted on this deployment",
+    )
 
 
 class WorkflowRunRequest(BaseModel):

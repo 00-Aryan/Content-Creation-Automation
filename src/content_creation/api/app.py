@@ -68,6 +68,7 @@ def create_app(include_clipper: bool = True) -> FastAPI:
             service="content-creation-api",
             version="0.1.0",
             timestamp=datetime.now(timezone.utc).isoformat(),
+            clipper_available=include_clipper,
         )
 
     # Mount routers

@@ -1,21 +1,79 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { Suspense, useState, useEffect, useCallback } from "react";
+import { useRouter, useSearchParams } from "next/navigation";
 import { Sparkles, Scissors } from "lucide-react";
 import { ContentStrategyScreen } from "../components/ContentStrategyScreen";
 import { TopicSelectionScreen } from "../components/TopicSelectionScreen";
 import { UnifiedScriptReviewScreen } from "../components/UnifiedScriptReviewScreen";
 import { YouTubeClipperWorkspace } from "../components/YouTubeClipperWorkspace";
-import { TopicItem, GamingInputs } from "../lib/api";
+import { ClipperUnavailableNotice } from "../components/ClipperUnavailableNotice";
+import { TopicItem, GamingInputs, fetchHealth } from "../lib/api";
 
 type FlowStep = "strategy" | "topic_selection" | "script_review";
 type ActiveMode = "education" | "clipper";
 
+function parseMode(value: string | null): ActiveMode {
+  return value === "clipper" ? "clipper" : "education";
+}
+
+function parseStep(value: string | null): FlowStep {
+  return value === "topic_selection" || value === "script_review"
+    ? value
+    : "strategy";
+}
+
 export default function ContentHubPage() {
-  const [activeMode, setActiveMode] = useState<ActiveMode>("education");
-  const [currentStep, setCurrentStep] = useState<FlowStep>("strategy");
+  return (
+    <Suspense fallback={null}>
+      <ContentHub />
+    </Suspense>
+  );
+}
+
+function ContentHub() {
+  const router = useRouter();
+  const searchParams = useSearchParams();
+  // The wizard's step/mode live in the URL (?mode=&step=) rather than local
+  // state, so Next's router handles Back/Forward through the flow natively
+  // instead of raw window.history fighting the App Router's own history patch.
+  const activeMode = parseMode(searchParams.get("mode"));
+  const currentStep = parseStep(searchParams.get("step"));
+
   const [selectedTopic, setSelectedTopic] = useState<TopicItem | null>(null);
   const [gamingInputs, setGamingInputs] = useState<GamingInputs | null>(null);
+  const [clipperAvailable, setClipperAvailable] = useState<boolean>(true);
+
+  // Probe once whether this deployment's backend has the clipper router
+  // mounted (it's skipped on the free-tier cloud build).
+  useEffect(() => {
+    fetchHealth()
+      .then((res) => setClipperAvailable(res.clipper_available))
+      .catch(() => {
+        // Health probe failed for an unrelated reason; don't gate on it.
+      });
+  }, []);
+
+  const navigate = useCallback(
+    (mode: ActiveMode, step: FlowStep) => {
+      router.push(`/?mode=${mode}&step=${step}`, { scroll: false });
+    },
+    [router]
+  );
+
+  // Landing on script_review without a selected topic (e.g. via Back/Forward,
+  // or a bookmarked/pasted URL) has nothing to render it with — send back a step.
+  useEffect(() => {
+    if (
+      activeMode === "education" &&
+      currentStep === "script_review" &&
+      !selectedTopic
+    ) {
+      router.replace("/?mode=education&step=topic_selection", {
+        scroll: false,
+      });
+    }
+  }, [activeMode, currentStep, selectedTopic, router]);
 
   return (
     <main className="min-h-screen bg-[#D9D9D9]">
@@ -41,7 +99,7 @@ export default function ContentHubPage() {
             <button
               type="button"
               data-testid="mode-switcher-education"
-              onClick={() => setActiveMode("education")}
+              onClick={() => navigate("education", currentStep)}
               className={`flex items-center space-x-1.5 sm:space-x-2 px-2.5 py-1.5 sm:px-4 sm:py-2 rounded-lg text-xs sm:text-sm font-semibold transition cursor-pointer ${
                 activeMode === "education"
                   ? "bg-[#C2C944] text-white shadow-sm"
@@ -56,7 +114,8 @@ export default function ContentHubPage() {
             <button
               type="button"
               data-testid="mode-switcher-clipper"
-              onClick={() => setActiveMode("clipper")}
+              onClick={() => navigate("clipper", currentStep)}
+              title={clipperAvailable ? undefined : "Needs ffmpeg/faster-whisper/ChromaDB — run the project locally to use it"}
               className={`flex items-center space-x-1.5 sm:space-x-2 px-2.5 py-1.5 sm:px-4 sm:py-2 rounded-lg text-xs sm:text-sm font-semibold transition cursor-pointer ${
                 activeMode === "clipper"
                   ? "bg-[#C2C944] text-white shadow-sm"
@@ -66,6 +125,11 @@ export default function ContentHubPage() {
               <Scissors className="w-3.5 h-3.5 sm:w-4 sm:h-4 flex-shrink-0" />
               <span className="hidden sm:inline">YouTube Clipper</span>
               <span className="sm:hidden">Clipper</span>
+              {!clipperAvailable && (
+                <span className="text-[9px] font-bold uppercase tracking-wider bg-black/10 px-1.5 py-0.5 rounded-full">
+                  Local
+                </span>
+              )}
             </button>
           </div>
         </div>
@@ -74,7 +138,13 @@ export default function ContentHubPage() {
       {/* Mode 1: YouTube Clipper Workspace */}
       {activeMode === "clipper" && (
         <div className="py-6">
-          <YouTubeClipperWorkspace />
+          {clipperAvailable ? (
+            <YouTubeClipperWorkspace />
+          ) : (
+            <ClipperUnavailableNotice
+              onBack={() => navigate("education", currentStep)}
+            />
+          )}
         </div>
       )}
 
@@ -84,11 +154,12 @@ export default function ContentHubPage() {
           {/* Step 1: Content Strategy */}
           {currentStep === "strategy" && (
             <ContentStrategyScreen
+              clipperAvailable={clipperAvailable}
               onSelectStrategy={(strategy) => {
                 if (strategy === "clipper") {
-                  setActiveMode("clipper");
+                  navigate("clipper", currentStep);
                 } else {
-                  setCurrentStep("topic_selection");
+                  navigate("education", "topic_selection");
                 }
               }}
             />
@@ -103,9 +174,9 @@ export default function ContentHubPage() {
                 if (gInputs) {
                   setGamingInputs(gInputs);
                 }
-                setCurrentStep("script_review");
+                navigate("education", "script_review");
               }}
-              onBack={() => setCurrentStep("strategy")}
+              onBack={() => navigate("education", "strategy")}
             />
           )}
 
@@ -118,9 +189,9 @@ export default function ContentHubPage() {
               onReset={() => {
                 setSelectedTopic(null);
                 setGamingInputs(null);
-                setCurrentStep("strategy");
+                navigate("education", "strategy");
               }}
-              onBack={() => setCurrentStep("topic_selection")}
+              onBack={() => navigate("education", "topic_selection")}
             />
           )}
         </>

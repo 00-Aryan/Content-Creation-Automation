@@ -105,6 +105,7 @@ def test_health_endpoint(
     assert data["service"] == "content-creation-api"
     assert data["version"] == "0.1.0"
     assert "timestamp" in data
+    assert data["clipper_available"] is True
 
 
 def test_error_handling_unhandled_traceback_sanitization(
@@ -508,6 +509,7 @@ def test_create_app_include_clipper_false_omits_clipper_router() -> None:
 
     health = client.get("/health")
     assert health.status_code == 200
+    assert health.json()["clipper_available"] is False
 
     # Unmounted: FastAPI's own generic 404, not the clipper route's job-not-found 404.
     resp = client.get("/clipper/jobs/does-not-exist")
@@ -523,3 +525,7 @@ def test_app_cloud_module_matches_include_clipper_false() -> None:
     resp = client.get("/clipper/jobs/does-not-exist")
     assert resp.status_code == 404
     assert resp.json()["detail"] == "Not Found"
+
+    health = client.get("/health")
+    assert health.status_code == 200
+    assert health.json()["clipper_available"] is False

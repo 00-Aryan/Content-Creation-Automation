@@ -5,10 +5,12 @@ import { Sparkles, Scissors, ArrowRight } from "lucide-react";
 
 interface ContentStrategyScreenProps {
   onSelectStrategy: (strategy: "education" | "clipper") => void;
+  clipperAvailable?: boolean;
 }
 
 export function ContentStrategyScreen({
   onSelectStrategy,
+  clipperAvailable = true,
 }: ContentStrategyScreenProps) {
   return (
     <div className="min-h-screen bg-[#D9D9D9] flex flex-col items-center justify-center p-6 md:p-12 select-none">
@@ -68,9 +70,19 @@ export function ContentStrategyScreen({
                 </span>
                 <Scissors className="w-6 h-6 text-white/90" />
               </div>
-              <h2 className="text-2xl md:text-3xl font-semibold tracking-tight text-white mb-2">
-                YouTube Clipper
-              </h2>
+              <div className="flex items-center gap-2 mb-2">
+                <h2 className="text-2xl md:text-3xl font-semibold tracking-tight text-white">
+                  YouTube Clipper
+                </h2>
+                {!clipperAvailable && (
+                  <span
+                    title="Needs ffmpeg, faster-whisper and ChromaDB, which this deployment doesn't install. Run the project locally to use it."
+                    className="text-[10px] font-bold uppercase tracking-wider text-white bg-black/25 border border-white/30 px-2 py-0.5 rounded-full"
+                  >
+                    Local only
+                  </span>
+                )}
+              </div>
               <p className="text-white/90 text-sm md:text-base leading-relaxed">
                 Ingest long-form YouTube videos or local footage, rank viral moments with AI agency rubrics, and export vertical 9:16 Shorts with burned-in captions.
               </p>

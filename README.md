@@ -41,7 +41,7 @@ This is **not a simple content generator**. It's a complete **Content Ingestion 
 The system is deployed free-tier at $0/month:
 - ✅ **Frontend:** Next.js on Vercel (Hobby tier)
 - ✅ **Backend:** FastAPI on Render (free web service), running `content_creation.api.app_cloud:app`
-- ⚠️ **Clipper feature:** not exposed in this deployment — no persistent disk or RAM headroom on the free tier for ffmpeg/faster-whisper/ChromaDB. Run it locally via `content_creation.api.app:app` instead. Full rationale in [docs/deployment/render_deployment_plan_v2.md](docs/deployment/render_deployment_plan_v2.md).
+- ⚠️ **Clipper feature:** not exposed in this deployment — no persistent disk or RAM headroom on the free tier for ffmpeg/faster-whisper/ChromaDB. Run it locally via `content_creation.api.app:app` instead. Full rationale in [docs/deployment/render_deployment_plan_v2.md](docs/deployment/render_deployment_plan_v2.md). The frontend detects this via `/health`'s `clipper_available` field and shows a "Local only" badge plus a friendly notice instead of letting users hit a dead workspace.
 - ✅ **Tests:** 1,949 passing, 1 xfailed
 
 ---
@@ -645,6 +645,11 @@ ALLOWED_ORIGINS=https://content-creation-automation.vercel.app
 `app_cloud:app` mounts only the topics/scripts/workflow routers — the clipper router (ffmpeg/faster-whisper/ChromaDB) is intentionally excluded; see [docs/deployment/render_deployment_plan_v2.md](docs/deployment/render_deployment_plan_v2.md) for why, and for the full-featured Docker+paid-tier upgrade path.
 
 **Frontend:** stock Next.js 14 app in `frontend/`, deployed to Vercel with `NEXT_PUBLIC_API_BASE_URL` pointed at the Render backend above. No code changes needed.
+
+> **Required Vercel env var — read before redeploying.** `NEXT_PUBLIC_API_BASE_URL` is read by [frontend/src/lib/api.ts](frontend/src/lib/api.ts) and falls back to `http://localhost:8000` when unset. Because `NEXT_PUBLIC_*` vars are inlined into the client bundle at **build time**, setting it in the Vercel dashboard has no effect on an already-built deployment — a fresh build is required:
+> 1. Vercel project → Settings → Environment Variables → add `NEXT_PUBLIC_API_BASE_URL=https://content-creation-automation.onrender.com` (all environments).
+> 2. Deployments → redeploy (or push a commit) so the var gets baked into the new build.
+> 3. Verify: open the deployed site, pick a strategy, and confirm "Browse Feeds" populates topics instead of spinning on "Fetching..." forever — that stuck state is the symptom of this var missing from the build that produced the live bundle.
 
 ### Local Development Server
 

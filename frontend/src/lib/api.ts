@@ -262,8 +262,16 @@ async function request<T>(
   }
 }
 
-export async function fetchHealth(): Promise<{ status: string; service: string }> {
-  return request<{ status: string; service: string }>("/health");
+export interface HealthResponse {
+  status: string;
+  service: string;
+  version: string;
+  timestamp: string;
+  clipper_available: boolean;
+}
+
+export async function fetchHealth(): Promise<HealthResponse> {
+  return request<HealthResponse>("/health");
 }
 
 export async function getTopics(strategy?: string): Promise<TopicItem[]> {
