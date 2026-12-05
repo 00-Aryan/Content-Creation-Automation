@@ -5,11 +5,11 @@
 ![Code Coverage](https://img.shields.io/badge/coverage-82%25-brightgreen.svg)
 ![License: MIT](https://img.shields.io/badge/license-MIT-green.svg)
 ![Status: v1.0-production](https://img.shields.io/badge/status-v1.0--production-green.svg)
-![Deployed](https://img.shields.io/badge/deployed-render-informational.svg)
+![Deployed](https://img.shields.io/badge/deployed-render%20%2B%20vercel-informational.svg)
 
-**A production-approved, deployed content factory for ML/AI students.** This system transforms raw research topics through a multi-stage ingestion and synthesis pipeline—from collection and scoring, through brief generation and content intelligence, to asset creation and operator review—with complete operator control via an integrated Streamlit console.
+**A production-approved, deployed content factory for ML/AI students.** This system transforms raw research topics through a multi-stage ingestion and synthesis pipeline—from collection and scoring, through brief generation and content intelligence, to asset creation and operator review.
 
-**Live Deployment:** https://content-creation-automation.onrender.com/
+**Live Deployment:** [content-creation-automation.vercel.app](https://content-creation-automation.vercel.app/) (Next.js frontend) → [content-creation-automation.onrender.com](https://content-creation-automation.onrender.com/) (FastAPI backend, topics/scripts/workflow only — the YouTube clipper feature runs locally, see [docs/deployment/render_deployment_plan_v2.md](docs/deployment/render_deployment_plan_v2.md))
 
 ---
 
@@ -35,13 +35,14 @@ This is **not a simple content generator**. It's a complete **Content Ingestion 
 
 ## 🚀 Live Demo & Deployment
 
-**Production URL:** https://content-creation-automation.onrender.com/
+**Frontend:** https://content-creation-automation.vercel.app/
+**Backend API:** https://content-creation-automation.onrender.com/ (`/health`, `/topics`, `/scripts`, `/workflow` — no `/clipper`, see below)
 
-The system is currently **deployed on Render** with:
-- ✅ **Status:** Production Approved
-- ✅ **Tag:** v1.0-production
-- ✅ **Tests:** 1,936 passing (10 pre-existing experimental failures)
-- ✅ **Test Coverage:** 82%
+The system is deployed free-tier at $0/month:
+- ✅ **Frontend:** Next.js on Vercel (Hobby tier)
+- ✅ **Backend:** FastAPI on Render (free web service), running `content_creation.api.app_cloud:app`
+- ⚠️ **Clipper feature:** not exposed in this deployment — no persistent disk or RAM headroom on the free tier for ffmpeg/faster-whisper/ChromaDB. Run it locally via `content_creation.api.app:app` instead. Full rationale in [docs/deployment/render_deployment_plan_v2.md](docs/deployment/render_deployment_plan_v2.md).
+- ✅ **Tests:** 1,949 passing, 1 xfailed
 
 ---
 
@@ -615,51 +616,52 @@ OPENROUTER_API_KEY = "sk-or..."
 
 ## 🚢 Deployment
 
-### Live on Render
+### Live: FastAPI (Render, free) + Next.js (Vercel, free)
 
-**URL:** https://content-creation-automation.onrender.com/
+**Backend URL:** https://content-creation-automation.onrender.com/
+**Frontend URL:** https://content-creation-automation.vercel.app/
 
-**Deployment Configuration:**
+**Backend deployment configuration (Render, free web service, no persistent disk):**
 
 ```yaml
 # Build Command
 curl -LsSf https://astral.sh/uv/install.sh | sh && \
   export PATH="$HOME/.local/bin:$PATH" && \
-  uv pip install --system -e .
+  uv pip install -p .venv -e .
 
 # Start Command
-streamlit run src/content_creation/ui/app.py \
-  --server.port $PORT \
-  --server.address 0.0.0.0
+.venv/bin/uvicorn content_creation.api.app_cloud:app \
+  --host 0.0.0.0 --port $PORT
 
 # Python Version
 3.11
 
 # Environment Variables
 GEMINI_API_KEY=<secret>
-CONTENT_FACTORY_ROOT=/workspace
-
-# Persistent Disk
-Mount: /workspace/data (1 GB)
+OPENROUTER_API_KEY=<secret, optional>
+ALLOWED_ORIGINS=https://content-creation-automation.vercel.app
 ```
+
+`app_cloud:app` mounts only the topics/scripts/workflow routers — the clipper router (ffmpeg/faster-whisper/ChromaDB) is intentionally excluded; see [docs/deployment/render_deployment_plan_v2.md](docs/deployment/render_deployment_plan_v2.md) for why, and for the full-featured Docker+paid-tier upgrade path.
+
+**Frontend:** stock Next.js 14 app in `frontend/`, deployed to Vercel with `NEXT_PUBLIC_API_BASE_URL` pointed at the Render backend above. No code changes needed.
 
 ### Local Development Server
 
 ```bash
-# Run Streamlit locally
-uv run streamlit run src/content_creation/ui/app.py
+# Full API, including the clipper (ffmpeg + faster-whisper required locally)
+uv run uvicorn content_creation.api.app:app --reload
 
-# Access at http://localhost:8501
+# Next.js frontend
+cd frontend && npm run dev
 ```
 
 ### Deploy Your Own
 
 1. Fork this repository
-2. Create Render account
-3. Connect GitHub repo to Render
-4. Set environment variables (API keys)
-5. Configure persistent disk
-6. Deploy
+2. Create a Render account → New Web Service → connect your fork → use the build/start commands above (free plan)
+3. Create a Vercel account → import your fork with root directory `frontend/` → set `NEXT_PUBLIC_API_BASE_URL`
+4. Set `GEMINI_API_KEY` (and optionally `OPENROUTER_API_KEY`) on the Render service
 
 ---
 
