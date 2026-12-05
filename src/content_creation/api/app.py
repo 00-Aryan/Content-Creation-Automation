@@ -1,6 +1,7 @@
 """FastAPI application factory and middleware configuration."""
 
 import logging
+import os
 from datetime import datetime, timezone
 from typing import Any
 
@@ -10,7 +11,6 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
-from content_creation.api.routes.clipper import router as clipper_router
 from content_creation.api.routes.scripts import router as scripts_router
 from content_creation.api.routes.topics import router as topics_router
 from content_creation.api.routes.workflow import router as workflow_router
@@ -19,8 +19,13 @@ from content_creation.api.schemas import ErrorDetail, HealthResponse
 logger = logging.getLogger("content_creation.api")
 
 
-def create_app() -> FastAPI:
-    """Create and configure the FastAPI application instance."""
+def create_app(include_clipper: bool = True) -> FastAPI:
+    """Create and configure the FastAPI application instance.
+
+    include_clipper=False skips mounting (and importing) the clipper router, so
+    deployments without ffmpeg/faster-whisper/chromadb available (e.g. a free-tier
+    cloud host) never load those dependencies. See app_cloud.py.
+    """
     application = FastAPI(
         title="Content Creation Automation API",
         description=(
@@ -32,10 +37,18 @@ def create_app() -> FastAPI:
         redoc_url="/redoc",
     )
 
-    # Enable CORS for React/Next.js frontend communication
+    # Enable CORS for React/Next.js frontend communication.
+    # ALLOWED_ORIGINS is a comma-separated list (e.g. "https://my-app.vercel.app");
+    # unset or empty defaults to "*" for local development.
+    allowed_origins_env = os.environ.get("ALLOWED_ORIGINS", "").strip()
+    allowed_origins = (
+        [origin.strip() for origin in allowed_origins_env.split(",") if origin.strip()]
+        if allowed_origins_env
+        else ["*"]
+    )
     application.add_middleware(
         CORSMiddleware,
-        allow_origins=["*"],
+        allow_origins=allowed_origins,
         allow_credentials=True,
         allow_methods=["*"],
         allow_headers=["*"],
@@ -61,7 +74,12 @@ def create_app() -> FastAPI:
     application.include_router(topics_router, prefix="/topics", tags=["Topics"])
     application.include_router(workflow_router, prefix="/workflow", tags=["Workflow"])
     application.include_router(scripts_router, prefix="/scripts", tags=["Scripts"])
-    application.include_router(clipper_router, prefix="/clipper", tags=["Clipper"])
+    if include_clipper:
+        # Imported lazily so environments without ffmpeg/faster-whisper/chromadb
+        # (e.g. app_cloud.py on a free-tier host) never need those dependencies.
+        from content_creation.api.routes.clipper import router as clipper_router
+
+        application.include_router(clipper_router, prefix="/clipper", tags=["Clipper"])
 
     # Clean error handlers - never leak unhandled python tracebacks to clients
     @application.exception_handler(StarletteHTTPException)

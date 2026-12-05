@@ -484,3 +484,42 @@ def test_script_generation_token_budget_exceeded_error_handling(
             "Daily/topic token limit reached for this run — you can still edit manually or finalize."
             in data["detail"]
         )
+
+
+# ============================================================================
+# 7. Cloud App Split (create_app include_clipper=False)
+# ============================================================================
+
+
+def test_create_app_default_mounts_clipper_router() -> None:
+    """Verify the default app (used locally) still exposes the clipper routes."""
+    app = create_app()
+    client = TestClient(app, raise_server_exceptions=False)
+    resp = client.get("/clipper/jobs/does-not-exist")
+    # Mounted: the clipper route itself returns a job-not-found 404.
+    assert resp.status_code == 404
+    assert "Clipper job" in resp.json()["detail"]
+
+
+def test_create_app_include_clipper_false_omits_clipper_router() -> None:
+    """Verify include_clipper=False never mounts (or imports) the clipper routes."""
+    app = create_app(include_clipper=False)
+    client = TestClient(app, raise_server_exceptions=False)
+
+    health = client.get("/health")
+    assert health.status_code == 200
+
+    # Unmounted: FastAPI's own generic 404, not the clipper route's job-not-found 404.
+    resp = client.get("/clipper/jobs/does-not-exist")
+    assert resp.status_code == 404
+    assert resp.json()["detail"] == "Not Found"
+
+
+def test_app_cloud_module_matches_include_clipper_false() -> None:
+    """Verify app_cloud.py's app is the no-clipper variant, for the free-tier deploy."""
+    from content_creation.api.app_cloud import app as cloud_app
+
+    client = TestClient(cloud_app, raise_server_exceptions=False)
+    resp = client.get("/clipper/jobs/does-not-exist")
+    assert resp.status_code == 404
+    assert resp.json()["detail"] == "Not Found"
