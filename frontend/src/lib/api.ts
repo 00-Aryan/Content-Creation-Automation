@@ -291,14 +291,32 @@ export async function fetchHealth(): Promise<HealthResponse> {
   return request<HealthResponse>("/health");
 }
 
-export async function getTopics(strategy?: string): Promise<TopicItem[]> {
-  const q = strategy ? `?strategy=${encodeURIComponent(strategy)}` : "";
-  return request<TopicItem[]>(`/topics${q}`);
+function buildTopicsQuery(
+  strategy?: string,
+  options?: { q?: string; limit?: number }
+): string {
+  const params = new URLSearchParams();
+  if (strategy) params.set("strategy", strategy);
+  if (options?.q && options.q.trim()) params.set("q", options.q.trim());
+  if (options?.limit && options.limit > 0) params.set("limit", String(options.limit));
+  const qs = params.toString();
+  return qs ? `?${qs}` : "";
 }
 
-export async function fetchTopics(strategy?: string): Promise<TopicItem[]> {
-  const q = strategy ? `?strategy=${encodeURIComponent(strategy)}` : "";
-  return request<TopicItem[]>(`/topics/fetch${q}`, { method: "POST" });
+export async function getTopics(
+  strategy?: string,
+  options?: { q?: string; limit?: number }
+): Promise<TopicItem[]> {
+  return request<TopicItem[]>(`/topics${buildTopicsQuery(strategy, options)}`);
+}
+
+export async function fetchTopics(
+  strategy?: string,
+  options?: { q?: string; limit?: number }
+): Promise<TopicItem[]> {
+  return request<TopicItem[]>(`/topics/fetch${buildTopicsQuery(strategy, options)}`, {
+    method: "POST",
+  });
 }
 
 export async function createManualTopic(

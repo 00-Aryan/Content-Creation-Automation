@@ -1,7 +1,8 @@
 """Topic ingestion, listing, and single-selection routes."""
 
 import logging
-from typing import Any, Dict, List, Optional
+import re
+from typing import Any, Dict, List, Optional, Tuple
 
 from fastapi import APIRouter, Depends, HTTPException, status
 
@@ -17,6 +18,10 @@ from content_creation.ui.services.client import ServiceClient
 
 logger = logging.getLogger("content_creation.api.topics")
 router = APIRouter()
+
+_METRIC_CUE_RE = re.compile(
+    r"\b\d+(?:\.\d+)?\s?(?:x|%|ms|gb|mb|tb|fps)\b", re.IGNORECASE
+)
 
 
 GAMING_CANDIDATE_TOPICS: List[TopicItemSchema] = [
@@ -87,19 +92,75 @@ def _to_topic_schema(item: Any) -> TopicItemSchema:
     )
 
 
+def _published_sort_value(item: Any) -> str:
+    raw = str(getattr(item, "published_at", "") or "").strip()
+    return "" if not raw or raw.lower() == "unknown" else raw
+
+
+def _rank_education_topics(
+    entries: List[Tuple[TopicItemSchema, str]],
+    diversify: bool,
+) -> List[TopicItemSchema]:
+    """Sort education topics by teachability, score, concrete metrics, and recency."""
+    teach_order = {"ready": 0, "weak": 1, "blocked": 2}
+
+    def _sort_key(
+        pair: Tuple[TopicItemSchema, str],
+    ) -> Tuple[int, int, float, int, str]:
+        schema, published = pair
+        t_rank = teach_order.get(schema.teachability or "weak", 1)
+        is_manual = 1 if schema.source == "manual" else 0
+        priority = float(schema.priority_score or 0.0)
+        has_metric = (
+            1 if _METRIC_CUE_RE.search(f"{schema.title} {schema.excerpt or ''}") else 0
+        )
+        # Negate descending numeric ranks so Python's ascending sort stays clean
+        return (t_rank, -is_manual, -priority, -has_metric, "")
+
+    # Pre-sort by published_at descending first (stable sort preserves recency ties)
+    by_recency = sorted(entries, key=lambda pair: pair[1], reverse=True)
+    ranked = [pair[0] for pair in sorted(by_recency, key=_sort_key)]
+
+    if not diversify or len(ranked) <= 1:
+        return ranked
+
+    # Round-robin across sources within the "ready" tier so one high-volume feed
+    # (e.g. arXiv) doesn't crowd out release/engineering sources in curated top-N.
+    ready = [it for it in ranked if it.teachability == "ready"]
+    rest = [it for it in ranked if it.teachability != "ready"]
+    if len({it.source for it in ready}) <= 1:
+        return ranked
+
+    buckets: Dict[str, List[TopicItemSchema]] = {}
+    for it in ready:
+        buckets.setdefault(it.source, []).append(it)
+
+    interleaved: List[TopicItemSchema] = []
+    source_keys = list(buckets.keys())
+    while any(buckets.values()):
+        for src in source_keys:
+            if buckets[src]:
+                interleaved.append(buckets[src].pop(0))
+
+    return interleaved + rest
+
+
 @router.get(
     "",
     response_model=List[TopicItemSchema],
     status_code=status.HTTP_200_OK,
-    summary="List all deduplicated candidate topics",
+    summary="List deduplicated candidate topics",
 )
 def list_topics(
     strategy: Optional[str] = None,
+    q: Optional[str] = None,
+    limit: Optional[int] = None,
     client: ServiceClient = Depends(get_service_client),
 ) -> List[TopicItemSchema]:
     """Return deduplicated list of candidate topics across staged and scored storage."""
     seen_ids = set()
     results: List[TopicItemSchema] = []
+    published_by_id: Dict[str, str] = {}
 
     # If gaming strategy is explicitly requested, include gaming candidate topics first
     if strategy and strategy.lower() == "gaming":
@@ -113,6 +174,7 @@ def list_topics(
             tid = getattr(item, "id", None)
             if tid and tid not in seen_ids:
                 seen_ids.add(tid)
+                published_by_id[str(tid)] = _published_sort_value(item)
                 results.append(_to_topic_schema(item))
     except Exception as exc:
         logger.warning("Error reading scored topics: %s", exc)
@@ -123,6 +185,7 @@ def list_topics(
             tid = getattr(item, "id", None)
             if tid and tid not in seen_ids:
                 seen_ids.add(tid)
+                published_by_id[str(tid)] = _published_sort_value(item)
                 results.append(_to_topic_schema(item))
     except Exception as exc:
         logger.warning("Error reading staged topics: %s", exc)
@@ -154,6 +217,24 @@ def list_topics(
                 it.teachability, it.teachability_reason = assess_topic(
                     it.title, it.excerpt, it.url
                 )
+            results = _rank_education_topics(
+                [(it, published_by_id.get(it.id, "")) for it in results],
+                diversify=bool(limit and not (q and q.strip())),
+            )
+
+    if q and q.strip():
+        needle = q.lower().strip()
+        results = [
+            it
+            for it in results
+            if needle in it.title.lower()
+            or (it.excerpt and needle in it.excerpt.lower())
+            or (it.category and needle in it.category.lower())
+            or (it.source and needle in it.source.lower())
+        ]
+
+    if limit is not None and limit > 0:
+        results = results[:limit]
 
     return results
 
@@ -166,6 +247,8 @@ def list_topics(
 )
 def fetch_topics(
     strategy: Optional[str] = None,
+    q: Optional[str] = None,
+    limit: Optional[int] = None,
     client: ServiceClient = Depends(get_service_client),
 ) -> List[TopicItemSchema]:
     """Fetch candidate topics and return updated deduplicated topic list."""
@@ -174,7 +257,7 @@ def fetch_topics(
     except Exception as exc:
         logger.warning("Automatic topic fetch encountered error: %s", exc)
 
-    return list_topics(strategy=strategy, client=client)
+    return list_topics(strategy=strategy, q=q, limit=limit, client=client)
 
 
 @router.post(
