@@ -258,8 +258,25 @@ async function request<T>(
       throw err;
     }
     const msg = err instanceof Error ? err.message : String(err);
-    throw new ApiError(msg || "Network connection failure", 0);
+    const isNetworkError =
+      !msg || /failed to fetch|load failed|networkerror|network request failed/i.test(msg);
+    throw new ApiError(
+      isNetworkError
+        ? "Could not reach the backend API. If this is the first request in a while, the server may still be waking up or timed out — wait a few seconds and try again."
+        : msg,
+      0
+    );
   }
+}
+
+/**
+ * Strip raw arXiv RSS boilerplate prefix ("arXiv:2612.12345v1 Announce Type: cross Abstract:") for display.
+ */
+export function cleanTopicExcerpt(excerpt?: string | null): string {
+  if (!excerpt) return "";
+  return excerpt
+    .replace(/^arXiv:\S+\s*(?:Announce Type:\s*\S+\s*)?Abstract:\s*/i, "")
+    .trim();
 }
 
 export interface HealthResponse {

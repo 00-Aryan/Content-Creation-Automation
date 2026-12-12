@@ -389,6 +389,25 @@ def test_topics_listing_and_manual_creation(
     assert sel_data["max_selected"] == 1
 
 
+def test_topics_fetch_returns_cors_and_topics_even_if_collect_fails(
+    api_test_env: Tuple[TestClient, ServiceClient, ApplicationContext],
+) -> None:
+    """Verify POST /topics/fetch includes CORS headers and still returns stored topics if collection raises."""
+    test_client, client, _ = api_test_env
+
+    with patch.object(
+        client, "collect_topics", side_effect=RuntimeError("Upstream RSS timeout")
+    ):
+        resp = test_client.post(
+            "/topics/fetch?strategy=education",
+            headers={"Origin": "https://content-creation-automation.vercel.app"},
+        )
+    assert resp.status_code == 200
+    assert "access-control-allow-origin" in resp.headers
+    items = resp.json()
+    assert any(it["id"] == "api_ml_pipeline" for it in items)
+
+
 # ============================================================================
 # 5. Evidence Sources and Quality Gate API Tests
 # ============================================================================

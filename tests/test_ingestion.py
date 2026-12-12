@@ -111,3 +111,43 @@ def test_ingestion_engine_filter():
     # All enabled
     collectors = engine.get_collectors()
     assert len(collectors) == 2
+
+
+def test_ingestion_engine_timeout_does_not_block_fast_feed():
+    """A stalled RSS feed should time out cleanly without dropping faster feeds."""
+    import threading
+
+    release = threading.Event()
+    config = {
+        "feeds": [
+            {"id": "slow_feed", "source": "src1", "url": "https://slow.test/rss", "enabled": True},
+            {"id": "fast_feed", "source": "src2", "url": "https://fast.test/rss", "enabled": True},
+        ]
+    }
+    mock_storage = MagicMock()
+    mock_storage.exists.return_value = False
+    engine = IngestionEngine(config, mock_storage)
+
+    slow_collector = MagicMock()
+    slow_collector.source_id = "slow_feed"
+
+    def _hang():
+        release.wait(timeout=2.0)
+        return MagicMock(entries=[])
+
+    slow_collector.fetch.side_effect = _hang
+
+    fast_collector = MagicMock()
+    fast_collector.source_id = "fast_feed"
+    fast_collector.fetch.return_value = MagicMock(entries=[{"link": "https://fast.test/1", "title": "Fast"}])
+    fast_collector.parse.return_value = [{"link": "https://fast.test/1", "title": "Fast"}]
+    fast_item = MagicMock(id="fast_1")
+    fast_collector.normalize.return_value = fast_item
+
+    try:
+        with patch.object(engine, "get_collectors", return_value=[slow_collector, fast_collector]):
+            items = engine.run(fetch_timeout_seconds=0.05)
+        assert items == [fast_item]
+        mock_storage.save_staged.assert_called_once_with(fast_item)
+    finally:
+        release.set()
