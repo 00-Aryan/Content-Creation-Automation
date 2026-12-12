@@ -144,6 +144,7 @@ export interface RunTelemetrySummary {
   total_tokens: number;
   topic_token_budget: number;
   est_cost_usd: number;
+  cost_known?: boolean;
   total_duration_seconds: number;
   tokens_estimated: boolean;
   stages: StageTelemetryItem[];
