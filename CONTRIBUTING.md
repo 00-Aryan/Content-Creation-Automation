@@ -6,20 +6,22 @@ Thanks for contributing! This repo follows **GitHub Flow** so `main` stays deplo
 
 Never commit directly to `main`. Branch from up-to-date `main`, open a Pull Request, wait for CI checks, and **squash-merge** (source branches auto-delete on merge).
 
-Use a descriptive prefix:
-- `feat/<short-slug>` — new features or UX capabilities (e.g. `feat/curated-topic-picks`, `feat/telemetry-drawer`, `feat/mcp-tools`)
-- `fix/<short-slug>` — bug fixes (e.g. `fix/rss-fetch-timeout`)
-- `improve/<short-slug>` — prompt, loop-check, or context-engineering tuning (e.g. `improve/prompt-hooks`, `improve/context-grounding`)
-- `docs/<short-slug>` — documentation updates
-- `chore/<short-slug>` — CI, tooling, dependency, or repo housekeeping
+Use `<type>/<area>-<purpose>` so anyone reading `git branch` or PR history immediately understands **what area** is touched and **why** the branch exists:
+- `feat/<area>-<purpose>` — new features or UX capabilities (e.g. `feat/topic-discovery-curated-picks`, `feat/studio-token-telemetry-drawer`, `feat/mcp-research-connectors`)
+- `fix/<area>-<bug>` — bug fixes (e.g. `fix/rss-fetch-timeout`)
+- `improve/<area>-<goal>` — prompt, loop-check, or context-engineering tuning (e.g. `improve/script-hooks-prompts`, `improve/verifier-loop-grounding`, `improve/evidence-context-packing`)
+- `docs/<area>-<topic>` — documentation updates
+- `chore/<area>-<task>` — CI, tooling, dependency, or repo housekeeping
+
+Avoid vague or generic names like `feat/updates`, `fix/bug`, or `dev-work`.
 
 ### Planned Contributor Tracks
-- **Topic Discovery (Option A):** `feat/curated-topic-picks` — make "Write My Own Topic" primary + surface a top-ranked teachable shortlist instead of a raw 1,800-item RSS dump.
-- **Prompt & Rubric Tuning:** `improve/prompt-*` — hook formulas, critique rubrics, and creator voice alignment.
-- **Loop & Grounding Checks:** `improve/loop-checks` — verifier / deterministic gate checks and citation accuracy.
-- **Context Engineering:** `improve/context-*` — evidence retrieval, compact prompt packing, and source provenance.
-- **Pipeline Telemetry & Token Cost Drawer:** `feat/run-inspector-drawer` — optional right-side inspector drawer showing token spend, latency per stage, and tools/models invoked without cluttering the main canvas.
-- **MCP / Tool Integrations:** `feat/mcp-*` — external research, asset, or publishing connectors.
+- **Topic Discovery (Option A):** `feat/topic-discovery-curated-picks` — make "Write My Own Topic" primary + surface a top-ranked teachable shortlist instead of a raw 1,800-item RSS dump.
+- **Prompt & Rubric Tuning:** `improve/script-hooks-prompts` — hook formulas, critique rubrics, and creator voice alignment.
+- **Loop & Grounding Checks:** `improve/verifier-loop-grounding` — verifier / deterministic gate checks and citation accuracy.
+- **Context Engineering:** `improve/evidence-context-packing` — evidence retrieval, compact prompt packing, and source provenance.
+- **Pipeline Telemetry & Token Cost Drawer:** `feat/studio-token-telemetry-drawer` — optional right-side inspector drawer showing token spend, latency per stage, and tools/models invoked without cluttering the main canvas.
+- **MCP / Tool Integrations:** `feat/mcp-research-connectors` — external research, asset, or publishing connectors.
 
 ## 2. Commit Messages
 
