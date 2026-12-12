@@ -408,6 +408,48 @@ def test_topics_fetch_returns_cors_and_topics_even_if_collect_fails(
     assert any(it["id"] == "api_ml_pipeline" for it in items)
 
 
+def test_topics_list_ranks_ready_before_weak_and_supports_q_and_limit(
+    api_test_env: Tuple[TestClient, ServiceClient, ApplicationContext],
+) -> None:
+    """Verify GET /topics?strategy=education ranks ready picks first, filters via q, and honors limit."""
+    test_client, _, ctx = api_test_env
+
+    weak_item = TopicItem(
+        id="weak_press_release",
+        title="Lab appoints a new executive officer",
+        url="https://example.com/officer",
+        source="openai",
+        published_at="2026-12-10T00:00:00Z",
+        raw_text="Company leadership announcement for communications.",
+        excerpt="Company leadership announcement for communications.",
+        category=TopicCategory.NEWS,
+        status=TopicStatus.STAGED,
+    )
+    ready_openai = TopicItem(
+        id="ready_openai_eval",
+        title="How speculative decoding cuts LLM latency by 2.4x",
+        url="https://openai.com/index/speculative-decoding",
+        source="openai",
+        published_at="2026-12-11T00:00:00Z",
+        raw_text="Speculative decoding runs a small draft model to verify token chunks and cuts latency by 2.4x.",
+        excerpt="Speculative decoding runs a small draft model to verify token chunks and cuts latency by 2.4x.",
+        category=TopicCategory.NEWS,
+        status=TopicStatus.STAGED,
+    )
+    ctx.storage.save_staged(weak_item)
+    ctx.storage.save_staged(ready_openai)
+
+    ranked = test_client.get("/topics?strategy=education&limit=2").json()
+    assert len(ranked) == 2
+    assert all(it["teachability"] == "ready" for it in ranked)
+    assert {it["source"] for it in ranked} == {"arxiv", "openai"}
+
+    searched = test_client.get(
+        "/topics?strategy=education&q=speculative&limit=5"
+    ).json()
+    assert [it["id"] for it in searched] == ["ready_openai_eval"]
+
+
 # ============================================================================
 # 5. Evidence Sources and Quality Gate API Tests
 # ============================================================================

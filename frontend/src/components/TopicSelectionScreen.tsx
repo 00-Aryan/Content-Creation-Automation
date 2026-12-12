@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect, useState, useMemo } from "react";
+import React, { useEffect, useState, useRef } from "react";
 import {
   ChevronLeft,
   RefreshCw,
@@ -11,9 +11,8 @@ import {
   ExternalLink,
   ArrowRight,
   Search,
-  ChevronRight,
   PenTool,
-  Rss,
+  Sparkles,
   X,
   Loader2,
 } from "lucide-react";
@@ -34,15 +33,54 @@ interface TopicSelectionScreenProps {
   onBack: () => void;
 }
 
-const ITEMS_PER_PAGE = 10;
+const CURATED_PICKS_LIMIT = 12;
+
+interface StarterExample {
+  id: string;
+  label: string;
+  title: string;
+  category: string;
+  url: string;
+  notes: string;
+}
+
+const STARTER_EXAMPLES: StarterExample[] = [
+  {
+    id: "flashattention3",
+    label: "FlashAttention-3 (FP8)",
+    title: "FlashAttention-3: Fast and Accurate Attention with Asynchrony and FP8",
+    category: "paper",
+    url: "https://arxiv.org/abs/2407.08608",
+    notes:
+      "FlashAttention-3 exploits Hopper GPU async WGMMA and TMA instructions to overlap matmul and softmax, achieving up to 1.5-2.0x speedup over FlashAttention-2 (740 TFLOPs/s in FP16) and up to 1.2 PFLOPs/s in FP8 using block quantization and incoherent processing to keep quantization error low.",
+  },
+  {
+    id: "kv-cache-oom",
+    label: "KV-Cache OOM Postmortem",
+    title: "Why Your LLM Server Hits OOM at 8k Context: KV-Cache Memory Math",
+    category: "concept",
+    url: "",
+    notes:
+      "Each transformer token stores key and value vectors for every layer and attention head across the entire sequence. With FP16 KV cache on a 70B model without GQA, a single 8k-token request can consume gigabytes of VRAM; Grouped-Query Attention (GQA) and PagedAttention cut KV-cache fragmentation and memory footprint by 4-8x.",
+  },
+  {
+    id: "speculative-decoding",
+    label: "Speculative Decoding (2.5x)",
+    title: "Speculative Decoding: Faster LLM Inference Without Changing Output Quality",
+    category: "concept",
+    url: "https://arxiv.org/abs/2211.17192",
+    notes:
+      "Autoregressive LLM decoding is memory-bandwidth bound because each token requires loading full model weights. Speculative decoding uses a small draft model to propose K candidate tokens and lets the target model verify all K tokens in a single parallel forward pass, yielding 2-3x speedups with mathematically identical output distributions.",
+  },
+];
 
 export function TopicSelectionScreen({
   contentStrategy,
   onProceed,
   onBack,
 }: TopicSelectionScreenProps) {
-  // Active sub-tab on the same screen: 'manual' vs 'feeds'
-  const [activeTab, setActiveTab] = useState<"manual" | "feeds">("feeds");
+  // Option A: primary entry is "Write My Own Topic"; "Curated Picks" surfaces top-ranked teachable signals.
+  const [activeTab, setActiveTab] = useState<"manual" | "feeds">("manual");
 
   const [topics, setTopics] = useState<TopicItem[]>([]);
   const [selectedTopicId, setSelectedTopicId] = useState<string | null>(null);
@@ -52,9 +90,9 @@ export function TopicSelectionScreen({
   const [submitting, setSubmitting] = useState<boolean>(false);
   const [error, setError] = useState<string | null>(null);
 
-  // Search and pagination state
+  // Server-backed search query for Curated Picks
   const [searchQuery, setSearchQuery] = useState("");
-  const [currentPage, setCurrentPage] = useState(1);
+  const searchMountedRef = useRef(false);
 
   // Manual topic form state (Education). Gaming mode is intentionally on hold (see docs/project-context.md).
   const [manualTitle, setManualTitle] = useState("");
@@ -63,9 +101,21 @@ export function TopicSelectionScreen({
   const [manualCategory, setManualCategory] = useState("concept");
 
   useEffect(() => {
-    loadTopics();
+    loadTopics(searchQuery);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [contentStrategy]);
+
+  useEffect(() => {
+    if (!searchMountedRef.current) {
+      searchMountedRef.current = true;
+      return;
+    }
+    const timer = setTimeout(() => {
+      loadTopics(searchQuery);
+    }, 300);
+    return () => clearTimeout(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [searchQuery]);
 
   function handleTabChange(tab: "manual" | "feeds") {
     setActiveTab(tab);
@@ -73,20 +123,29 @@ export function TopicSelectionScreen({
     setFetchStatus(null);
   }
 
-  async function loadTopics() {
+  function applyStarterExample(example: StarterExample) {
+    setManualTitle(example.title);
+    setManualCategory(example.category);
+    setManualUrl(example.url);
+    setManualText(example.notes);
+    setError(null);
+  }
+
+  async function loadTopics(queryText?: string) {
     setLoading(true);
     setError(null);
-    setFetchStatus(null);
     try {
-      const data = await getTopics(contentStrategy);
+      const data = await getTopics(contentStrategy, {
+        q: queryText?.trim() || undefined,
+        limit: CURATED_PICKS_LIMIT,
+      });
       const unique = Array.from(
         new Map(data.map((item) => [item.id, item])).values()
       );
       setTopics(unique);
-      setCurrentPage(1);
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : String(err);
-      setError(msg || "Failed to load topics");
+      setError(msg || "Failed to load curated picks");
     } finally {
       setLoading(false);
     }
@@ -98,21 +157,23 @@ export function TopicSelectionScreen({
     setFetchStatus(null);
     const previousIds = new Set(topics.map((t) => t.id));
     try {
-      const data = await fetchTopics(contentStrategy);
+      const data = await fetchTopics(contentStrategy, {
+        q: searchQuery.trim() || undefined,
+        limit: CURATED_PICKS_LIMIT,
+      });
       const unique = Array.from(
         new Map(data.map((item) => [item.id, item])).values()
       );
       const addedCount = unique.filter((item) => !previousIds.has(item.id)).length;
       setTopics(unique);
-      setCurrentPage(1);
       setFetchStatus(
         addedCount > 0
-          ? `Feeds refreshed — ${addedCount} new topic${addedCount === 1 ? "" : "s"} added (${unique.length} total).`
-          : `Feeds refreshed — already up to date (${unique.length} topics).`
+          ? `Curated picks refreshed — ${addedCount} new pick${addedCount === 1 ? "" : "s"} in top ${unique.length}.`
+          : `Curated picks are up to date (showing top ${unique.length}).`
       );
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : String(err);
-      setError(msg || "Failed to fetch candidate topics");
+      setError(msg || "Failed to refresh curated picks");
     } finally {
       setFetchingFeeds(false);
     }
@@ -168,25 +229,6 @@ export function TopicSelectionScreen({
     }
   }
 
-  // Filter topics by search query
-  const filteredTopics = useMemo(() => {
-    if (!searchQuery.trim()) return topics;
-    const q = searchQuery.toLowerCase().trim();
-    return topics.filter(
-      (t) =>
-        t.title.toLowerCase().includes(q) ||
-        (t.excerpt && t.excerpt.toLowerCase().includes(q)) ||
-        (t.category && t.category.toLowerCase().includes(q))
-    );
-  }, [topics, searchQuery]);
-
-  // Paginate filtered topics (capping DOM rendered cards to 10 items)
-  const totalPages = Math.max(1, Math.ceil(filteredTopics.length / ITEMS_PER_PAGE));
-  const paginatedTopics = useMemo(() => {
-    const startIndex = (currentPage - 1) * ITEMS_PER_PAGE;
-    return filteredTopics.slice(startIndex, startIndex + ITEMS_PER_PAGE);
-  }, [filteredTopics, currentPage]);
-
   const selectedTopic = topics.find((t) => t.id === selectedTopicId) || null;
 
   const strategyLabel =
@@ -219,10 +261,10 @@ export function TopicSelectionScreen({
             Step 2 of 3: Topic Selection
           </span>
           <h1 className="text-3xl md:text-4xl font-normal text-[#1A1A1A] tracking-tight">
-            Select or Add Your Topic
+            Choose or Write Your Topic
           </h1>
           <p className="text-neutral-700 text-sm md:text-base mt-2">
-            Select 1 topic to create your video script.
+            Paste your own notes or pick from today&apos;s top ranked AI topics.
           </p>
         </div>
 
@@ -236,7 +278,9 @@ export function TopicSelectionScreen({
                 {activeTab === "feeds" && (
                   <button
                     type="button"
-                    onClick={topics.length === 0 ? loadTopics : handleFetchTopics}
+                    onClick={() =>
+                      topics.length === 0 ? loadTopics(searchQuery) : handleFetchTopics()
+                    }
                     disabled={loading || fetchingFeeds}
                     className="mt-2 px-3 py-1 bg-white border border-red-300 rounded-md text-xs font-semibold text-red-900 hover:bg-red-100 transition cursor-pointer disabled:opacity-50"
                   >
@@ -256,22 +300,9 @@ export function TopicSelectionScreen({
           </div>
         )}
 
-        {/* Tab Switcher: Write My Own Topic vs Browse Feeds */}
+        {/* Tab Switcher: Write My Own Topic (Primary) vs Curated Picks */}
         <div className="flex justify-center mb-8">
           <div className="bg-white/90 p-1.5 rounded-xl border border-neutral-300 shadow-sm flex space-x-1.5 sm:space-x-2">
-            <button
-              type="button"
-              onClick={() => handleTabChange("feeds")}
-              className={`flex items-center space-x-1.5 sm:space-x-2 px-3.5 sm:px-5 py-2.5 rounded-lg text-xs sm:text-sm font-semibold transition cursor-pointer whitespace-nowrap ${
-                activeTab === "feeds"
-                  ? "bg-[#C2C944] text-[#1A1A1A] shadow-sm"
-                  : "text-neutral-700 hover:text-neutral-900 hover:bg-neutral-100"
-              }`}
-            >
-              <Rss className="w-4 h-4 flex-shrink-0" />
-              <span>Browse Feeds</span>
-            </button>
-
             <button
               type="button"
               onClick={() => handleTabChange("manual")}
@@ -284,12 +315,43 @@ export function TopicSelectionScreen({
               <PenTool className="w-4 h-4 flex-shrink-0" />
               <span>Write My Own Topic</span>
             </button>
+
+            <button
+              type="button"
+              onClick={() => handleTabChange("feeds")}
+              className={`flex items-center space-x-1.5 sm:space-x-2 px-3.5 sm:px-5 py-2.5 rounded-lg text-xs sm:text-sm font-semibold transition cursor-pointer whitespace-nowrap ${
+                activeTab === "feeds"
+                  ? "bg-[#C2C944] text-[#1A1A1A] shadow-sm"
+                  : "text-neutral-700 hover:text-neutral-900 hover:bg-neutral-100"
+              }`}
+            >
+              <Sparkles className="w-4 h-4 flex-shrink-0" />
+              <span>Curated Picks</span>
+            </button>
           </div>
         </div>
 
-        {/* Tab 1: Write My Own Topic Form (Education) */}
+        {/* Tab 1 (Primary): Write My Own Topic Form */}
         {activeTab === "manual" && (
-          <div className="bg-white rounded-xl shadow-sm border border-neutral-200 p-6 md:p-8 mb-8">
+          <div className="bg-white rounded-xl shadow-sm border border-neutral-200 p-5 sm:p-6 md:p-8 mb-8">
+            <div className="mb-5 pb-4 border-b border-neutral-100">
+              <span className="text-[11px] font-bold uppercase tracking-wider text-neutral-500 block mb-2">
+                Quick-fill an example (optional)
+              </span>
+              <div className="flex flex-wrap gap-2">
+                {STARTER_EXAMPLES.map((example) => (
+                  <button
+                    key={example.id}
+                    type="button"
+                    onClick={() => applyStarterExample(example)}
+                    className="text-xs font-medium px-3 py-1.5 rounded-full bg-neutral-100 hover:bg-[#E8EC9A] text-neutral-800 border border-neutral-200 transition cursor-pointer"
+                  >
+                    {example.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+
             <form onSubmit={handleCreateManual} className="space-y-4">
               <div>
                 <label
@@ -383,48 +445,65 @@ export function TopicSelectionScreen({
           </div>
         )}
 
-        {/* Tab 2: Browse Feeds (With Search + 10-Item Pagination) */}
+        {/* Tab 2: Curated Picks (Top 12 ranked teachable topics + server search) */}
         {activeTab === "feeds" && (
           <div className="space-y-4 mb-8">
             {/* Search Bar & Refresh Action */}
-            <div className="flex flex-col sm:flex-row items-center justify-between gap-3 bg-white p-3.5 rounded-xl border border-neutral-200 shadow-sm">
-              <div className="relative w-full sm:w-80">
-                <Search className="w-4 h-4 text-neutral-400 absolute left-3 top-3" />
-                <input
-                  type="text"
-                  aria-label="Search topic titles"
-                  placeholder="Search topic titles..."
-                  value={searchQuery}
-                  onChange={(e) => {
-                    setSearchQuery(e.target.value);
-                    setCurrentPage(1);
-                  }}
-                  className="w-full pl-9 pr-3.5 py-1.5 text-sm bg-neutral-50 border border-neutral-200 rounded-lg focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#C2C944]"
-                />
+            <div className="bg-white p-3.5 rounded-xl border border-neutral-200 shadow-sm space-y-2">
+              <div className="flex flex-col sm:flex-row items-center justify-between gap-3">
+                <div className="relative w-full sm:w-80">
+                  <Search className="w-4 h-4 text-neutral-400 absolute left-3 top-2.5" />
+                  <input
+                    type="text"
+                    aria-label="Search indexed topics"
+                    placeholder="Search all indexed topics..."
+                    value={searchQuery}
+                    onChange={(e) => setSearchQuery(e.target.value)}
+                    className="w-full pl-9 pr-8 py-1.5 text-sm bg-neutral-50 border border-neutral-200 rounded-lg focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#C2C944]"
+                  />
+                  {searchQuery && (
+                    <button
+                      type="button"
+                      onClick={() => setSearchQuery("")}
+                      aria-label="Clear search"
+                      className="absolute right-2.5 top-2 text-neutral-400 hover:text-neutral-700 cursor-pointer"
+                    >
+                      <X className="w-4 h-4" />
+                    </button>
+                  )}
+                </div>
+
+                <div className="flex items-center space-x-3 w-full sm:w-auto justify-between sm:justify-end">
+                  <span className="text-xs text-neutral-600 font-medium">
+                    {loading && topics.length === 0
+                      ? "Loading..."
+                      : searchQuery.trim()
+                        ? `Top ${topics.length} matches`
+                        : `Top ${topics.length} curated picks`}
+                  </span>
+
+                  <button
+                    type="button"
+                    onClick={handleFetchTopics}
+                    disabled={loading || fetchingFeeds}
+                    className="flex items-center space-x-1.5 px-3.5 py-1.5 bg-neutral-100 hover:bg-neutral-200 text-neutral-800 rounded-lg text-xs font-semibold transition disabled:opacity-50 cursor-pointer"
+                  >
+                    <RefreshCw className={`w-3.5 h-3.5 ${fetchingFeeds ? "animate-spin" : ""}`} />
+                    <span>{fetchingFeeds ? "Refreshing..." : "Refresh Picks"}</span>
+                  </button>
+                </div>
               </div>
 
-              <div className="flex items-center space-x-3 w-full sm:w-auto justify-between sm:justify-end">
-                <span className="text-xs text-neutral-600 font-medium">
-                  {loading && topics.length === 0 ? "Loading..." : `${filteredTopics.length} available`}
-                </span>
-
-                <button
-                  type="button"
-                  onClick={handleFetchTopics}
-                  disabled={loading || fetchingFeeds}
-                  className="flex items-center space-x-1.5 px-3.5 py-1.5 bg-neutral-100 hover:bg-neutral-200 text-neutral-800 rounded-lg text-xs font-semibold transition disabled:opacity-50 cursor-pointer"
-                >
-                  <RefreshCw className={`w-3.5 h-3.5 ${fetchingFeeds ? "animate-spin" : ""}`} />
-                  <span>{fetchingFeeds ? "Fetching..." : "Fetch New"}</span>
-                </button>
-              </div>
+              <p className="text-[11px] text-neutral-500">
+                Ranked for teachability, concrete metrics, and source diversity across arXiv &amp; OpenAI. Search above to query all indexed topics.
+              </p>
             </div>
 
             {fetchingFeeds && (
               <div className="bg-sky-50 border border-sky-200 rounded-xl px-4 py-3 text-xs text-sky-900 flex items-center space-x-2.5">
                 <Loader2 className="w-4 h-4 animate-spin text-sky-600 flex-shrink-0" />
                 <span>
-                  Fetching live RSS feeds (arXiv &amp; OpenAI) — this can take 30–60 seconds.
+                  Fetching live RSS feeds and ranking top picks — this can take 20–40 seconds.
                 </span>
               </div>
             )}
@@ -446,27 +525,27 @@ export function TopicSelectionScreen({
               </div>
             )}
 
-            {/* Topic Cards List (Capped to 10 per page) */}
+            {/* Curated Picks List */}
             {loading && topics.length === 0 ? (
               <div className="bg-white p-10 rounded-xl text-center text-neutral-600 border border-neutral-200">
                 <Loader2 className="w-7 h-7 animate-spin mx-auto mb-3 text-neutral-500" />
-                <p className="font-medium text-neutral-800">Loading candidate topics...</p>
+                <p className="font-medium text-neutral-800">Loading curated picks...</p>
                 <p className="text-xs text-neutral-500 mt-1">
                   First load on free-tier hosting can take 15–30 seconds while the backend wakes up.
                 </p>
               </div>
-            ) : paginatedTopics.length === 0 ? (
+            ) : topics.length === 0 ? (
               <div className="bg-white p-10 rounded-xl text-center text-neutral-500 border border-neutral-200">
                 <FileText className="w-8 h-8 mx-auto mb-2 text-neutral-400" />
-                <p className="font-medium text-neutral-700">No matching topics found.</p>
+                <p className="font-medium text-neutral-700">No matching picks found.</p>
                 <p className="text-xs text-neutral-500 mt-1">
                   {searchQuery.trim()
-                    ? 'Try clearing your search filter or switch to "Write My Own Topic".'
-                    : 'Click "Fetch New" to pull latest feeds or switch to "Write My Own Topic".'}
+                    ? 'Try clearing your search query or switch to "Write My Own Topic".'
+                    : 'Click "Refresh Picks" to pull latest feeds or switch to "Write My Own Topic".'}
                 </p>
               </div>
             ) : (
-              paginatedTopics.map((item) => {
+              topics.map((item) => {
                 const isSelected = selectedTopicId === item.id;
                 const displayExcerpt = cleanTopicExcerpt(item.excerpt);
                 return (
@@ -522,7 +601,11 @@ export function TopicSelectionScreen({
                                       : "bg-red-50 text-red-700"
                                 }`}
                               >
-                                {item.teachability === "ready" ? "Good to teach" : item.teachability === "weak" ? "Weak for teaching" : "Needs notes"}
+                                {item.teachability === "ready"
+                                  ? "Good to teach"
+                                  : item.teachability === "weak"
+                                    ? "Weak for teaching"
+                                    : "Needs notes"}
                               </span>
                             )}
                             <span>Source: {item.source}</span>
@@ -552,47 +635,10 @@ export function TopicSelectionScreen({
                 );
               })
             )}
-
-            {/* Pagination Controls (10 items per page) */}
-            {totalPages > 1 && (
-              <div className="flex items-center justify-between bg-white px-4 py-2.5 rounded-xl border border-neutral-200 text-xs text-neutral-600">
-                <span>
-                  Showing {(currentPage - 1) * ITEMS_PER_PAGE + 1}–
-                  {Math.min(currentPage * ITEMS_PER_PAGE, filteredTopics.length)} of{" "}
-                  {filteredTopics.length} topics
-                </span>
-
-                <div className="flex items-center space-x-2">
-                  <button
-                    type="button"
-                    aria-label="Previous page"
-                    onClick={() => setCurrentPage((p) => Math.max(p - 1, 1))}
-                    disabled={currentPage === 1}
-                    className="p-1.5 rounded hover:bg-neutral-100 disabled:opacity-30 cursor-pointer"
-                  >
-                    <ChevronLeft className="w-4 h-4" />
-                  </button>
-
-                  <span className="font-semibold px-2">
-                    {currentPage} / {totalPages}
-                  </span>
-
-                  <button
-                    type="button"
-                    aria-label="Next page"
-                    onClick={() => setCurrentPage((p) => Math.min(p + 1, totalPages))}
-                    disabled={currentPage === totalPages}
-                    className="p-1.5 rounded hover:bg-neutral-100 disabled:opacity-30 cursor-pointer"
-                  >
-                    <ChevronRight className="w-4 h-4" />
-                  </button>
-                </div>
-              </div>
-            )}
           </div>
         )}
 
-        {/* Selected Topic Sticky Footer Bar (Feeds tab only so it never covers the manual form) */}
+        {/* Selected Topic Sticky Footer Bar (Curated Picks tab only so it never covers the manual form) */}
         {selectedTopic && activeTab === "feeds" && (
           <div className="fixed bottom-0 left-0 right-0 bg-white border-t border-neutral-200 py-3.5 px-4 sm:px-6 shadow-xl z-30">
             <div className="max-w-4xl mx-auto flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3 sm:gap-4">
