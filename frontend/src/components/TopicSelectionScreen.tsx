@@ -44,35 +44,15 @@ interface StarterExample {
   notes: string;
 }
 
-const STARTER_EXAMPLES: StarterExample[] = [
-  {
-    id: "flashattention3",
-    label: "FlashAttention-3 (FP8)",
-    title: "FlashAttention-3: Fast and Accurate Attention with Asynchrony and FP8",
-    category: "paper",
-    url: "https://arxiv.org/abs/2407.08608",
-    notes:
-      "FlashAttention-3 exploits Hopper GPU async WGMMA and TMA instructions to overlap matmul and softmax, achieving up to 1.5-2.0x speedup over FlashAttention-2 (740 TFLOPs/s in FP16) and up to 1.2 PFLOPs/s in FP8 using block quantization and incoherent processing to keep quantization error low.",
-  },
-  {
-    id: "kv-cache-oom",
-    label: "KV-Cache OOM Postmortem",
-    title: "Why Your LLM Server Hits OOM at 8k Context: KV-Cache Memory Math",
-    category: "concept",
-    url: "",
-    notes:
-      "Each transformer token stores key and value vectors for every layer and attention head across the entire sequence. With FP16 KV cache on a 70B model without GQA, a single 8k-token request can consume gigabytes of VRAM; Grouped-Query Attention (GQA) and PagedAttention cut KV-cache fragmentation and memory footprint by 4-8x.",
-  },
-  {
-    id: "speculative-decoding",
-    label: "Speculative Decoding (2.5x)",
-    title: "Speculative Decoding: Faster LLM Inference Without Changing Output Quality",
-    category: "concept",
-    url: "https://arxiv.org/abs/2211.17192",
-    notes:
-      "Autoregressive LLM decoding is memory-bandwidth bound because each token requires loading full model weights. Speculative decoding uses a small draft model to propose K candidate tokens and lets the target model verify all K tokens in a single parallel forward pass, yielding 2-3x speedups with mathematically identical output distributions.",
-  },
-];
+const STARTER_EXAMPLE: StarterExample = {
+  id: "ai-chatbot-memory",
+  label: "Try an example: Why AI forgets long chats",
+  title: "Why AI Chatbots Forget Things in Long Chats",
+  category: "concept",
+  url: "",
+  notes:
+    "AI chatbots re-read your conversation from scratch on every reply inside a fixed limit called a context window. Even when a model holds over 100,000 words, packing too many old messages into one thread slows replies down, increases token cost, and makes the model miss details buried in the middle. Starting a fresh chat per task or pasting a short 3-bullet summary keeps answers sharp and accurate.",
+};
 
 export function TopicSelectionScreen({
   contentStrategy,
@@ -334,22 +314,17 @@ export function TopicSelectionScreen({
         {/* Tab 1 (Primary): Write My Own Topic Form */}
         {activeTab === "manual" && (
           <div className="bg-white rounded-xl shadow-sm border border-neutral-200 p-5 sm:p-6 md:p-8 mb-8">
-            <div className="mb-5 pb-4 border-b border-neutral-100">
-              <span className="text-[11px] font-bold uppercase tracking-wider text-neutral-500 block mb-2">
-                Quick-fill an example (optional)
+            <div className="mb-5 pb-4 border-b border-neutral-100 flex flex-wrap items-center justify-between gap-2">
+              <span className="text-xs text-neutral-600">
+                New here? Fill the form with a sample topic to test Script Studio in one click.
               </span>
-              <div className="flex flex-wrap gap-2">
-                {STARTER_EXAMPLES.map((example) => (
-                  <button
-                    key={example.id}
-                    type="button"
-                    onClick={() => applyStarterExample(example)}
-                    className="text-xs font-medium px-3 py-1.5 rounded-full bg-neutral-100 hover:bg-[#E8EC9A] text-neutral-800 border border-neutral-200 transition cursor-pointer"
-                  >
-                    {example.label}
-                  </button>
-                ))}
-              </div>
+              <button
+                type="button"
+                onClick={() => applyStarterExample(STARTER_EXAMPLE)}
+                className="text-xs font-semibold px-3.5 py-1.5 rounded-full bg-neutral-100 hover:bg-[#E8EC9A] text-neutral-900 border border-neutral-200 transition cursor-pointer"
+              >
+                {STARTER_EXAMPLE.label}
+              </button>
             </div>
 
             <form onSubmit={handleCreateManual} className="space-y-4">
@@ -365,7 +340,7 @@ export function TopicSelectionScreen({
                   name="title"
                   type="text"
                   required
-                  placeholder="e.g. FlashAttention-3: Fast and Accurate Attention with FP8"
+                  placeholder="e.g. Why AI Chatbots Forget Things in Long Chats"
                   value={manualTitle}
                   onChange={(e) => setManualTitle(e.target.value)}
                   className="w-full px-4 py-2.5 text-sm bg-neutral-50 border border-neutral-300 rounded-lg focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#C2C944]"
