@@ -125,6 +125,31 @@ export interface DirectorStoryboard {
   total_duration_seconds: number;
 }
 
+export interface StageTelemetryItem {
+  role: string;
+  model: string;
+  provider: string;
+  prompt_tokens: number;
+  completion_tokens: number;
+  total_tokens: number;
+  tokens_estimated: boolean;
+  duration_seconds: number;
+  retries: number;
+  cached: boolean;
+}
+
+export interface RunTelemetrySummary {
+  total_prompt_tokens: number;
+  total_completion_tokens: number;
+  total_tokens: number;
+  topic_token_budget: number;
+  est_cost_usd: number;
+  total_duration_seconds: number;
+  tokens_estimated: boolean;
+  stages: StageTelemetryItem[];
+  tools_used: string[];
+}
+
 export interface ScriptGenerateResponse {
   topic_id: string;
   hook: string;
@@ -148,6 +173,7 @@ export interface ScriptGenerateResponse {
   total_loss?: number | null;
   effective_score?: number | null;
   penalty_breakdown?: Record<string, number> | null;
+  telemetry?: RunTelemetrySummary | null;
 }
 
 export interface ScriptEvaluateRequest {

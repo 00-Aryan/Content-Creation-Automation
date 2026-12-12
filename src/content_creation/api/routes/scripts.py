@@ -10,10 +10,12 @@ from content_creation.api.dependencies import get_service_client
 from content_creation.api.schemas import (
     EvidenceSourceItem,
     QualityGateSummary,
+    RunTelemetrySummary,
     ScriptEvaluateRequest,
     ScriptEvaluateResponse,
     ScriptGenerateRequest,
     ScriptGenerateResponse,
+    StageTelemetryItem,
 )
 from content_creation.contracts.agency import (
     DirectorStoryboardContract,
@@ -82,6 +84,92 @@ def _extract_evidence_sources(bundle: Any) -> List[EvidenceSourceItem]:
             )
         )
     return items
+
+
+def _estimate_stage_cost_usd(stage: StageTelemetryItem) -> float:
+    """Estimate conservative USD cost for a stage (0 for cached/free/offline)."""
+    if stage.cached or stage.provider in ("deterministic", "offline", "unknown"):
+        return 0.0
+    model_lower = stage.model.lower()
+    if ":free" in model_lower:
+        return 0.0
+    if stage.provider == "gemini" or "gemini" in model_lower:
+        # Gemini Flash ballpark ($0.15 / 1M input, $0.60 / 1M output)
+        return (stage.prompt_tokens * 0.15 + stage.completion_tokens * 0.60) / 1_000_000
+    return 0.0
+
+
+def _build_run_telemetry(
+    result: Any,
+    topic_budget: int,
+    research_status: str,
+    has_critique: bool,
+) -> RunTelemetrySummary:
+    """Build structured RunTelemetrySummary from TimedServiceResult metadata."""
+    raw_tel = getattr(result, "telemetry", None) or {}
+    raw_stages = raw_tel.get("stages") or []
+
+    stages: List[StageTelemetryItem] = []
+    research_dur = float(raw_tel.get("research_duration_seconds", 0.0) or 0.0)
+    if research_status == "attached" or research_dur > 0.0:
+        stages.append(
+            StageTelemetryItem(
+                role="research",
+                model="arxiv / search" if research_status == "attached" else "skipped",
+                provider="local",
+                duration_seconds=round(research_dur, 3),
+            )
+        )
+
+    for s in raw_stages:
+        stages.append(StageTelemetryItem(**s))
+
+    if getattr(result, "used_fallback", False) and not raw_stages:
+        stages.append(
+            StageTelemetryItem(
+                role="deterministic_fallback",
+                model="template-engine",
+                provider="deterministic",
+                duration_seconds=round(
+                    float(getattr(result, "duration_seconds", 0.0) or 0.0), 3
+                ),
+            )
+        )
+
+    total_prompt = sum(s.prompt_tokens for s in stages)
+    total_completion = sum(s.completion_tokens for s in stages)
+    total_tokens = sum(s.total_tokens for s in stages)
+    est_cost = round(sum(_estimate_stage_cost_usd(s) for s in stages), 6)
+    any_estimated = any(s.tokens_estimated for s in stages)
+    total_dur = float(
+        raw_tel.get("total_duration_seconds")
+        or getattr(result, "duration_seconds", 0.0)
+        or 0.0
+    )
+
+    tools_used: List[str] = []
+    if research_status == "attached":
+        tools_used.append("Evidence research")
+    tools_used.append("Teachability & format routing")
+    if getattr(result, "used_fallback", False):
+        tools_used.append("Deterministic fallback engine")
+    else:
+        tools_used.append("Tiered LLM chain")
+    if has_critique:
+        tools_used.append("Strategist critique & verifier")
+    tools_used.append("Deterministic quality gate")
+
+    return RunTelemetrySummary(
+        total_prompt_tokens=total_prompt,
+        total_completion_tokens=total_completion,
+        total_tokens=total_tokens,
+        topic_token_budget=topic_budget,
+        est_cost_usd=est_cost,
+        total_duration_seconds=round(total_dur, 3),
+        tokens_estimated=any_estimated,
+        stages=stages,
+        tools_used=tools_used,
+    )
 
 
 @router.post(
@@ -269,6 +357,13 @@ def generate_script(
         cta=cta_text,
     )
 
+    telemetry = _build_run_telemetry(
+        result=result,
+        topic_budget=guard.max_tokens_per_topic,
+        research_status=chain_research_status,
+        has_critique=critique_obj is not None,
+    )
+
     return ScriptGenerateResponse(
         topic_id=topic_id,
         hook=writer.hook_spoken,
@@ -292,6 +387,7 @@ def generate_script(
         total_loss=tot_loss,
         effective_score=eff_score,
         penalty_breakdown=pen_breakdown,
+        telemetry=telemetry,
     )
 
 

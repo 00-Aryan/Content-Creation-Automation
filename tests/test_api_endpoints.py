@@ -450,6 +450,67 @@ def test_topics_list_ranks_ready_before_weak_and_supports_q_and_limit(
     assert [it["id"] for it in searched] == ["ready_openai_eval"]
 
 
+def test_build_run_telemetry_aggregates_stage_tokens_and_cost() -> None:
+    """Verify _build_run_telemetry aggregates token counts, cost, and tools across stages."""
+    from types import SimpleNamespace
+
+    from content_creation.api.routes.scripts import _build_run_telemetry
+
+    fake_result = SimpleNamespace(
+        duration_seconds=4.2,
+        used_fallback=False,
+        telemetry={
+            "research_duration_seconds": 0.35,
+            "total_duration_seconds": 4.55,
+            "stages": [
+                {
+                    "role": "strategist",
+                    "task_type": "strategist_generation",
+                    "provider": "gemini",
+                    "model": "gemini-2.5-flash",
+                    "prompt_tokens": 1200,
+                    "completion_tokens": 300,
+                    "total_tokens": 1500,
+                    "tokens_estimated": False,
+                    "duration_seconds": 1.8,
+                    "retries": 0,
+                    "cached": False,
+                },
+                {
+                    "role": "writer",
+                    "task_type": "writer_generation",
+                    "provider": "gemini",
+                    "model": "gemini-2.5-flash",
+                    "prompt_tokens": 1600,
+                    "completion_tokens": 500,
+                    "total_tokens": 2100,
+                    "tokens_estimated": False,
+                    "duration_seconds": 2.4,
+                    "retries": 1,
+                    "cached": False,
+                },
+            ],
+        },
+    )
+
+    summary = _build_run_telemetry(
+        result=fake_result,
+        topic_budget=25000,
+        research_status="attached",
+        has_critique=True,
+    )
+    assert summary.total_prompt_tokens == 2800
+    assert summary.total_completion_tokens == 800
+    assert summary.total_tokens == 3600
+    assert summary.tokens_estimated is False
+    assert summary.est_cost_usd > 0.0
+    assert summary.total_duration_seconds == 4.55
+    assert [s.role for s in summary.stages] == ["research", "strategist", "writer"]
+    assert "Evidence research" in summary.tools_used
+    assert "Tiered LLM chain" in summary.tools_used
+    assert "Strategist critique & verifier" in summary.tools_used
+
+
 # ============================================================================
 # 5. Evidence Sources and Quality Gate API Tests
 # ============================================================================
@@ -500,6 +561,14 @@ def test_script_generation_with_evidence_sources_and_quality_gate(
     assert data["quality_gate"]["duration_seconds"] > 0
     assert data["quality_gate"]["pacing_status"] in ("Good", "Too Fast", "Too Slow")
     assert len(data["quality_gate"]["cliche_warnings"]) == 0
+
+    # Telemetry summary returned
+    assert "telemetry" in data
+    assert data["telemetry"] is not None
+    assert data["telemetry"]["topic_token_budget"] == 25000
+    assert data["telemetry"]["total_duration_seconds"] >= 0.0
+    assert len(data["telemetry"]["stages"]) >= 1
+    assert "Deterministic quality gate" in data["telemetry"]["tools_used"]
 
 
 def test_script_evaluation_returns_quality_gate_summary_and_cliche_warnings(

@@ -273,6 +273,39 @@ class ScriptGenerateResponse(BaseModel):
         default=None,
         description="Itemized penalty deductions (cliche, pacing, ungrounded)",
     )
+    telemetry: Optional["RunTelemetrySummary"] = Field(
+        default=None,
+        description="Per-stage token, latency, model, and tool telemetry for the run",
+    )
+
+
+class StageTelemetryItem(BaseModel):
+    """Per-stage execution metrics for the Studio Run Inspector."""
+
+    role: str
+    model: str
+    provider: str
+    prompt_tokens: int = 0
+    completion_tokens: int = 0
+    total_tokens: int = 0
+    tokens_estimated: bool = False
+    duration_seconds: float = 0.0
+    retries: int = 0
+    cached: bool = False
+
+
+class RunTelemetrySummary(BaseModel):
+    """Aggregated token usage, cost, duration, and tool checks for a generation run."""
+
+    total_prompt_tokens: int = 0
+    total_completion_tokens: int = 0
+    total_tokens: int = 0
+    topic_token_budget: int = 25000
+    est_cost_usd: float = 0.0
+    total_duration_seconds: float = 0.0
+    tokens_estimated: bool = False
+    stages: List[StageTelemetryItem] = Field(default_factory=list)
+    tools_used: List[str] = Field(default_factory=list)
 
 
 class ScriptEvaluateRequest(BaseModel):

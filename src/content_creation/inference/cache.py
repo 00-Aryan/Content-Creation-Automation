@@ -41,8 +41,11 @@ class InferenceCache:
                 retries=0,
                 duration_seconds=0.0,
                 success=True,
+                prompt_tokens=int(data.get("prompt_tokens", 0) or 0),
+                completion_tokens=int(data.get("completion_tokens", 0) or 0),
+                from_cache=True,
             )
-        except (json.JSONDecodeError, KeyError):
+        except (json.JSONDecodeError, KeyError, TypeError, ValueError):
             return None
 
     def put(self, prompt: str, result: InferenceResult) -> None:
@@ -50,9 +53,17 @@ class InferenceCache:
             return
         key = self._cache_key(prompt, result.provider, result.model)
         path = self._dir / f"{key}.json"
-        path.write_text(json.dumps({
-            "text": result.text,
-            "provider": result.provider,
-            "model": result.model,
-        }))
+        path.write_text(
+            json.dumps(
+                {
+                    "text": result.text,
+                    "provider": result.provider,
+                    "model": result.model,
+                    "prompt_tokens": int(getattr(result, "prompt_tokens", 0) or 0),
+                    "completion_tokens": int(
+                        getattr(result, "completion_tokens", 0) or 0
+                    ),
+                }
+            )
+        )
         logger.debug(f"[cache] write key={key[:12]} provider={result.provider}")

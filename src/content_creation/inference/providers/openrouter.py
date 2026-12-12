@@ -144,6 +144,11 @@ class OpenRouterProvider(BaseProvider):
                         category=ErrorCategory.SERVER_ERROR,
                     ),
                 )
+            usage = data.get("usage") if isinstance(data, dict) else None
+            p_raw = usage.get("prompt_tokens", 0) if isinstance(usage, dict) else 0
+            c_raw = usage.get("completion_tokens", 0) if isinstance(usage, dict) else 0
+            prompt_tokens = int(p_raw) if isinstance(p_raw, (int, float)) else 0
+            completion_tokens = int(c_raw) if isinstance(c_raw, (int, float)) else 0
             return InferenceResult(
                 text=text,
                 provider=self.provider_name,
@@ -151,6 +156,8 @@ class OpenRouterProvider(BaseProvider):
                 retries=0,
                 duration_seconds=0.0,
                 success=True,
+                prompt_tokens=prompt_tokens,
+                completion_tokens=completion_tokens,
             )
 
         except (
