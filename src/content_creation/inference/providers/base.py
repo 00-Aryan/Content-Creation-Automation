@@ -19,6 +19,9 @@ class InferenceResult:
     success: bool
     error: Optional[str] = None
     provider_error: Optional[ProviderError] = None
+    prompt_tokens: int = 0
+    completion_tokens: int = 0
+    from_cache: bool = False
 
 
 class BaseProvider(ABC):

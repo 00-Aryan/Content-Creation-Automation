@@ -62,6 +62,7 @@ class TimedServiceResult:
     critique: Optional[Any] = None
     revision_count: int = 0
     storyboard: Optional[Any] = None
+    telemetry: Optional[Dict[str, Any]] = None
 
 
 @st.cache_resource
@@ -342,6 +343,7 @@ class TieredLLMRunner:
         self.used_fallback = used_fallback
         self.fallback_reason = fallback_reason
         self.validate_education = validate_education
+        self.call_traces: List[Dict[str, Any]] = []
 
     @property
     def is_available(self) -> bool:
@@ -402,8 +404,52 @@ class TieredLLMRunner:
             _education_role_validator(target_role) if self.validate_education else None
         )
 
+        call_started = time.perf_counter()
         res = mgr.generate(prompt=full_prompt, task_type=task_type, validate=validate)
+        call_elapsed = time.perf_counter() - call_started
         if res.success and res.text:
+            raw_prompt_tok = getattr(res, "prompt_tokens", 0)
+            raw_comp_tok = getattr(res, "completion_tokens", 0)
+            p_tok = (
+                int(raw_prompt_tok)
+                if isinstance(raw_prompt_tok, (int, float)) and raw_prompt_tok > 0
+                else max(1, len(full_prompt) // 4)
+            )
+            c_tok = (
+                int(raw_comp_tok)
+                if isinstance(raw_comp_tok, (int, float)) and raw_comp_tok > 0
+                else max(1, len(res.text) // 4)
+            )
+            tokens_estimated = not (
+                isinstance(raw_prompt_tok, (int, float))
+                and raw_prompt_tok > 0
+                and isinstance(raw_comp_tok, (int, float))
+                and raw_comp_tok > 0
+            )
+            res_dur = getattr(res, "duration_seconds", 0.0)
+            dur = (
+                float(res_dur)
+                if isinstance(res_dur, (int, float)) and res_dur > 0
+                else call_elapsed
+            )
+            retries_val = getattr(res, "retries", 0)
+            self.call_traces.append(
+                {
+                    "role": target_role,
+                    "task_type": task_type,
+                    "provider": str(getattr(res, "provider", "") or "unknown"),
+                    "model": str(getattr(res, "model", "") or "unknown"),
+                    "prompt_tokens": p_tok,
+                    "completion_tokens": c_tok,
+                    "total_tokens": p_tok + c_tok,
+                    "tokens_estimated": tokens_estimated,
+                    "duration_seconds": round(dur, 3),
+                    "retries": (
+                        int(retries_val) if isinstance(retries_val, (int, float)) else 0
+                    ),
+                    "cached": bool(getattr(res, "from_cache", False)),
+                }
+            )
             return res.text
 
         from content_creation.inference.models import (
@@ -1973,12 +2019,14 @@ class ServiceClient:
             )
 
         # Auto-research binding: check if evidence bundle exists or auto-bind
+        research_started = time.perf_counter()
         evidence_bundle, research_status = self.ensure_evidence_bundle(
             topic_id=topic_id,
             plugin_id=plugin_id,
             domain_plugin=domain_plugin,
             max_sources=3,
         )
+        research_duration = round(time.perf_counter() - research_started, 3)
         plugin = EducationTrackPlugin()
 
         active_runner = llm_runner
@@ -2079,6 +2127,15 @@ class ServiceClient:
             gaming_inputs=gaming_inputs,
         )
 
+        call_traces = list(getattr(active_runner, "call_traces", []) or [])
+        telemetry_payload = {
+            "research_status": research_status,
+            "research_duration_seconds": research_duration,
+            "stages": call_traces,
+            "used_fallback": used_fallback,
+            "total_duration_seconds": round(duration + research_duration, 3),
+        }
+
         return TimedServiceResult(
             result=res,
             duration_seconds=duration,
@@ -2089,6 +2146,7 @@ class ServiceClient:
             critique=critique,
             revision_count=revision_count,
             storyboard=storyboard,
+            telemetry=telemetry_payload,
         )
 
     def evaluate_script(

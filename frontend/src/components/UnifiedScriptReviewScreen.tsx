@@ -23,6 +23,7 @@ import {
   BookOpen,
   Undo2,
   Info,
+  PanelRight,
 } from "lucide-react";
 import {
   TopicItem,
@@ -32,12 +33,14 @@ import {
   StrategistCritique,
   DirectorStoryboard,
   GamingInputs,
+  RunTelemetrySummary,
   generateScript,
   evaluateScript,
   finalizeScriptWorkflow,
   exportScriptAsset,
   cleanTopicExcerpt,
 } from "../lib/api";
+import { RunTelemetryDrawer } from "./RunTelemetryDrawer";
 
 interface ScriptSnapshot {
   visualHook: string;
@@ -121,6 +124,10 @@ export function UnifiedScriptReviewScreen({
   // Fallback transparency
   const [usedFallback, setUsedFallback] = useState<boolean>(false);
   const [fallbackReason, setFallbackReason] = useState<string | null>(null);
+
+  // Run telemetry inspector (collapsed by default so main canvas stays uncluttered)
+  const [telemetryRuns, setTelemetryRuns] = useState<RunTelemetrySummary[]>([]);
+  const [showInspector, setShowInspector] = useState<boolean>(false);
 
   // Track-aware quick hook rewrite chips
   const hookChips = useMemo(() => {
@@ -280,6 +287,11 @@ export function UnifiedScriptReviewScreen({
       }
       setUsedFallback(Boolean(generated.used_fallback));
       setFallbackReason(generated.fallback_reason || null);
+      if (generated.telemetry) {
+        setTelemetryRuns([generated.telemetry]);
+      } else {
+        setTelemetryRuns([]);
+      }
 
       // Fast deterministic quality evaluation
       runQualityCheck(generated.script_text, generated.cta);
@@ -349,6 +361,9 @@ export function UnifiedScriptReviewScreen({
       }
       setUsedFallback(Boolean(refined.used_fallback));
       setFallbackReason(refined.fallback_reason || null);
+      if (refined.telemetry) {
+        setTelemetryRuns((prev) => [...prev, refined.telemetry!]);
+      }
 
       runQualityCheck(refined.script_text, refined.cta);
     } catch (err: unknown) {
@@ -387,6 +402,9 @@ export function UnifiedScriptReviewScreen({
       if (refined.storyboard) setStoryboard(refined.storyboard);
       setUsedFallback(Boolean(refined.used_fallback));
       setFallbackReason(refined.fallback_reason || null);
+      if (refined.telemetry) {
+        setTelemetryRuns((prev) => [...prev, refined.telemetry!]);
+      }
       runQualityCheck(refined.script_text, refined.cta);
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : String(err);
@@ -522,10 +540,23 @@ export function UnifiedScriptReviewScreen({
     [topic.excerpt]
   );
 
+  const totalRunTokens = useMemo(
+    () => telemetryRuns.reduce((acc, r) => acc + r.total_tokens, 0),
+    [telemetryRuns]
+  );
+
+  const hasStoryboard = Boolean(storyboard && storyboard.cues && storyboard.cues.length > 0);
+  const hasLlmAudit = Boolean(
+    evaluation?.llm_faithfulness_score !== null &&
+      evaluation?.llm_faithfulness_score !== undefined
+  );
+
   return (
     <div className={`flex-1 bg-[#D9D9D9] p-4 sm:p-6 md:p-12 pb-32 ${isGaming ? "" : "edu-review"}`}>
       {/* Top Navigation Bar */}
-      <div className="max-w-4xl mx-auto flex flex-wrap items-center justify-between gap-2 mb-6 sm:mb-8 pb-4 border-b border-neutral-300">
+      <div
+        className={`${showInspector ? "max-w-6xl" : "max-w-4xl"} mx-auto flex flex-wrap items-center justify-between gap-2 mb-6 sm:mb-8 pb-4 border-b border-neutral-300 transition-all`}
+      >
         <button
           type="button"
           onClick={onBack}
@@ -542,10 +573,41 @@ export function UnifiedScriptReviewScreen({
           <span className="bg-white/80 px-3 py-1 rounded-full border border-neutral-300 shadow-sm">
             {isGaming ? "Format: 60s Short Video" : "35-55s Video"}
           </span>
+          <button
+            type="button"
+            data-testid="toggle-telemetry-btn"
+            onClick={() => setShowInspector((v) => !v)}
+            aria-expanded={showInspector}
+            title="Inspect token usage, stage timing, models, and checks"
+            className={`inline-flex items-center space-x-1.5 px-3 py-1 rounded-full border shadow-sm transition cursor-pointer normal-case tracking-normal ${
+              showInspector
+                ? "bg-neutral-900 text-white border-neutral-900"
+                : "bg-white/90 text-neutral-700 border-neutral-300 hover:bg-white hover:text-neutral-950"
+            }`}
+          >
+            <PanelRight className="w-3.5 h-3.5" />
+            <span>Context</span>
+            {totalRunTokens > 0 && (
+              <span
+                className={`font-mono text-[10px] px-1.5 py-0.5 rounded-full ${
+                  showInspector ? "bg-white/20 text-white" : "bg-neutral-100 text-neutral-600"
+                }`}
+              >
+                {totalRunTokens >= 1000
+                  ? `${(totalRunTokens / 1000).toFixed(1)}K`
+                  : totalRunTokens}
+              </span>
+            )}
+          </button>
         </div>
       </div>
 
-      <div className="max-w-4xl mx-auto">
+      <div
+        className={`${
+          showInspector ? "max-w-6xl lg:flex lg:items-start lg:gap-6" : "max-w-4xl"
+        } mx-auto transition-all`}
+      >
+      <div className="flex-1 min-w-0">
         {/* Step Indicator */}
         <div className="text-center mb-6">
           <span className="text-xs font-bold uppercase tracking-wider text-neutral-600 bg-white/70 px-3.5 py-1.5 rounded-full border border-neutral-300 shadow-sm inline-block mb-2">
@@ -1682,6 +1744,45 @@ export function UnifiedScriptReviewScreen({
             </div>
           </div>
         )}
+      </div>
+
+      {showInspector && (
+        <>
+          {/* Desktop Docked Right-Side Context & Run Inspector */}
+          <div className="hidden lg:block w-[320px] flex-shrink-0 sticky top-20">
+            <RunTelemetryDrawer
+              runs={telemetryRuns}
+              wordCount={totalWords}
+              scenesCount={scenesCount}
+              hasStoryboard={hasStoryboard}
+              llmAudited={hasLlmAudit}
+              onExport={handleExportAsset}
+              onClose={() => setShowInspector(false)}
+            />
+          </div>
+
+          {/* Mobile / Tablet Slide-Over Drawer */}
+          <div
+            className="lg:hidden fixed inset-0 z-50 flex justify-end bg-black/30"
+            onClick={() => setShowInspector(false)}
+          >
+            <div
+              className="w-80 max-w-[90vw] h-full bg-[#F7F7F7] p-3 overflow-y-auto shadow-2xl"
+              onClick={(e) => e.stopPropagation()}
+            >
+              <RunTelemetryDrawer
+                runs={telemetryRuns}
+                wordCount={totalWords}
+                scenesCount={scenesCount}
+                hasStoryboard={hasStoryboard}
+                llmAudited={hasLlmAudit}
+                onExport={handleExportAsset}
+                onClose={() => setShowInspector(false)}
+              />
+            </div>
+          </div>
+        </>
+      )}
       </div>
     </div>
   );

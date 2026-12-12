@@ -134,6 +134,13 @@ class GeminiProvider(BaseProvider):
                 .removesuffix("```")
                 .strip()
             )
+            usage = getattr(response, "usage_metadata", None)
+            p_raw = getattr(usage, "prompt_token_count", 0) if usage is not None else 0
+            c_raw = (
+                getattr(usage, "candidates_token_count", 0) if usage is not None else 0
+            )
+            prompt_tokens = int(p_raw) if isinstance(p_raw, (int, float)) else 0
+            completion_tokens = int(c_raw) if isinstance(c_raw, (int, float)) else 0
             return InferenceResult(
                 text=raw,
                 provider=self.provider_name,
@@ -141,6 +148,8 @@ class GeminiProvider(BaseProvider):
                 retries=0,
                 duration_seconds=0.0,
                 success=True,
+                prompt_tokens=prompt_tokens,
+                completion_tokens=completion_tokens,
             )
         except errors.APIError as e:
             provider_error = _classify_client_error(e)
