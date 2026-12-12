@@ -52,6 +52,10 @@ uv run uvicorn content_creation.api.app:app --reload
 ```
 For the cloud/no-clipper app variant: `uv run uvicorn content_creation.api.app_cloud:app --reload`.
 
+**YouTube Clipper prerequisite (optional):**
+- The full `app:app` entrypoint also requires **`ffmpeg`** on `PATH` for video clipping/audio extraction (`winget install Gyan.FFmpeg` on Windows, `brew install ffmpeg` on macOS, or `sudo apt install ffmpeg` on Ubuntu/Debian).
+- If you're only working on Education script generation or UI flows, you can skip `ffmpeg` and run `content_creation.api.app_cloud:app` instead.
+
 **Frontend (Next.js):**
 ```bash
 npm --prefix frontend ci
