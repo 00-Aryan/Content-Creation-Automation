@@ -451,10 +451,15 @@ def test_topics_list_ranks_ready_before_weak_and_supports_q_and_limit(
 
 
 def test_build_run_telemetry_aggregates_stage_tokens_and_cost() -> None:
-    """Verify _build_run_telemetry aggregates token counts, cost, and tools across stages."""
+    """Verify _build_run_telemetry computes cost from config/models.yaml and flags unlisted models."""
     from types import SimpleNamespace
 
     from content_creation.api.routes.scripts import _build_run_telemetry
+    from content_creation.inference.models_config import load_models_config
+
+    cfg = load_models_config()
+    deep_model = cfg.tiers["deep_thinking"].primary_model
+    fast_model = cfg.tiers["fast_execution"].primary_model
 
     fake_result = SimpleNamespace(
         duration_seconds=4.2,
@@ -467,23 +472,23 @@ def test_build_run_telemetry_aggregates_stage_tokens_and_cost() -> None:
                     "role": "strategist",
                     "task_type": "strategist_generation",
                     "provider": "gemini",
-                    "model": "gemini-2.5-flash",
-                    "prompt_tokens": 1200,
-                    "completion_tokens": 300,
-                    "total_tokens": 1500,
+                    "model": deep_model,
+                    "prompt_tokens": 1000,
+                    "completion_tokens": 200,
+                    "total_tokens": 1200,
                     "tokens_estimated": False,
                     "duration_seconds": 1.8,
                     "retries": 0,
                     "cached": False,
                 },
                 {
-                    "role": "writer",
-                    "task_type": "writer_generation",
+                    "role": "director",
+                    "task_type": "director_generation",
                     "provider": "gemini",
-                    "model": "gemini-2.5-flash",
-                    "prompt_tokens": 1600,
+                    "model": fast_model,
+                    "prompt_tokens": 2000,
                     "completion_tokens": 500,
-                    "total_tokens": 2100,
+                    "total_tokens": 2500,
                     "tokens_estimated": False,
                     "duration_seconds": 2.4,
                     "retries": 1,
@@ -499,16 +504,57 @@ def test_build_run_telemetry_aggregates_stage_tokens_and_cost() -> None:
         research_status="attached",
         has_critique=True,
     )
-    assert summary.total_prompt_tokens == 2800
-    assert summary.total_completion_tokens == 800
-    assert summary.total_tokens == 3600
+    expected_cost = round(
+        (1.0 * cfg.tiers["deep_thinking"].cost_per_1k_prompt_usd)
+        + (0.2 * cfg.tiers["deep_thinking"].cost_per_1k_completion_usd)
+        + (2.0 * cfg.tiers["fast_execution"].cost_per_1k_prompt_usd)
+        + (0.5 * cfg.tiers["fast_execution"].cost_per_1k_completion_usd),
+        6,
+    )
+    assert summary.total_prompt_tokens == 3000
+    assert summary.total_completion_tokens == 700
+    assert summary.total_tokens == 3700
     assert summary.tokens_estimated is False
-    assert summary.est_cost_usd > 0.0
+    assert summary.cost_known is True
+    assert summary.est_cost_usd == pytest.approx(expected_cost, rel=1e-6)
     assert summary.total_duration_seconds == 4.55
-    assert [s.role for s in summary.stages] == ["research", "strategist", "writer"]
+    assert [s.role for s in summary.stages] == ["research", "strategist", "director"]
     assert "Evidence research" in summary.tools_used
     assert "Tiered LLM chain" in summary.tools_used
     assert "Strategist critique & verifier" in summary.tools_used
+
+    # Unlisted model should mark cost_known=False instead of guessing a rate
+    unlisted_result = SimpleNamespace(
+        duration_seconds=1.0,
+        used_fallback=False,
+        telemetry={
+            "research_duration_seconds": 0.0,
+            "total_duration_seconds": 1.0,
+            "stages": [
+                {
+                    "role": "writer",
+                    "task_type": "writer_generation",
+                    "provider": "custom",
+                    "model": "unlisted-model-v1",
+                    "prompt_tokens": 500,
+                    "completion_tokens": 100,
+                    "total_tokens": 600,
+                    "tokens_estimated": False,
+                    "duration_seconds": 1.0,
+                    "retries": 0,
+                    "cached": False,
+                }
+            ],
+        },
+    )
+    unlisted_summary = _build_run_telemetry(
+        result=unlisted_result,
+        topic_budget=25000,
+        research_status="offline_skipped",
+        has_critique=False,
+    )
+    assert unlisted_summary.cost_known is False
+    assert unlisted_summary.est_cost_usd == 0.0
 
 
 # ============================================================================

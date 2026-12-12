@@ -86,17 +86,51 @@ def _extract_evidence_sources(bundle: Any) -> List[EvidenceSourceItem]:
     return items
 
 
-def _estimate_stage_cost_usd(stage: StageTelemetryItem) -> float:
-    """Estimate conservative USD cost for a stage (0 for cached/free/offline)."""
-    if stage.cached or stage.provider in ("deterministic", "offline", "unknown"):
-        return 0.0
+def _load_model_rates() -> Dict[str, tuple[float, float]]:
+    """Load per-1k prompt/completion USD rates from config/models.yaml."""
+    try:
+        from content_creation.inference.models_config import load_models_config
+
+        cfg = load_models_config()
+        rates: Dict[str, tuple[float, float]] = {}
+        for tier_cfg in cfg.tiers.values():
+            rates[tier_cfg.primary_model] = (
+                float(tier_cfg.cost_per_1k_prompt_usd),
+                float(tier_cfg.cost_per_1k_completion_usd),
+            )
+        return rates
+    except Exception:
+        return {}
+
+
+def _estimate_stage_cost_usd(
+    stage: StageTelemetryItem,
+    model_rates: Dict[str, tuple[float, float]],
+) -> tuple[float, bool]:
+    """Calculate stage USD cost from config/models.yaml rates.
+
+    Returns:
+        (cost_usd, cost_known): cost_known is False when the model is not listed
+        in config/models.yaml so we never fabricate an arbitrary price.
+    """
+    if stage.cached or stage.provider in (
+        "deterministic",
+        "offline",
+        "local",
+        "unknown",
+    ):
+        return 0.0, True
     model_lower = stage.model.lower()
     if ":free" in model_lower:
-        return 0.0
-    if stage.provider == "gemini" or "gemini" in model_lower:
-        # Gemini Flash ballpark ($0.15 / 1M input, $0.60 / 1M output)
-        return (stage.prompt_tokens * 0.15 + stage.completion_tokens * 0.60) / 1_000_000
-    return 0.0
+        return 0.0, True
+    if stage.model in model_rates:
+        prompt_rate, comp_rate = model_rates[stage.model]
+        cost = (
+            stage.prompt_tokens / 1000.0 * prompt_rate
+            + stage.completion_tokens / 1000.0 * comp_rate
+        )
+        return cost, True
+    return 0.0, False
 
 
 def _build_run_telemetry(
@@ -139,7 +173,11 @@ def _build_run_telemetry(
     total_prompt = sum(s.prompt_tokens for s in stages)
     total_completion = sum(s.completion_tokens for s in stages)
     total_tokens = sum(s.total_tokens for s in stages)
-    est_cost = round(sum(_estimate_stage_cost_usd(s) for s in stages), 6)
+
+    model_rates = _load_model_rates()
+    stage_costs = [_estimate_stage_cost_usd(s, model_rates) for s in stages]
+    cost_known = all(known for _, known in stage_costs)
+    est_cost = round(sum(cost for cost, _ in stage_costs), 6) if cost_known else 0.0
     any_estimated = any(s.tokens_estimated for s in stages)
     total_dur = float(
         raw_tel.get("total_duration_seconds")
@@ -165,6 +203,7 @@ def _build_run_telemetry(
         total_tokens=total_tokens,
         topic_token_budget=topic_budget,
         est_cost_usd=est_cost,
+        cost_known=cost_known,
         total_duration_seconds=round(total_dur, 3),
         tokens_estimated=any_estimated,
         stages=stages,

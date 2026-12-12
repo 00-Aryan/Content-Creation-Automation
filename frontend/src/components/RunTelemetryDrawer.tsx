@@ -32,8 +32,7 @@ const ROLE_META: Record<string, RoleVisual> = {
 
 function formatTokens(n: number): string {
   if (n >= 1000) {
-    const k = n / 1000;
-    return `${k >= 10 ? k.toFixed(0) : k.toFixed(1)}K`;
+    return `${(n / 1000).toFixed(1)}K`;
   }
   return String(n);
 }
@@ -56,12 +55,13 @@ export function RunTelemetryDrawer({
   const [openOutputs, setOpenOutputs] = useState(true);
 
   const aggregated = useMemo(() => {
-    const budget = runs[0]?.topic_token_budget || 25000;
+    const budget = runs[0]?.topic_token_budget ?? 0;
     const totalTokens = runs.reduce((acc, r) => acc + r.total_tokens, 0);
     const totalPrompt = runs.reduce((acc, r) => acc + r.total_prompt_tokens, 0);
     const totalCompletion = runs.reduce((acc, r) => acc + r.total_completion_tokens, 0);
     const totalDuration = runs.reduce((acc, r) => acc + r.total_duration_seconds, 0);
     const totalCost = runs.reduce((acc, r) => acc + r.est_cost_usd, 0);
+    const costKnown = runs.length > 0 && runs.every((r) => r.cost_known !== false);
     const tokensEstimated = runs.some((r) => r.tokens_estimated);
 
     const allStages: StageTelemetryItem[] = runs.flatMap((r) => r.stages);
@@ -90,9 +90,10 @@ export function RunTelemetryDrawer({
       toolSet.add("AI faithfulness audit");
     }
 
-    const usedPct = budget > 0 ? Math.min(100, (totalTokens / budget) * 100) : 0;
+    const usedPct = budget > 0 ? (totalTokens / budget) * 100 : 0;
+    const barDenominator = Math.max(budget, totalTokens, 1);
     const remainingTokens = Math.max(0, budget - totalTokens);
-    const remainingPct = Math.max(0, 100 - usedPct);
+    const remainingPct = budget > 0 ? Math.max(0, (remainingTokens / budget) * 100) : 0;
 
     return {
       budget,
@@ -101,11 +102,13 @@ export function RunTelemetryDrawer({
       totalCompletion,
       totalDuration,
       totalCost,
+      costKnown,
       tokensEstimated,
       allStages,
       roleRows,
       tools: Array.from(toolSet),
       usedPct,
+      barDenominator,
       remainingTokens,
       remainingPct,
     };
@@ -155,20 +158,31 @@ export function RunTelemetryDrawer({
         <div>
           <div className="flex items-center justify-between text-[11px] mb-1.5">
             <span className="font-semibold text-neutral-800">
-              {aggregated.usedPct < 1 && aggregated.totalTokens > 0
-                ? "<1% used"
-                : `${Math.round(aggregated.usedPct)}% used`}
+              {runs.length === 0
+                ? "No run yet"
+                : aggregated.usedPct < 1 && aggregated.totalTokens > 0
+                  ? "<1% of cap"
+                  : `${Math.round(aggregated.usedPct)}% of cap`}
             </span>
-            <span className="font-mono text-neutral-500">
-              {formatTokens(aggregated.totalTokens)} / {formatTokens(aggregated.budget)}
+            <span
+              className="font-mono text-neutral-500"
+              title={
+                runs.length > 0
+                  ? `Prompt: ${aggregated.totalPrompt.toLocaleString()} • Completion: ${aggregated.totalCompletion.toLocaleString()}`
+                  : undefined
+              }
+            >
+              {runs.length === 0
+                ? "—"
+                : `${formatTokens(aggregated.totalTokens)} / ${formatTokens(aggregated.budget)}`}
             </span>
           </div>
 
           <div className="w-full h-2 bg-neutral-200 rounded-full overflow-hidden flex">
             {aggregated.roleRows.map((row) => {
               const widthPct =
-                aggregated.budget > 0
-                  ? Math.max(0, (row.tokens / aggregated.budget) * 100)
+                aggregated.barDenominator > 0
+                  ? Math.max(0, (row.tokens / aggregated.barDenominator) * 100)
                   : 0;
               if (widthPct <= 0) return null;
               return (
@@ -185,10 +199,18 @@ export function RunTelemetryDrawer({
           <p className="text-[11px] text-neutral-500 mt-1.5 leading-snug">
             {runs.length === 0
               ? "Waiting for first generation run."
-              : `${aggregated.totalDuration.toFixed(1)}s total • $${aggregated.totalCost.toFixed(4)} est.${
-                  aggregated.tokensEstimated ? " • est. tokens" : ""
-                }`}
+              : `${aggregated.totalDuration.toFixed(1)}s total • ${
+                  aggregated.costKnown
+                    ? `$${aggregated.totalCost.toFixed(4)} config rate`
+                    : "rate N/A"
+                }${aggregated.tokensEstimated ? " • est. tokens" : ""}`}
           </p>
+          {runs.length > 0 && aggregated.totalTokens > 0 && (
+            <p className="text-[10px] font-mono text-neutral-400 mt-0.5">
+              In {aggregated.totalPrompt.toLocaleString()} • Out{" "}
+              {aggregated.totalCompletion.toLocaleString()} tok
+            </p>
+          )}
         </div>
 
         {/* Role Token Breakdown Rows */}

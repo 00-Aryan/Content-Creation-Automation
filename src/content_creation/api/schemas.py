@@ -302,6 +302,7 @@ class RunTelemetrySummary(BaseModel):
     total_tokens: int = 0
     topic_token_budget: int = 25000
     est_cost_usd: float = 0.0
+    cost_known: bool = True
     total_duration_seconds: float = 0.0
     tokens_estimated: bool = False
     stages: List[StageTelemetryItem] = Field(default_factory=list)
